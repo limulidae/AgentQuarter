@@ -1,4 +1,22 @@
+import { createRequire } from 'node:module';
 import { runCli, type CliTemplate, type EnvSnapshot } from './runner.js';
+
+// The tunnel client must work on every supported Node (>=20): the
+// global WebSocket only exists from Node 22, so quarterd dials out
+// with the `ws` package (already bundled with the office server).
+interface TunnelSocket {
+  readyState: number;
+  send(data: string): void;
+  close(): void;
+  addEventListener(type: 'open', listener: () => void): void;
+  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
+  addEventListener(type: 'close', listener: (event: { code?: number }) => void): void;
+  addEventListener(type: 'error', listener: () => void): void;
+}
+const WebSocketImpl = createRequire(import.meta.url)('ws') as {
+  new (url: string): TunnelSocket;
+  OPEN: number;
+};
 import {
   parseQuarterdTask,
   QUARTERD_PROTOCOL_VERSION,
@@ -107,7 +125,7 @@ export class QuarterdClient {
   private registration: QuarterdRegistration | null;
   /** Bumped on every mode switch so stale sockets/results die quietly. */
   private generation = 0;
-  private socket: WebSocket | null = null;
+  private socket: TunnelSocket | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
@@ -225,9 +243,9 @@ export class QuarterdClient {
     const registration = this.registration;
     const generation = this.generation;
     this.state = 'connecting';
-    let socket: WebSocket;
+    let socket: TunnelSocket;
     try {
-      socket = new WebSocket(registration.url);
+      socket = new WebSocketImpl(registration.url);
     } catch (err) {
       this.log(`quarterd: cannot dial ${registration.url}: ${String(err)}`);
       this.scheduleReconnect();
@@ -261,7 +279,7 @@ export class QuarterdClient {
       );
       const every = this.opts.heartbeatMs ?? 15_000;
       this.heartbeatTimer = setInterval(() => {
-        if (socket.readyState === WebSocket.OPEN) {
+        if (socket.readyState === WebSocketImpl.OPEN) {
           socket.send(
             JSON.stringify({
               type: 'heartbeat',
@@ -320,7 +338,7 @@ export class QuarterdClient {
   }
 
   private send(result: QuarterdResult): void {
-    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(result));
+    if (this.socket?.readyState === WebSocketImpl.OPEN) this.socket.send(JSON.stringify(result));
   }
 
   private async onMessage(raw: string): Promise<void> {

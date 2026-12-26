@@ -7,7 +7,8 @@
     "qrcode-generator": "^2.0.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "ws": "^8.16.0"
   },
   "description": "A pretty virtual office for your AI company — departments, a full org chart, and agents on any model, including your own.",
   "devDependencies": {
