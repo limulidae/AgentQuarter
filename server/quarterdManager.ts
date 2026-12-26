@@ -685,9 +685,15 @@ export class QuarterdHost {
 
   private async shutdownDaemonProcess(child: ChildProcess): Promise<void> {
     if (child.exitCode !== null) return;
+    // Someone is explicitly awaiting this exit, so the child and the
+    // timeout must hold the event loop until it settles (an idle
+    // daemon is unref'd; an awaited shutdown is not idle).
+    child.ref();
+    (child.stdout as { ref?: () => void } | null)?.ref?.();
+    (child.stderr as { ref?: () => void } | null)?.ref?.();
     const exited = new Promise<void>((resolvePromise) => {
       child.once('exit', () => resolvePromise());
-      setTimeout(resolvePromise, 4000).unref?.();
+      setTimeout(resolvePromise, 4000);
     });
     try {
       child.kill('SIGTERM');
