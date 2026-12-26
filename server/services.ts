@@ -1,4 +1,3 @@
-import { spawn } from 'cross-spawn';
 import { createHash } from 'node:crypto';
 import {
   accessSync,
@@ -33,7 +32,7 @@ import {
   type SetupInput,
 } from './setup.js';
 import type { Store } from './store.js';
-import { childEnv } from './adapters.js';
+import { localQuarterd } from './quarterdManager.js';
 import { CONFIG_SCHEMA_VERSION } from './migrate.js';
 import { modelNameError, moveEmployeeToBrain } from './routing.js';
 import { apiKeyError } from './validate.js';
@@ -150,93 +149,29 @@ export function findOnPath(
 /**
  * Ask a CLI for its version. This never sends a prompt, so it spends no
  * subscription quota and proves nothing about sign-in — the UI labels it
- * exactly that way. Bounded by a timeout and a hard kill.
+ * exactly that way. The probe itself runs in quarterd (the background
+ * daemon owns every subscription CLI invocation; main never spawns one).
  */
-export function probeVersion(
+export async function probeVersion(
   commandPath: string,
   timeoutMs = 3000,
 ): Promise<{ ok: boolean; version?: string }> {
-  return new Promise((resolve) => {
-    let out = '';
-    let settled = false;
-    const done = (result: { ok: boolean; version?: string }) => {
-      if (!settled) {
-        settled = true;
-        resolve(result);
-      }
-    };
-    let child;
-    try {
-      // cross-spawn quotes .cmd/.bat paths correctly on Windows, including
-      // user folders with spaces; a bare shell spawn did not (#49).
-      child = spawn(commandPath, ['--version'], { stdio: ['ignore', 'pipe', 'pipe'], env: childEnv() });
-    } catch {
-      return done({ ok: false });
-    }
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      done({ ok: false });
-    }, timeoutMs);
-    child.stdout?.on('data', (chunk: Buffer) => {
-      out += chunk.toString();
-      if (out.length > 4096) child.kill('SIGKILL');
-    });
-    child.stderr?.on('data', (chunk: Buffer) => {
-      out += chunk.toString();
-      if (out.length > 4096) child.kill('SIGKILL');
-    });
-    child.on('error', () => {
-      clearTimeout(timer);
-      done({ ok: false });
-    });
-    child.on('close', (code: number | null) => {
-      clearTimeout(timer);
-      const firstLine = out.trim().split('\n')[0]?.trim().slice(0, 80);
-      done(code === 0 ? { ok: true, version: firstLine || undefined } : { ok: false });
-    });
-  });
+  const probed = await localQuarterd.probe(commandPath, ['--version'], timeoutMs);
+  if (!probed.ok) return { ok: false };
+  const firstLine = probed.out.trim().split('\n')[0]?.trim().slice(0, 80);
+  return { ok: true, version: firstLine || undefined };
 }
 
-/** Run a CLI subcommand, bounded, stdin closed. Never sends a prompt. */
+/**
+ * Run a CLI subcommand (account status, model list) through quarterd,
+ * bounded, stdin closed. Never sends a prompt.
+ */
 export function runCliProbe(
   commandPath: string,
   args: string[],
   timeoutMs = 8000,
 ): Promise<{ ok: boolean; code: number | null; out: string }> {
-  return new Promise((resolve) => {
-    let out = '';
-    let settled = false;
-    const done = (r: { ok: boolean; code: number | null; out: string }) => {
-      if (!settled) {
-        settled = true;
-        resolve(r);
-      }
-    };
-    let child;
-    try {
-      child = spawn(commandPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: childEnv() });
-    } catch {
-      return done({ ok: false, code: null, out: '' });
-    }
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      done({ ok: false, code: null, out });
-    }, timeoutMs);
-    const onData = (chunk: Buffer) => {
-      out += chunk.toString();
-      if (out.length > 65536) child.kill('SIGKILL');
-    };
-    child.stdout?.on('data', onData);
-    child.stderr?.on('data', onData);
-    child.on('error', () => {
-      clearTimeout(timer);
-      done({ ok: false, code: null, out });
-    });
-    child.on('close', (code: number | null) => {
-      clearTimeout(timer);
-      done({ ok: code === 0, code, out });
-    });
-  });
+  return localQuarterd.probe(commandPath, args, timeoutMs);
 }
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
@@ -647,6 +582,7 @@ export async function refreshServiceModels(
   id: string,
   opts: { force?: boolean; fetchFn?: typeof fetch; now?: number } = {},
 ): Promise<ModelListResult> {
+  localQuarterd.bind(config);
   const def = serviceDef(id);
   if (!def || !modelsSupported(def)) {
     return { ok: false, supported: false, models: [], stale: false };
@@ -872,6 +808,7 @@ export async function serviceStatuses(
   state: OfficeState,
   opts: { probe?: boolean } = {},
 ): Promise<ServicesReport> {
+  localQuarterd.bind(config);
   const legacy = legacyServiceId(config);
   const defaultBrain = defaultBrainModelId(config, state);
   // Every service in parallel (#60): one slow CLI must not queue the
@@ -1419,6 +1356,7 @@ export async function testService(
   input: ConnectInput,
   fetchFn: typeof fetch = fetch,
 ): Promise<ServiceTestResult> {
+  localQuarterd.bind(config);
   const def = serviceDef(input.id ?? '');
   if (!def) return { ok: false, message: 'Please choose which AI service to test.' };
   if (def.kind === 'demo') {

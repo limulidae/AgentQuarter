@@ -506,7 +506,12 @@ function PickerRow({
             {t.svcConnect}
           </button>
         ) : (
-          <button type="button" className="primary" disabled={busy} onClick={() => void connect()}>
+          <button
+            type="button"
+            className={info?.status === 'not-installed' ? 'ghost' : 'primary'}
+            disabled={busy}
+            onClick={() => void connect()}
+          >
             {def.kind === 'demo' ? t.svcTurnOn : t.svcConnect}
           </button>
         )}

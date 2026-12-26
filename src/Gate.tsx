@@ -4,7 +4,13 @@ import type { Locale, Messages } from './i18n';
 import { Icon } from './Icon';
 import {
   claimPairing,
+  createRemoteHostPairing,
   fetchDevices,
+  fetchRemoteHosts,
+  revokeRemoteHost,
+  startQuarterd,
+  stopQuarterd,
+  type RemoteHostInfo,
   fetchOfficeAddress,
   fetchQuarterd,
   quarterdLocalOnly,
@@ -287,6 +293,12 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
   const [quarterdMessage, setQuarterdMessage] = useState('');
   const [quarterdError, setQuarterdError] = useState('');
   const [quarterdBusy, setQuarterdBusy] = useState(false);
+  const [remoteHosts, setRemoteHosts] = useState<RemoteHostInfo[] | null>(null);
+  const [hostName, setHostName] = useState('');
+  const [hostPairing, setHostPairing] = useState<{ code: string; localOnlyUrl: boolean } | null>(null);
+  const [hostMessage, setHostMessage] = useState('');
+  const [hostError, setHostError] = useState('');
+  const [hostBusy, setHostBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -317,6 +329,11 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
       .then(setQuarterd)
       .catch(() => {
         /* older server: quarterd section stays hidden */
+      });
+    void fetchRemoteHosts()
+      .then(({ hosts }) => setRemoteHosts(hosts))
+      .catch(() => {
+        /* older server: remote-host section stays hidden */
       });
   }, [refresh]);
 
@@ -411,6 +428,61 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
       setQuarterdError(quarterdFailure(err));
     } finally {
       setQuarterdBusy(false);
+    }
+  };
+
+  const refreshHosts = async () => {
+    try {
+      setRemoteHosts((await fetchRemoteHosts()).hosts);
+    } catch {
+      /* keep the last list; the error line covers actions */
+    }
+  };
+
+  const daemonAction = async (action: 'start' | 'stop') => {
+    if (action === 'stop' && !window.confirm(t.quarterdDaemonStopConfirm)) return;
+    setQuarterdBusy(true);
+    setQuarterdError('');
+    setQuarterdMessage('');
+    try {
+      setQuarterd(action === 'start' ? await startQuarterd() : await stopQuarterd());
+      setQuarterdMessage(action === 'start' ? t.quarterdDaemonStarted : t.quarterdDaemonStopped);
+    } catch (err) {
+      setQuarterdError(quarterdFailure(err));
+    } finally {
+      setQuarterdBusy(false);
+    }
+  };
+
+  const hostFailure = (err: unknown) => {
+    const e = err as { status?: number; message?: string };
+    if (e?.status === 403) return t.remoteHostsMasterOnly;
+    return e?.message || t.devicesError;
+  };
+
+  const generateHostPairing = async () => {
+    setHostBusy(true);
+    setHostError('');
+    setHostMessage('');
+    try {
+      const created = await createRemoteHostPairing(hostName.trim());
+      setHostPairing({ code: created.pairingCode, localOnlyUrl: created.localOnlyUrl });
+      setHostName('');
+      await refreshHosts();
+    } catch (err) {
+      setHostError(hostFailure(err));
+    } finally {
+      setHostBusy(false);
+    }
+  };
+
+  const copyHostPairing = async () => {
+    if (!hostPairing) return;
+    try {
+      await navigator.clipboard.writeText(hostPairing.code);
+      setHostMessage(t.remoteHostsCopied);
+    } catch {
+      setHostMessage(t.remoteHostsCodeHint);
     }
   };
 
@@ -614,6 +686,43 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
                 </button>
               </p>
             )}
+            {quarterd.daemon && (
+              <>
+                <h3>{t.quarterdDaemonTitle}</h3>
+                <p className="hint">{t.quarterdDaemonBody}</p>
+                <p className="hint" role="status">
+                  {t.quarterdDaemonState[quarterd.daemon.state] ?? quarterd.daemon.state}
+                  {quarterd.daemon.version &&
+                    ` ${t.quarterdDaemonDetail(quarterd.daemon.version, quarterd.daemon.runningTasks)}`}
+                </p>
+                {quarterd.daemon.error && (
+                  <p className="error" role="alert">
+                    {quarterd.daemon.error}
+                  </p>
+                )}
+                <p className="office-address-actions">
+                  {quarterd.daemon.state === 'running' ? (
+                    <button
+                      type="button"
+                      className="ghost small danger"
+                      disabled={quarterdBusy}
+                      onClick={() => void daemonAction('stop')}
+                    >
+                      {t.quarterdDaemonStop}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ghost small"
+                      disabled={quarterdBusy}
+                      onClick={() => void daemonAction('start')}
+                    >
+                      {t.quarterdDaemonStart}
+                    </button>
+                  )}
+                </p>
+              </>
+            )}
             <p className="hint">{t.quarterdTerms}</p>
             {quarterdMessage && (
               <p className="hint" role="status">
@@ -623,6 +732,99 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
             {quarterdError && (
               <p className="error" role="alert">
                 {quarterdError}
+              </p>
+            )}
+          </section>
+        )}
+
+        {remoteHosts && (
+          <section className="office-address remote-hosts-section">
+            <h3>{t.remoteHostsTitle}</h3>
+            <p className="hint">{t.remoteHostsBody}</p>
+            <form
+              className="gate-code-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!hostBusy) void generateHostPairing();
+              }}
+            >
+              <input
+                value={hostName}
+                onChange={(e) => setHostName(e.target.value)}
+                placeholder={t.remoteHostsNamePlaceholder}
+                aria-label={t.remoteHostsNamePlaceholder}
+                autoComplete="off"
+              />
+              <button type="submit" className="primary" disabled={hostBusy}>
+                {t.remoteHostsGenerate}
+              </button>
+            </form>
+            {hostPairing && (
+              <>
+                <p className="hint">{t.remoteHostsCodeHint}</p>
+                {hostPairing.localOnlyUrl && (
+                  <p className="gate-internet">
+                    <Icon name="alert" size={15} /> {t.remoteHostsLocalOnly}
+                  </p>
+                )}
+                <div className="gate-code-row">
+                  <input
+                    value={hostPairing.code}
+                    readOnly
+                    aria-label={t.remoteHostsGenerate}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <button type="button" className="primary" onClick={() => void copyHostPairing()}>
+                    {t.remoteHostsCopy}
+                  </button>
+                </div>
+              </>
+            )}
+            <h3>{t.remoteHostsListTitle}</h3>
+            {remoteHosts.length === 0 ? (
+              <p className="hint">{t.remoteHostsNone}</p>
+            ) : (
+              <ul className="device-list">
+                {remoteHosts.map((host) => (
+                  <li key={host.id}>
+                    <span className="device-main">
+                      <strong>{host.name}</strong>
+                      <span className="hint">
+                        {t.remoteHostsStatus[host.status] ?? host.status}
+                        {host.brains.length > 0 && ` ${t.remoteHostsBrains(host.brains.join(', '))}`}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      className="ghost small danger"
+                      disabled={hostBusy}
+                      onClick={() => {
+                        if (!window.confirm(t.remoteHostsRevokeConfirm(host.name))) return;
+                        setHostBusy(true);
+                        setHostError('');
+                        void revokeRemoteHost(host.id)
+                          .then(async () => {
+                            setHostMessage(t.remoteHostsRevoked(host.name));
+                            await refreshHosts();
+                          })
+                          .catch((err: unknown) => setHostError(hostFailure(err)))
+                          .finally(() => setHostBusy(false));
+                      }}
+                    >
+                      {t.remoteHostsRevoke}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {hostMessage && (
+              <p className="hint" role="status">
+                {hostMessage}
+              </p>
+            )}
+            {hostError && (
+              <p className="error" role="alert">
+                {hostError}
               </p>
             )}
           </section>

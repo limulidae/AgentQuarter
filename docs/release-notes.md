@@ -6,10 +6,10 @@ workflow uses this file as the GitHub Release body. -->
 
 Pick the file for your computer, unzip it, and double-click:
 
-- **Windows:** `AgentQuarter-0.2.0-win-x64.zip` → double-click `Agent Quarter.bat`
-- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.2.0-darwin-arm64.zip` → double-click `Agent Quarter.app`
-- **Mac (Intel):** `AgentQuarter-0.2.0-darwin-x64.zip` → double-click `Agent Quarter.app`
-- **Linux:** `AgentQuarter-0.2.0-linux-x64.tar.gz` → double-click `Agent Quarter`
+- **Windows:** `AgentQuarter-0.3.0-win-x64.zip` → double-click `Agent Quarter.bat`
+- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.3.0-darwin-arm64.zip` → double-click `Agent Quarter.app`
+- **Mac (Intel):** `AgentQuarter-0.3.0-darwin-x64.zip` → double-click `Agent Quarter.app`
+- **Linux:** `AgentQuarter-0.3.0-linux-x64.tar.gz` → double-click `Agent Quarter`
 
 Nothing to install first — no Node, no npm, no terminal. Your
 browser opens with your office, already signed in. First-time setup
@@ -54,43 +54,76 @@ beside it are named instead of guessed; copy the one you want
 folder yourself. Delete the old folder only once the office
 opens with your company.
 
-## What's new
+## What's new in 0.3.0
 
-- **Download and double-click**: one package per computer
-  (Windows, Mac Apple Silicon, Mac Intel, Linux) with everything
-  bundled — no Node, no npm, no terminal.
-- **Talk to your office**: the AI architect chat changes your org
-  chart, employees, brains, routines, tasks, and office design from
-  plain sentences. It proposes, you approve, and every change can
-  be undone. Manual editing is still all there.
-- **Building shapes**: compose your office from blocks — planet
-  with a ring, castle, space station, pirate ship, floating island —
-  by hand in the design studio or by asking the AI. Save your own
-  designs.
-- **First setup in plain words + phone pairing**: the first page
-  explains first-time setup on your own computer; after setup,
-  connect a phone by scanning a QR code shown on the computer.
-- **Safer approvals**: an always-on office key, confidential work
-  pinned to internal models, full prompts shown before you approve,
-  and outward actions that cannot run twice.
-- Data stays in your user data folder across upgrades; format
-  changes migrate automatically with a backup saved first.
+- **Two programs, one office**: the main program runs your office
+  (org chart, tasks, approvals, routines, AI architect, policy) and
+  **quarterd**, a background daemon packaged at the same version,
+  runs this computer's AI — subscription CLIs, sessions, probes, and
+  the tunnel. The Connect screen shows quarterd's status and can
+  start/stop it; if it is stopped, AI work waits and says so.
+- **Use another computer's AI here**: generate a pairing code in
+  Connect (master key only), paste it on your other computer, and
+  its quarterd dials in over an encrypted tunnel — its brains appear
+  here as remote-host brains with honest online/offline state, and
+  revoking cuts it off instantly. Subscription logins never leave
+  that computer. There is no hosted Agent Quarter cloud: beyond
+  your own network you provide the server/domain/TLS in front of
+  the office.
+- **Employees remember**: Claude Code / Cursor employees keep one
+  continuing CLI session across tasks (confidential work gets its
+  own; reset any time, master-only). Other brains honestly run
+  one-shot and say so on the card.
+- **Work keeps going until done**: employees report complete or
+  incomplete-with-next-step each round; incomplete work continues
+  automatically up to a round cap you set, then parks in
+  "needs attention" with the partial result — never fake done.
+- **Important work gets checked**: mark a task Important or
+  Critical and it cannot finish on the author's word alone — an
+  Evidence section plus a reviewer employee's approval are required.
+  Routine work stays ungated; weaker brains can be marked Limited.
+- **Daily budget guardrails**: per-employee and per-department
+  daily task caps (estimated dispatches, not token billing), 80%
+  warnings, a hard stop at the cap, and a one-time boss override.
+- **Notification bell**: finished work, drafts waiting for you,
+  failures, and host/daemon events, with optional browser
+  notifications. Applying AI-architect changes now needs the master
+  key on the office computer — a paired phone can preview, not
+  restructure.
+- Plus: employees pass work to each other, walk inside the office
+  with live desk monitors, standing instructions per employee, and
+  one-click office web address for phone pairing.
 
-## 這個版本的新東西
+## 0.3.0 的新東西
 
-- **下載點兩下就好**：Windows、Mac（Apple Silicon / Intel）、
-  Linux 各一包，全部打包好，不用裝 Node、不用打指令。
-- **用講的改公司**：AI 建築師聊天室用白話改組織圖、員工、
-  大腦、巡邏、任務和辦公室設計；它提案、你核准、可以 undo，
-  手動編輯也全部保留。
-- **建築造型積木**：星球加光環、城堡、太空站、海盜船、漂浮島，
-  手動組或叫 AI 組，存成自己的設計。
-- **第一次設定講人話＋手機配對**：第一頁先說明要在自己電腦做
-  第一次設定；設定好後手機掃 QR code 就能登入。
-- **核准更安全**：辦公室鑰匙永遠啟用、機密工作只走內部模型、
-  核准前看得到完整指令、對外動作不會重複執行。
-- 資料放在使用者資料資料夾，升級自動保留；格式更動會自動
-  migration 並先備份。
+- **兩個程式，一間辦公室**：主程式管辦公室（組織圖、任務、
+  核准、巡邏、AI 建築師、政策），**quarterd** 是同版本打包的
+  背景 daemon，負責跑這台電腦的 AI——訂閱 CLI、session、探測
+  和 tunnel。Connect 畫面看得到 quarterd 狀態、可以啟停；它
+  停著的時候 AI 工作會等、而且會明說。
+- **用另一台電腦的 AI**：在 Connect 產生配對碼（只有 master
+  key 可以），貼到你的另一台電腦，它的 quarterd 就用加密
+  tunnel 撥進來——它的大腦會以 remote-host brains 出現在這裡，
+  線上/離線誠實顯示，撤銷立刻斷線。訂閱登入永遠不離開那台
+  電腦。Agent Quarter 沒有託管雲端：超出自己的網路時，辦公室
+  前面的 server/網域/TLS 由你自己提供。
+- **員工有記憶**：Claude Code / Cursor 員工跨任務保持同一個
+  CLI session（機密工作用獨立 session；隨時可重設，只有
+  master 可以）。其他大腦誠實標示 one-shot。
+- **工作做到完為止**：員工每輪回報完成、或未完成＋下一步；
+  未完成自動續跑到你設的輪數上限，然後停在「需要你注意」，
+  部分成果保留——絕不假裝完成。
+- **重要工作有人查**：任務標 Important 或 Critical 就不能只靠
+  作者一句完成——必須有 Evidence 段落＋一位 reviewer 員工
+  核准。Routine 工作不設閘；較弱的大腦可以標 Limited。
+- **每日預算護欄**：每位員工、每個部門的每日任務上限（估計
+  派工次數，不是 token 計費），80% 警告、到上限硬停、老闆可
+  一次性放行。
+- **通知鈴鐺**：完成、等你核准的草稿、失敗、host/daemon
+  事件，還可開啟瀏覽器通知。AI 建築師的變更現在要在辦公室
+  電腦用 master key 才能套用——配對手機只能預覽，不能改組。
+- 另外：員工互相 pass 工作、走進辦公室看即時桌面螢幕、每位
+  員工的常設指令、手機配對的一鍵辦公室網址。
 
 ## 下載（不用寫程式）
 

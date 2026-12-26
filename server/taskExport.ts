@@ -56,6 +56,24 @@ export interface ExportedTask {
    * into a shareable file.
    */
   thread: ThreadMessage[];
+  /** Continuation rounds (round x/y + per-round next steps; redacted when confidential). */
+  /** Importance tier + verification gate outcome (reason redacted when confidential). */
+  tier: string | null;
+  verification: {
+    state: string;
+    evidenceRequired: boolean;
+    reviewerRequired: boolean;
+    reviewerName: string | null;
+    attempts: number;
+    lastReason: string | null;
+  } | null;
+  continuation: {
+    maxRounds: number;
+    round: number;
+    status: 'complete' | 'incomplete' | null;
+    nextStep: string | null;
+    rounds: { round: number; at: string; status: string; nextStep: string; phase: string }[];
+  } | null;
 }
 
 export interface TaskHistoryExport {
@@ -109,6 +127,42 @@ function exportTask(
         ? { ...m, message: '[redacted: confidential]' }
         : m,
     ),
+    tier: task.tier ?? task.verification?.tier ?? null,
+    verification: task.verification
+      ? {
+          state: task.verification.state,
+          evidenceRequired: task.verification.evidenceRequired === true,
+          reviewerRequired: task.verification.reviewerRequired === true,
+          reviewerName: task.verification.reviewerName ?? null,
+          attempts: task.verification.attempts ?? 0,
+          lastReason:
+            task.confidential || department?.confidentialOnlyInternal
+              ? task.verification.lastReason
+                ? '[redacted: confidential]'
+                : null
+              : (task.verification.lastReason ?? null),
+        }
+      : null,
+    continuation: task.continuation
+      ? {
+          maxRounds: task.continuation.maxRounds,
+          round: task.continuation.round,
+          status: task.continuation.status ?? null,
+          nextStep:
+            task.confidential || department?.confidentialOnlyInternal
+              ? task.continuation.nextStep
+                ? '[redacted: confidential]'
+                : null
+              : (task.continuation.nextStep ?? null),
+          rounds: (task.continuation.rounds ?? []).map((r) => ({
+            ...r,
+            nextStep:
+              (task.confidential || department?.confidentialOnlyInternal) && r.nextStep
+                ? '[redacted: confidential]'
+                : r.nextStep,
+          })),
+        }
+      : null,
   };
 }
 
@@ -175,6 +229,7 @@ const CSV_COLUMNS: (keyof ExportedTask)[] = [
   // Mock output must stay labeled mock in Excel too, not only JSON.
   'draftIsMock',
   'resultIsMock',
+  'tier',
   'prompt',
   'draft',
   'result',

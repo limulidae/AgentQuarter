@@ -245,7 +245,8 @@ button.link {
   background: #f9e2de;
 }
 .pill.awaiting_approval,
-.pill.needs_verification {
+.pill.needs_verification,
+.pill.needs_attention {
   background: #fdf3e3;
 }
 .pill.running {
@@ -1683,6 +1684,9 @@ button.show-more:hover:not(:disabled) {
   display: grid;
   gap: 8px;
   align-content: start;
+  /* Rows must not compress below content in the fixed-height drawer:
+     a long result <pre> was clipped to one line. */
+  grid-auto-rows: max-content;
 }
 .schedule-picker {
   border: 1px solid var(--line);
@@ -3980,6 +3984,39 @@ html[data-theme='dark'] nav {
   color: var(--warn, #b26a00);
   font-weight: 600;
 }
+/* Daily budget guardrails: usage line + 80%/full states. */
+.budget-line {
+  margin: 0.25rem 0;
+  font-size: 0.85rem;
+}
+.budget-warning {
+  color: var(--warn, #b26a00);
+  font-weight: 600;
+}
+.budget-full {
+  color: var(--danger, #b3261e);
+  font-weight: 700;
+}
+.budget-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line, #ddd);
+  overflow: hidden;
+  margin-top: 0.2rem;
+  max-width: 260px;
+}
+.budget-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent, #577590);
+}
+.budget-bar.warning > span {
+  background: var(--warn, #b26a00);
+}
+.budget-bar.full > span {
+  background: var(--danger, #b3261e);
+}
 .svc-models-meta {
   display: flex;
   flex-wrap: wrap;
@@ -4703,6 +4740,15 @@ html[data-theme='dark'] .search-results button:hover {
 .employee-live p {
   margin: 0;
 }
+.employee-session {
+  display: grid;
+  gap: 4px;
+  margin: 10px 0;
+  justify-items: start;
+}
+.employee-session p {
+  margin: 0;
+}
 .employee-preview {
   background: var(--paper, #f6f1e4);
   border: 1px solid var(--line);
@@ -4946,6 +4992,93 @@ html[data-theme='dark'] {
   max-width: 100%;
   opacity: 0.85;
   font-style: italic;
+}
+.thread-msg.kind-round {
+  border-bottom-left-radius: 4px;
+  border-left: 3px solid var(--accent, #7a9e5f);
+}
+/* Continuation progress on the task card: round x/y + next step. */
+.task-round {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.round-bar {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.round-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent, #7a9e5f);
+  transition: width 0.3s ease;
+}
+.continuation-settings {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-bottom: 16px;
+}
+.continuation-settings input[type='number'] {
+  width: 90px;
+  margin-left: 8px;
+}
+.verification-settings {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-bottom: 16px;
+}
+.verification-settings h3 {
+  margin: 0;
+}
+.verification-tier {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  align-items: start;
+  gap: 8px 18px;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px 12px;
+  margin: 0;
+}
+.verification-tier legend {
+  font-weight: 700;
+  padding: 0 6px;
+}
+.verification-tier input[type='number'] {
+  width: 90px;
+  margin-left: 8px;
+}
+.verification-tier select {
+  margin-left: 8px;
+  max-width: 100%;
+}
+.tier-picker {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+}
+.tier-picker .chip-toggles {
+  flex-direction: row;
+  flex-wrap: wrap;
+  margin-top: 0;
+}
+.verification-line {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .verification-tier select {
+    margin-left: 0;
+    width: 100%;
+  }
 }
 .thread-msg p {
   margin: 4px 0 0;
@@ -5197,5 +5330,59 @@ button.download-btn:not(:disabled):hover {
   .skeleton-gate-line,
   .skeleton-gate-btn {
     animation: none;
+  }
+}
+
+/* ---- Round 27 GUI pass ---- */
+/* One pending draft gets a readable column, not a 320px strand. */
+.card-grid.approval-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(520px, 100%), 1fr));
+}
+.approval-tile .view-draft {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+/* Badges (Approvals (1), bell count, clock) used to push the last
+   nav label into silent truncation at 1440px: shrink the chrome
+   before the nav has to clip. */
+@media (min-width: 761px) and (max-width: 1520px) {
+  header.topbar {
+    gap: 8px;
+  }
+  header.topbar nav button {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .header-side {
+    gap: 5px;
+  }
+  .header-side .stat-pill {
+    padding: 4px 8px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1400px) {
+  .brand-text p {
+    display: none;
+  }
+  header.topbar h1 {
+    font-size: 19px;
+  }
+}
+/* Mobile: empty kanban columns collapse to their header strip so
+   the columns with work are not screens below the empty ones. */
+@media (max-width: 760px) {
+  .kanban-col.col-is-empty .col-empty {
+    display: none;
+  }
+  .kanban-col.col-is-empty {
+    min-height: 0;
+  }
+  /* Smaller, slightly translucent FAB: it floats over scrolling
+     text and should not read as an opaque disc hiding a line. */
+  .arch-fab {
+    padding: 10px;
+    opacity: 0.94;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
   }
 }

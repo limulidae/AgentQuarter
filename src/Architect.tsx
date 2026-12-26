@@ -174,6 +174,8 @@ function warningLabel(t: Messages, warning: string, params?: Record<string, stri
       return t.archWarnOutward;
     case 'confidential':
       return t.archWarnConfidential;
+    case 'budget':
+      return t.archWarnBudget;
     default:
       return t.archWarnDispatch;
   }
@@ -518,11 +520,18 @@ export function ArchitectChat({
             </select>
           </label>
           {brains?.undo && (
-            <button type="button" className="ghost" disabled={undoBusy} onClick={() => void undo()}>
+            <button
+              type="button"
+              className="ghost"
+              disabled={undoBusy || brains.canApply === false}
+              title={brains.canApply === false ? t.archMasterOnly : undefined}
+              onClick={() => void undo()}
+            >
               {t.archUndo}
             </button>
           )}
         </div>
+        {brains?.canApply === false && <p className="hint arch-master-only">{t.archMasterOnly}</p>}
 
         <div className="arch-messages" ref={scrollRef}>
           {messages.map((message, i) => (
@@ -606,7 +615,8 @@ export function ArchitectChat({
                         <button
                           type="button"
                           className="primary"
-                          disabled={busy || message.plan.selected.size === 0}
+                          disabled={busy || message.plan.selected.size === 0 || brains?.canApply === false}
+                          title={brains?.canApply === false ? t.archMasterOnly : undefined}
                           onClick={() => void decide(message.plan!, true)}
                         >
                           {t.archApprove(message.plan.selected.size)}

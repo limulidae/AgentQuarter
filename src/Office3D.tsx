@@ -2750,7 +2750,8 @@ export default function Office3D({
             (x.status === 'running' ||
               x.status === 'awaiting_approval' ||
               x.status === 'queued' ||
-              x.status === 'needs_verification'),
+              x.status === 'needs_verification' ||
+              x.status === 'needs_attention'),
         );
       const brainId = task?.modelUsedId ?? task?.modelOverrideId ?? employee.defaultModelId;
       const brain = state.models.find((m) => m.id === brainId);

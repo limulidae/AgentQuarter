@@ -1,6 +1,7 @@
 import type { AdapterKind, Department, Employee, ModelConfig, Routine } from '../shared/types.js';
 import { modelNameError } from './routing.js';
 import { isValidCron } from '../shared/schedule.js';
+import { MAX_DAILY_TASK_CAP } from '../shared/budget.js';
 
 /**
  * Strict sanitizer for organization imports (company backups).
@@ -35,6 +36,7 @@ export const ADAPTER_KINDS: AdapterKind[] = [
   'gemini',
   'opencode',
   'openai-compatible',
+  'remote-host',
 ];
 
 // The same caps the create routes enforce (#65), so anything the app
@@ -98,6 +100,25 @@ function bool(value: unknown, field: string, fallback = false): { value: boolean
  * departmentId truncated to 100 could alias a real department the
  * backup never named. Over-long references refuse the import.
  */
+/**
+ * Daily task cap from a backup: absent/0 = unlimited. A wrong type
+ * refuses (a string "5" must not silently become a cap or vanish);
+ * an out-of-range number is clamped and named, like floors (#65).
+ */
+function dailyCap(
+  value: unknown,
+  field: string,
+  adjustments: string[],
+): { value: number | undefined } | { error: string } {
+  if (value === undefined || value === null || value === 0) return { value: undefined };
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return { error: `${field} must be a whole number (0 or absent means unlimited)` };
+  }
+  const clamped = Math.min(MAX_DAILY_TASK_CAP, Math.max(0, Math.round(value)));
+  if (clamped !== value) adjustments.push(`${field} ${value} adjusted to ${clamped}`);
+  return { value: clamped > 0 ? clamped : undefined };
+}
+
 function refId(value: unknown, field: string): { value: string } | { error: string } {
   if (typeof value !== 'string') return { error: `${field} must be text` };
   if (value.length > 100) return { error: `${field} is too long to be a valid id` };
@@ -156,6 +177,20 @@ export function sanitizeImport(
   trustedInternal: Map<string, { adapter: AdapterKind; model: string }>,
 ): Result {
   if (!isRecord(body)) return { error: 'the backup must be a JSON object' };
+  // Format version gate (round 27): exports stamp `version: 1`, but
+  // nothing checked it, so a backup from a newer Agent Quarter was
+  // silently downgraded — unknown fields (potentially safety
+  // policy) dropped with no warning while the company was replaced.
+  // Absent means a pre-version backup and stays importable; anything
+  // present must be exactly the version this build understands.
+  if (body.version !== undefined && body.version !== 1) {
+    return {
+      error:
+        typeof body.version === 'number' && body.version > 1
+          ? `this backup was saved by a newer version of Agent Quarter (format ${body.version}; this version understands format 1). Please open it with the newer version again — importing it here would silently drop newer settings`
+          : 'this backup has an unreadable format version; it was not imported',
+    };
+  }
   const { departments, employees, models, routines } = body;
   if (!Array.isArray(departments) || !Array.isArray(employees) || !Array.isArray(models)) {
     return { error: 'departments / employees / models arrays are required' };
@@ -210,6 +245,8 @@ export function sanitizeImport(
       }
       allowedAdapters = [...new Set(raw.allowedAdapters as AdapterKind[])];
     }
+    const cap = dailyCap(raw.dailyTaskCap, `department "${name.value}" dailyTaskCap`, adjustments);
+    if ('error' in cap) return cap;
     outDepartments.push({
       id: id.value,
       name: name.value,
@@ -218,6 +255,7 @@ export function sanitizeImport(
       description: description.value,
       confidentialOnlyInternal: confidential.value,
       allowedAdapters,
+      ...(cap.value ? { dailyTaskCap: cap.value } : {}),
     });
   }
   const dupDept = checkDuplicates(
@@ -261,6 +299,9 @@ export function sanitizeImport(
       adapter: raw.adapter as AdapterKind,
       model: model.value,
       internal: keepInternal,
+      // A limited-brain mark only ever strengthens verification;
+      // anything but the exact word is dropped, never guessed.
+      ...(raw.capabilityTier === 'limited' ? { capabilityTier: 'limited' as const } : {}),
     });
   }
   const dupModel = checkDuplicates(
@@ -319,7 +360,10 @@ export function sanitizeImport(
     if ('error' in instructions) return instructions;
     const color = clampStr(raw.color, `employee "${name.value}" color`, 32, adjustments, '#577590');
     if ('error' in color) return color;
+    const cap = dailyCap(raw.dailyTaskCap, `employee "${name.value}" dailyTaskCap`, adjustments);
+    if ('error' in cap) return cap;
     outEmployees.push({
+      ...(cap.value ? { dailyTaskCap: cap.value } : {}),
       id: id.value,
       name: name.value,
       title: title.value,

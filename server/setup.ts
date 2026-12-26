@@ -139,11 +139,7 @@ export function setupStatus(config: AppConfig, state: OfficeState): SetupStatus 
     existingInstall: hasExistingData(state),
     draftCapableAdapters: (
       ['claude-code', 'cursor', 'antigravity', 'gemini', 'opencode', 'openai-compatible'] as AdapterKind[]
-    ).filter(
-      (adapter) =>
-        resolveDraftPlan(config, { id: '', name: '', adapter, model: '', internal: false }).kind !==
-        'blocked',
-    ),
+    ).filter((adapter) => resolveDraftPlan(config, { adapter }).kind !== 'blocked'),
   };
   if (setup) {
     status.provider = setup.provider;
@@ -1070,6 +1066,9 @@ export function buildConfigExport(state: OfficeState) {
   return {
     version: 1,
     companyName: state.companyName,
+    // Verification rules are org policy (no secrets): they travel
+    // with the backup so a restore keeps the same gate.
+    verificationPolicy: state.verificationPolicy,
     defaultModelId: state.defaultModelId,
     theme: state.theme ? themeFromState(state.theme) : undefined,
     themePresets: (state.themePresets ?? [])
@@ -1086,6 +1085,10 @@ export function buildConfigExport(state: OfficeState) {
       description: d.description,
       confidentialOnlyInternal: d.confidentialOnlyInternal === true,
       allowedAdapters: [...(d.allowedAdapters ?? [])],
+      // Budget caps are org policy, not secrets: they travel with
+      // the backup. Today's usage counts do not (they reset daily
+      // and would reveal activity volume in a shared file).
+      ...(d.dailyTaskCap ? { dailyTaskCap: d.dailyTaskCap } : {}),
     })),
     employees: state.employees.map((e) => ({
       id: e.id,
@@ -1099,6 +1102,7 @@ export function buildConfigExport(state: OfficeState) {
       ...(e.instructions ? { instructions: e.instructions } : {}),
       allowedModelIds: [...(e.allowedModelIds ?? [])],
       fallbackModelIds: [...(e.fallbackModelIds ?? [])],
+      ...(e.dailyTaskCap ? { dailyTaskCap: e.dailyTaskCap } : {}),
       color: e.color,
     })),
     models: state.models.map((m) => ({
@@ -1107,6 +1111,7 @@ export function buildConfigExport(state: OfficeState) {
       adapter: m.adapter,
       model: m.model,
       internal: m.internal === true,
+      ...(m.capabilityTier === 'limited' ? { capabilityTier: 'limited' as const } : {}),
     })),
     routines: state.routines.map((r) => ({
       id: r.id,

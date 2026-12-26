@@ -14,6 +14,7 @@ import type { AdapterKind } from '../shared/types.js';
 import type { ServiceId } from '../shared/services.js';
 import { parseOfficeAddress, type OfficeAddress } from './officeAddress.js';
 import { registrationFromStored, type QuarterdRegistration } from '../quarterd/deployment.js';
+import { DEFAULT_CLI_TEMPLATES, sanitizePassEnv, type CliTemplate } from '../quarterd/runner.js';
 import {
   CONFIG_SCHEMA_VERSION,
   MigrationError,
@@ -23,50 +24,15 @@ import {
   scrubConfigBackups,
 } from './migrate.js';
 
-export interface AdapterCommand {
-  command: string;
-  args: string[];
-  timeoutMs: number;
-  /** Extra environment variables for this command (never secrets from the repo). */
-  env?: Record<string, string>;
-  /**
-   * Names (never values) of variables to copy from the server process
-   * environment into this adapter's CLI child only (#80). For a CLI that
-   * signs in through an env var (ANTHROPIC_API_KEY, GH_TOKEN, ...): the
-   * ambient environment is stripped of secret-looking variables, and
-   * naming one here hands that one variable to that one program without
-   * writing the secret itself into config.local.json. AQ_* names are
-   * always refused (the approval token must never reach an agent).
-   */
-  passEnv?: string[];
-}
-
-/** Most passEnv names one adapter may list; a sign-in needs a handful. */
-export const MAX_PASS_ENV_NAMES = 32;
-const PASS_ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
-
 /**
- * Validate a hand-written `passEnv` list from config.local.json. Anything
- * malformed (not a list, non-text entries, names that are not plain
- * environment-variable names, AQ_* names, code-loader variables) is
- * dropped, never a startup crash and never passed through. Returns
- * undefined when nothing usable remains.
+ * CLI command templates are quarterd's execution config: the daemon
+ * owns spawning subscription CLIs, main only stores the templates the
+ * owner configured. The type and passEnv sanitizer live in
+ * quarterd/runner.ts and are re-exported here for existing imports.
  */
-export function sanitizePassEnv(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const names: string[] = [];
-  for (const entry of value) {
-    if (names.length >= MAX_PASS_ENV_NAMES) break;
-    if (typeof entry !== 'string' || !PASS_ENV_NAME.test(entry)) continue;
-    // AQ_* is Agent Quarter's own namespace (AQ_TOKEN approves outward
-    // tasks); NODE_OPTIONS/LD_*/DYLD_* load code into the child. Neither
-    // may be handed over, whatever the config says. Case-insensitive:
-    // Windows environment names are.
-    if (/^AQ_/i.test(entry) || /^(NODE_OPTIONS|LD_|DYLD_)/i.test(entry)) continue;
-    if (!names.includes(entry)) names.push(entry);
-  }
-  return names.length ? names : undefined;
-}
+export type AdapterCommand = CliTemplate;
+export { MAX_PASS_ENV_NAMES } from '../quarterd/runner.js';
+export { sanitizePassEnv };
 
 /** Model-catalog id created by the setup wizard. */
 export const SETUP_MODEL_ID = 'setup-model';
@@ -78,7 +44,7 @@ export const SETUP_MODEL_ID = 'setup-model';
 export const SETUP_API_KEY_ENV = 'AQ_SETUP_API_KEY';
 
 export type SetupProvider = 'openai' | 'anthropic' | 'gemini' | 'openrouter' | 'custom' | 'cli' | 'demo';
-export type AdapterCliKind = Exclude<AdapterKind, 'mock' | 'openai-compatible'>;
+export type AdapterCliKind = Exclude<AdapterKind, 'mock' | 'openai-compatible' | 'remote-host'>;
 
 /**
  * First-run setup, stored under `setup` in config.local.json (gitignored).
@@ -212,13 +178,7 @@ export function findAppRoot(fromDir: string): string {
 
 const root = findAppRoot(dirname(fileURLToPath(import.meta.url)));
 
-const defaultAdapters: Partial<Record<AdapterKind, AdapterCommand>> = {
-  'claude-code': { command: 'claude', args: ['-p', '{prompt}', '--model', '{model}'], timeoutMs: 300_000 },
-  cursor: { command: 'cursor-agent', args: ['-p', '{prompt}', '--model', '{model}'], timeoutMs: 300_000 },
-  antigravity: { command: 'agy', args: ['-p', '{prompt}', '--model', '{model}'], timeoutMs: 300_000 },
-  gemini: { command: 'gemini', args: ['-p', '{prompt}', '--model', '{model}'], timeoutMs: 300_000 },
-  opencode: { command: 'opencode', args: ['run', '{prompt}', '--model', '{model}'], timeoutMs: 300_000 },
-};
+const defaultAdapters: Partial<Record<AdapterKind, AdapterCommand>> = DEFAULT_CLI_TEMPLATES;
 
 /**
  * Local configuration lives in config.local.json (gitignored) next to package.json,

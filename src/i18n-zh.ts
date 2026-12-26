@@ -127,6 +127,48 @@ export const zh: Messages = {
     scheme: '這個配對碼指向未加密的網址。遠端 server 必須用 wss://，token 和任務內容才不會外洩。',
     credentials: '這個配對碼的網址裡有帳號或密碼，所以被拒絕了。',
   },
+  quarterdDaemonTitle: '背景程式（quarterd）',
+  quarterdDaemonBody:
+    '辦公室是主程式；quarterd 是這台電腦上的一個小背景程式，負責實際執行你已登入的 AI（Claude Code、Cursor…），並把關誰能用它。關掉這個分頁它還是會繼續跑。如果它停了，這台電腦的 AI 工作就會等——不會偷偷在背後跑。',
+  quarterdDaemonState: {
+    running: '執行中。',
+    stopped: '已停止。這台電腦的 AI 工作會等到你重新啟動它。',
+    starting: '啟動中…',
+    offline: '目前沒有在跑。它會自己重啟；如果一直沒起來，按「啟動」。',
+    incompatible: '版本不符——看下面的說明。',
+  },
+  quarterdDaemonDetail: (version, running) =>
+    `版本 ${version}${running > 0 ? ` · 目前正在跑 ${running} 個任務` : ''}。`,
+  quarterdDaemonStart: '啟動 quarterd',
+  quarterdDaemonStop: '停止 quarterd',
+  quarterdDaemonStopConfirm:
+    '停止 quarterd 背景程式？這台電腦的 AI 工作會暫停，已註冊的遠端 server 也會失去存取，直到你重新啟動它。',
+  quarterdDaemonStarted: 'quarterd 已在背景執行。',
+  quarterdDaemonStopped: 'quarterd 已停止。這台電腦的 AI 工作會暫停。',
+  remoteHostsTitle: '在這裡用另一台電腦的 AI',
+  remoteHostsBody:
+    '這間辦公室可以當遠端 server：產生一組配對碼，貼到你的另一台電腦（連接手機 → 誰可以使用這台電腦的 AI？），那台電腦已登入的 AI 就會出現在這裡，變成員工可以用的腦。登入永遠不會離開那台電腦。這需要你自己的 https 辦公室網址（在上面設定）——Agent Quarter 不會幫你架雲端。',
+  remoteHostsNamePlaceholder: '幫那台電腦取個名字（例如：家裡的桌機）',
+  remoteHostsGenerate: '產生配對碼',
+  remoteHostsCodeHint:
+    '現在就複製這組代碼——它只顯示一次，而且在你撤銷之前，任何人拿到它都能註冊一台電腦。貼到另一台電腦上就能連接。',
+  remoteHostsCopy: '複製代碼',
+  remoteHostsCopied: '已複製。',
+  remoteHostsLocalOnly:
+    '還沒有儲存辦公室網址，所以這組代碼只能用在這台電腦上。先在上面儲存你的 https 網址，才能連接另一台電腦。',
+  remoteHostsListTitle: '已註冊的電腦',
+  remoteHostsNone: '還沒有註冊其他電腦。',
+  remoteHostsStatus: {
+    online: '線上——它的 AI 現在可以接工作。',
+    offline: '離線——重新連上之前，它的 AI 不能接工作。',
+    waiting: '等待中——把配對碼貼到那台電腦上就能連接。',
+  },
+  remoteHostsBrains: (brains) => `腦：${brains}。`,
+  remoteHostsRevoke: '撤銷',
+  remoteHostsRevokeConfirm: (name) =>
+    `撤銷「${name}」？它的配對會立刻失效、腦會被移除，使用那些腦的員工會退回 demo 腦。`,
+  remoteHostsRevoked: (name) => `「${name}」已撤銷。`,
+  remoteHostsMasterOnly: '產生配對碼和撤銷電腦，需要在 Agent Quarter 所在的電腦上用主鑰匙操作。',
   subtitle: (depts, floors, employees) => `${depts} 個部門 · ${floors} 層樓 · ${employees} 位員工`,
   tabOffice: '辦公室',
   tabOrg: '組織圖',
@@ -156,6 +198,16 @@ export const zh: Messages = {
   taskStarted: '開始時間',
   latestWork: '最新草稿 / 結果',
   confidentialHidden: '機密工作 — 細節不放在這張卡，請到任務 / 批准頁看。',
+  sessionLabel: '延續對話',
+  sessionActive: (runs) =>
+    `進行中 — 這位員工和他的 AI 程式維持同一個延續對話（已做 ${runs} 件工作），會記得之前的工作。`,
+  sessionNone: '還沒有 — 第一件工作會開啟一個延續對話，之後這位員工會記得之前的工作。',
+  sessionUnsupported:
+    '這個大腦不支援 — 每件工作各自獨立，不記得之前的工作。（延續對話支援 Claude Code 和 Cursor。）',
+  sessionConfidential: '機密工作有自己獨立的對話，不和一般工作共用。',
+  sessionReset: '重置對話',
+  sessionResetConfirm: '要重置這位員工的延續對話嗎？下一件工作會從全新對話開始，不記得之前的工作。',
+  sessionResetDone: '對話已重置 — 下一件工作從新對話開始。',
   employeeRoutines: '他的例行工作',
   brainNow: '這件工作用的大腦',
   boss: '老闆',
@@ -183,6 +235,43 @@ export const zh: Messages = {
   flowHint: '每位同事在上一位做完後接手，並看得到之前的對話。每一跳都是用他自己的大腦真的跑一次。',
   flowAdd: '加入一位同事…',
   flowRemove: (name: string) => `把 ${name} 移出流程`,
+  maxRoundsLabel: '做到完成為止 — 最多跑幾輪',
+  maxRoundsHint: '一輪做不完時，員工會照自己回報的下一步自動接著做，最多到這個輪數。每一輪都會計入每日上限。',
+  roundOf: (round: number, max: number) => `第 ${round} 輪／共 ${max} 輪`,
+  roundNextStep: (step: string) => `下一步：${step}`,
+  continueTask: '再給幾輪繼續做',
+  continueTaskHint: '保留已完成的部分，讓同一位員工接著做下一組輪次。',
+  stopLoop: '這輪做完就停',
+  defaultMaxRoundsLabel: '每件任務預設輪數',
+  defaultMaxRoundsHint: '新任務會一輪一輪接著做，直到員工回報完成，最多到這個輪數。派工時可以逐件調整。',
+  saveDefaultMaxRounds: '儲存預設',
+  defaultMaxRoundsSaved: '預設輪數已儲存。',
+  tierLabel: '這件工作多重要？',
+  tierRoutine: '一般',
+  tierImportant: '重要',
+  tierCritical: '關鍵',
+  tierHint:
+    '重要和關鍵工作不能只聽員工說「做完了」：結果必須附證據，還要一位審查員工核准才算完成（規則在組織設定）。',
+  verificationTitle: '驗證規則',
+  verificationHint:
+    '「完成」只是一種宣稱，不是證明。每一級可以要求結果附證據段落、和／或由審查員工核准後才算完成。只套用到新任務；已經在跑的工作維持它開始時的規則。',
+  verificationEnabled: '啟用驗證規則',
+  evidenceRequired: '必須附證據段落',
+  reviewerRequired: '必須經審查員工核准',
+  reviewerMode: '審查者',
+  reviewerAuto: '自動（主管，否則部門主管）',
+  reviewerManager: '他的主管',
+  reviewerEmployee: '指定一位員工',
+  reviewerPick: '選審查者…',
+  tierMaxRounds: '這一級最多幾輪（空白＝公司預設）',
+  saveVerification: '儲存驗證規則',
+  verificationSaved: '驗證規則已儲存。',
+  limitedBrain: '較弱的大腦',
+  limitedBrainHint:
+    '它回報「完成」永遠不能單獨採信：用這個大腦做的工作，不論哪一級，都必須附證據並經審查員工核准。',
+  verificationAwaitingReview: (name: string) => `等 ${name} 驗證中`,
+  verificationApproved: (name: string) => `已由 ${name} 驗證`,
+  verificationNeedsEvidence: '完成前需要證據＋審查核准',
   threadTitle: '對話紀錄',
   threadBoss: '老闆',
   hopOf: (hop: number, total: number) => `第 ${hop} 步／共 ${total} 步`,
@@ -211,7 +300,7 @@ export const zh: Messages = {
   approvalQueue: '批准佇列',
   approvalHint: '對外動作分兩階段：員工先寫出下面這份確切草稿。你批准前，不會真的寄出、留言、合併或列印。',
   noApprovals: '目前沒有待批准項目。',
-  draftBy: '草稿作者',
+  draftBy: '草稿作者：',
   approveDraft: '批准草稿並執行',
   approveMockDraft: '批准——先寫一份真的草稿',
   approveMockAddService: '先加入一個 AI 服務',
@@ -330,6 +419,7 @@ export const zh: Messages = {
   taskClosed: '已關閉',
   taskInterrupted: '已中斷',
   taskNeedsVerification: '待人工確認',
+  taskNeedsAttention: '停下來等你決定',
   phaseDraft: '草稿階段',
   phaseExecute: '執行階段',
   liveConnected: '即時連線',
@@ -721,6 +811,20 @@ export const zh: Messages = {
     `因為上一個任務還沒做完，跳過了 ${count} 次（最近一次 ${when}）。那個任務完成後，下一個排定時間會照常跑。`,
   routineFailedStart: (count: number, when: string, reason: string) =>
     `有 ${count} 次沒能開始（最近一次 ${when}）：${reason}`,
+  routineBudgetSkipped: (count: number, when: string, reason: string) =>
+    `因今日上限跳過 ${count} 次（最近一次 ${when}）：${reason}`,
+  budgetCapEmployee: '每日任務上限（0 = 不限）',
+  budgetCapDepartment: '整個部門的每日任務上限（0 = 不限）',
+  budgetCapHint:
+    '每天估計可派發的任務數，本地午夜重置。每個任務、每次交接、對外任務的草稿與執行各算一個。這是派發次數，不是 token 計費——服務商不會回報每個任務的 token 成本。用到 80% 會提醒；到上限後新派發會停下，直到你調高上限或允許一次超限。',
+  budgetUsage: (used: number, cap: number) => `今日：${used}/${cap} 個任務（估計）`,
+  budgetUsageUnlimited: (used: number) => `今日：${used} 個任務（估計，無上限）`,
+  budgetWarning: (name: string, used: number, cap: number) =>
+    `提醒：${name} 今日已用 ${used}/${cap} 個估計任務（超過 80%）。到 ${cap} 後新派發會停到午夜。`,
+  budgetFull: (name: string, used: number, cap: number) =>
+    `${name} 已達今日上限（${used}/${cap} 個估計任務）。現在派發需要你允許一次超限、調高上限，或等明天。`,
+  budgetOverrideOnce: '允許這一次超限',
+  budgetCapRangeHint: '請用 0（不限）到 10,000 的整數。',
   shareSnapshot: '分享快照',
   loadingOffice: '正在開啟 3D 辦公室…',
   runNowOffHint: '排程關閉時也能立刻跑一次',
@@ -780,6 +884,7 @@ export const zh: Messages = {
   archWarnOutward: '對外動作——草稿還是要你核准才會送出',
   archWarnConfidential: '機密——只用內部模型',
   archWarnDispatch: '馬上開工（花額度）',
+  archWarnBudget: '已達今日任務上限——除非先調高上限，這次派發會被拒絕',
   archWarnModelMissing: (model: string) =>
     `模型「${model}」不在這個帳號目前已知的模型清單裡——可能已經被下架。核准前先確認這個模型。`,
   archConsDeletedEmployees: (names: string) => `同時刪除：${names}`,
@@ -788,11 +893,12 @@ export const zh: Messages = {
   archConsDisabledRoutines: (names: string) => `關掉巡邏：${names}`,
   archConsReassignedReports: (names: string) => `下屬改掛上一層：${names}`,
   archConsReportsMoveUp: (names: string) => `直屬下屬改掛上一層主管：${names}`,
-  archOpCreateDepartment: (p: Record<string, string>) => `新部門「${p.name}」，在 ${p.floor}F`,
+  archOpCreateDepartment: (p: Record<string, string>) =>
+    `新部門「${p.name}」，在 ${p.floor}F${p.dailyTaskCap ? `，每日任務上限 ${p.dailyTaskCap}` : ''}`,
   archOpUpdateDepartment: (p: Record<string, string>) => `部門：${p.before} → ${p.after}`,
   archOpDeleteDepartment: (p: Record<string, string>) => `刪除部門「${p.name}」`,
   archOpCreateEmployee: (p: Record<string, string>) =>
-    `新增 ${p.name}（${p.title}）到${p.department}，主管 ${p.manager}，大腦 ${p.brain}`,
+    `新增 ${p.name}（${p.title}）到${p.department}，主管 ${p.manager}，大腦 ${p.brain}${p.dailyTaskCap ? `，每日任務上限 ${p.dailyTaskCap}` : ''}`,
   archOpUpdateEmployee: (p: Record<string, string>) => `修改 ${p.name}：${p.before} → ${p.after}`,
   archOpDeleteEmployee: (p: Record<string, string>) => `刪除員工 ${p.name}（${p.title}）`,
   archOpCreateRoutine: (p: Record<string, string>) =>
@@ -818,6 +924,42 @@ export const zh: Messages = {
   archFlagConfidential: '機密（只用內部）',
   archConsKeptConfidential: (names: string) => `維持機密（只用內部模型）：${names}`,
   archOldPromptLabel: '目前的指令（將被取代）：',
+  // 通知中心（鈴鐺）＋瀏覽器通知開關。
+  notifTitle: '通知',
+  notifEmpty: '還沒有通知。工作完成、草稿等你核准、出問題，還有這台電腦的主機連線狀態，都會出現在這裡。',
+  notifMarkAll: '全部標為已讀',
+  notifUnread: (n: number) => `${n} 則未讀通知`,
+  notifDone: (title: string) => `完成了：${title}`,
+  notifApproval: (title: string) => `等你核准：${title}`,
+  notifError: (title: string) => `出問題：${title}`,
+  notifNeedsVerification: (title: string) => `需要你確認：${title}`,
+  notifNeedsAttention: (title: string) => `做到一半停下來，需要你決定：${title}`,
+  notifHostOnline: (server: string) => (server ? `主機上線：「${server}」` : '主機恢復連線'),
+  notifHostOffline: (server: string) =>
+    server ? `主機離線：「${server}」（會自動重試）` : '主機離線——會自動重試',
+  notifDaemonStarted: 'Quarterd 已啟動——負責跑這台電腦 AI 的背景程式起來了',
+  notifDaemonStopped: 'Quarterd 已停止——本機 AI 工作會等它重新啟動',
+  notifHostStarted: (server: string) =>
+    server
+      ? `主機已啟動——這台電腦的 AI 現在服務「${server}」`
+      : '主機已啟動——這台電腦的 AI 現在服務遠端伺服器',
+  notifHostStopped: (server: string) =>
+    server ? `主機已停止——已和「${server}」斷線，回到本機專用` : '主機已停止——回到本機專用',
+  notifBrowserTitle: '瀏覽器通知',
+  notifBrowserBody:
+    '讓這個瀏覽器在工作完成或需要你時跳出通知，就算這個分頁在背景也看得到。通知直接來自這個頁面，不會送到任何外部服務。',
+  notifBrowserEnable: '開啟瀏覽器通知',
+  notifBrowserGranted: '這個瀏覽器的通知已開啟。',
+  notifBrowserDenied:
+    '這個瀏覽器擋住了這個頁面的通知。要允許的話，到瀏覽器的網站設定改通知權限，再重新打開這個面板。',
+  notifBrowserUnsupported:
+    '這個瀏覽器不支援通知，只能靠這裡的鈴鐺提醒你。（iPhone/iPad 請先把這個頁面加入主畫面。）',
+  notifModeLabel: '瀏覽器跳出通知的時機…',
+  notifModeHidden: '只有這個分頁在背景時',
+  notifModeAlways: '每次都跳，就算我正在看這個分頁',
+  notifModeOff: '不要跳——只看鈴鐺',
+  archMasterOnly:
+    '這台已配對的裝置可以請 AI 提出方案、看預覽，但套用或復原變更，需要在執行 Agent Quarter 的電腦上使用主鑰匙。',
   themeDesignDeleteConfirm: (name: string) => `要刪除已儲存的設計「${name}」嗎？刪了就救不回來。`,
   themeDesignReplaceConfirm: (name: string) =>
     `已經有一個叫「${name}」的已儲存設計，要用目前的設計取代它嗎？`,

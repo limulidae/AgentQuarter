@@ -1,4 +1,5 @@
 import type { OfficeState, Task } from '../shared/types';
+import type { NotificationList } from '../shared/notifications';
 
 // The local token arrives in the URL once; keep it in sessionStorage and
 // scrub it from the address bar so it does not linger in browser history.
@@ -210,6 +211,13 @@ export interface QuarterdStatusInfo {
   server: { name: string; url: string } | null;
   state: string;
   brains: string[];
+  daemon?: {
+    state: 'running' | 'stopped' | 'starting' | 'offline' | 'incompatible';
+    pid: number | null;
+    version: string | null;
+    runningTasks: number;
+    error: string | null;
+  };
 }
 
 export async function fetchQuarterd(): Promise<QuarterdStatusInfo> {
@@ -229,6 +237,61 @@ export async function quarterdLocalOnly(): Promise<QuarterdStatusInfo> {
     '/api/quarterd/local-only',
     { method: 'POST', headers: headers(true), body: '{}' },
     'quarterd local-only',
+  );
+}
+
+export async function startQuarterd(): Promise<QuarterdStatusInfo> {
+  return requestJson(
+    '/api/quarterd/start',
+    { method: 'POST', headers: headers(true), body: '{}' },
+    'quarterd start',
+  );
+}
+
+export async function stopQuarterd(): Promise<QuarterdStatusInfo> {
+  return requestJson(
+    '/api/quarterd/stop',
+    { method: 'POST', headers: headers(true), body: '{}' },
+    'quarterd stop',
+  );
+}
+
+/** Remote hosts: this office as the remote server for other computers. */
+export interface RemoteHostInfo {
+  id: string;
+  name: string;
+  status: 'online' | 'offline' | 'waiting';
+  brains: string[];
+  hostId: string | null;
+  version: string | null;
+  allowOutward: boolean;
+  createdAt: string;
+  lastSeenAt: string | null;
+  runningTasks: number;
+}
+
+export async function fetchRemoteHosts(): Promise<{ hosts: RemoteHostInfo[] }> {
+  return requestJson('/api/remote-hosts', { headers: headers() }, 'remote hosts');
+}
+
+export async function createRemoteHostPairing(name: string): Promise<{
+  host: RemoteHostInfo;
+  pairingCode: string;
+  url: string;
+  localOnlyUrl: boolean;
+}> {
+  return requestJson(
+    '/api/remote-hosts/pairing',
+    { method: 'POST', headers: headers(true), body: JSON.stringify({ name }) },
+    'remote host pairing',
+  );
+}
+
+export async function revokeRemoteHost(id: string): Promise<{ ok: boolean }> {
+  return requestJson(
+    `/api/remote-hosts/${encodeURIComponent(id)}`,
+    { method: 'DELETE', headers: headers() },
+    'remote host revoke',
   );
 }
 
@@ -481,6 +544,8 @@ export interface ArchitectBrain {
 
 export interface ArchitectBrains {
   demo: boolean;
+  /** False on a paired device: preview yes, apply/undo master-only. */
+  canApply?: boolean;
   brains: ArchitectBrain[];
   defaultBrainId: string | null;
   undo: { request: string; at: string } | null;
@@ -488,4 +553,20 @@ export interface ArchitectBrains {
 
 export async function fetchArchitectBrains(): Promise<ArchitectBrains> {
   return requestJson<ArchitectBrains>('/api/architect/brains', { headers: headers() }, 'architect');
+}
+
+// Notification center (bell). Read state lives on the server, shared
+// by the computer and any paired phone.
+export type { NotificationList };
+
+export async function fetchNotifications(): Promise<NotificationList> {
+  return requestJson<NotificationList>('/api/notifications', { headers: headers() }, 'notifications');
+}
+
+export async function markNotificationRead(id: string): Promise<NotificationList> {
+  return postJson<NotificationList>('/api/notifications/read', { id });
+}
+
+export async function markAllNotificationsRead(): Promise<NotificationList> {
+  return postJson<NotificationList>('/api/notifications/read-all', {});
 }

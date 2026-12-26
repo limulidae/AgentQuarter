@@ -43,7 +43,8 @@ export function officeWorldSignature(
           task.status === 'running' ||
           task.status === 'awaiting_approval' ||
           task.status === 'queued' ||
-          task.status === 'needs_verification',
+          task.status === 'needs_verification' ||
+          task.status === 'needs_attention',
       )
       .map((task) => [
         task.employeeId,
@@ -53,6 +54,8 @@ export function officeWorldSignature(
         task.confidential,
         task.modelUsedId,
         task.modelOverrideId,
+        task.continuation?.round ?? 1,
+        task.continuation?.maxRounds ?? 0,
       ]),
     state.models.map((m) => [m.id, m.name, m.model]),
     // Floor signs carry the pending-approval count.

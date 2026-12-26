@@ -4,11 +4,11 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 0.1.x   | Yes       |
-| < 0.1   | No        |
+| 0.3.x   | Yes       |
+| < 0.3   | No        |
 
 Agent Quarter is a young, single-maintainer project. Security fixes land on
-the latest 0.1.x release; please update to the
+the latest release; please update to the
 [latest release](https://github.com/limulidae/agent-quarter/releases/latest)
 before reporting.
 

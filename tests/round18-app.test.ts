@@ -122,7 +122,7 @@ test('#72: panels tell App to clear the one-shot palette action', () => {
 });
 
 test('#68: redispatch opens the new task, says so, and locks the button', () => {
-  assert.ok(app.includes('postJson<Task>(`/api/tasks/${task.id}/redispatch`, {})'));
+  assert.ok(app.includes('postJson<Task>(`/api/tasks/${task.id}/redispatch`, { budgetOverrideOnce })'));
   assert.ok(app.includes('if (created?.id) onOpenTask?.(created.id)'));
   assert.ok(app.includes('disabled={busy || redispatched}'));
   assert.ok(app.includes('if (busy || redispatched) return;'));

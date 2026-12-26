@@ -167,6 +167,49 @@ const en = {
       'That pairing code points at an unencrypted address. Remote servers must use wss:// so the token and task text stay private.',
     credentials: 'That pairing code contains a username or password in the address, so it was refused.',
   } as Record<string, string>,
+  quarterdDaemonTitle: 'Background program (quarterd)',
+  quarterdDaemonBody:
+    'The office is the main program; quarterd is a small background program on this computer that actually runs your signed-in AI (Claude Code, Cursor…) and guards who may use it. It keeps running when you close this tab. If it is stopped, AI work on this computer waits — nothing runs behind your back.',
+  quarterdDaemonState: {
+    running: 'Running.',
+    stopped: 'Stopped. AI work on this computer will wait until you start it.',
+    starting: 'Starting…',
+    offline: 'Not running right now. It restarts itself; if it stays off, press Start.',
+    incompatible: 'Version mismatch — see the note below.',
+  } as Record<string, string>,
+  quarterdDaemonDetail: (version: string, running: number) =>
+    `Version ${version}${running > 0 ? ` · running ${running} task${running === 1 ? '' : 's'} now` : ''}.`,
+  quarterdDaemonStart: 'Start quarterd',
+  quarterdDaemonStop: 'Stop quarterd',
+  quarterdDaemonStopConfirm:
+    'Stop the quarterd background program? AI work on this computer will wait, and a registered remote server will lose access, until you start it again.',
+  quarterdDaemonStarted: 'quarterd is running in the background.',
+  quarterdDaemonStopped: 'quarterd stopped. AI work on this computer will wait.',
+  remoteHostsTitle: "Use another computer's AI here",
+  remoteHostsBody:
+    'This office can be the remote server: generate a pairing code, paste it on your other computer (Connect phone → Who can use this computer\u2019s AI?), and its signed-in AI appears here as brains your employees can use. The sign-in never leaves that computer. This needs your own https office web address above — Agent Quarter does not host a cloud for you.',
+  remoteHostsNamePlaceholder: 'Name that computer (e.g. Home desktop)',
+  remoteHostsGenerate: 'Generate pairing code',
+  remoteHostsCodeHint:
+    'Copy this code now — it is shown once, and anyone with it can register a computer until you revoke it. Paste it on the other computer to connect.',
+  remoteHostsCopy: 'Copy code',
+  remoteHostsCopied: 'Copied.',
+  remoteHostsLocalOnly:
+    'No office web address is saved, so this code only works on this same computer. Save your https address above first to connect another computer.',
+  remoteHostsListTitle: 'Registered computers',
+  remoteHostsNone: 'No other computers registered yet.',
+  remoteHostsStatus: {
+    online: 'Online — its AI can take work now.',
+    offline: 'Offline — its AI cannot take work until it reconnects.',
+    waiting: 'Waiting — paste the pairing code on that computer to connect.',
+  } as Record<string, string>,
+  remoteHostsBrains: (brains: string) => `Brains: ${brains}.`,
+  remoteHostsRevoke: 'Revoke',
+  remoteHostsRevokeConfirm: (name: string) =>
+    `Revoke \u201c${name}\u201d? Its pairing stops working immediately, its brains are removed, and employees using them fall back to the demo brain.`,
+  remoteHostsRevoked: (name: string) => `\u201c${name}\u201d revoked.`,
+  remoteHostsMasterOnly:
+    'Generating pairing codes and revoking computers needs the master key on the computer where Agent Quarter runs.',
   subtitle: (depts: number, floors: number, employees: number) =>
     `${depts} departments · ${floors} floors · ${employees} employees`,
   tabOffice: 'Office',
@@ -197,6 +240,18 @@ const en = {
   taskStarted: 'Started',
   latestWork: 'Latest draft / result',
   confidentialHidden: 'Confidential — details stay off this card. See Tasks / Approvals.',
+  sessionLabel: 'Continuing session',
+  sessionActive: (runs: number) =>
+    `Active — this employee keeps one continuing conversation with their AI program (${runs} task${runs === 1 ? '' : 's'} so far), so it remembers earlier work.`,
+  sessionNone:
+    'None yet — the first task starts one continuing conversation, so this employee remembers earlier work.',
+  sessionUnsupported:
+    'Not available for this brain — each task runs on its own, with no memory of earlier tasks. (Continuing sessions work with Claude Code and Cursor.)',
+  sessionConfidential: 'Confidential work keeps its own separate session.',
+  sessionReset: 'Reset session',
+  sessionResetConfirm:
+    'Reset this employee\u2019s continuing session? Their next task starts a fresh conversation with no memory of earlier tasks.',
+  sessionResetDone: 'Session reset — the next task starts fresh.',
   employeeRoutines: 'Their routines',
   brainNow: 'Brain on this task',
   boss: 'Boss',
@@ -225,6 +280,45 @@ const en = {
     'Each colleague gets the work — with the conversation so far — when the previous one finishes. Every hop is a real run on their own brain.',
   flowAdd: 'Add a colleague…',
   flowRemove: (name: string) => `Remove ${name} from the flow`,
+  maxRoundsLabel: 'Keep going until done — at most this many rounds',
+  maxRoundsHint:
+    'If one round is not enough, your employee automatically continues with the next step they report, up to this many rounds. Each round counts toward the daily limit.',
+  roundOf: (round: number, max: number) => `Round ${round} of ${max}`,
+  roundNextStep: (step: string) => `Next step: ${step}`,
+  continueTask: 'Continue for more rounds',
+  continueTaskHint: 'Grants another set of rounds to the same employee, keeping the partial result.',
+  stopLoop: 'Stop after this round',
+  defaultMaxRoundsLabel: 'Default rounds per task',
+  defaultMaxRoundsHint:
+    'New tasks keep going round by round until the employee reports the work complete, up to this many rounds. You can change it per task when dispatching.',
+  saveDefaultMaxRounds: 'Save default',
+  defaultMaxRoundsSaved: 'Default rounds saved.',
+  tierLabel: 'How important is this?',
+  tierRoutine: 'Routine',
+  tierImportant: 'Important',
+  tierCritical: 'Critical',
+  tierHint:
+    'Important and critical work is not done on the employee’s word alone: the result must show evidence and a reviewer employee must approve it (rules in Organization settings).',
+  verificationTitle: 'Verification rules',
+  verificationHint:
+    '“Complete” is a claim, not proof. For each tier, require an Evidence section in the result and/or approval by a reviewer employee before the task counts as done. Applies to new tasks; work already running keeps the rules it started with.',
+  verificationEnabled: 'Verification rules on',
+  evidenceRequired: 'Evidence section required',
+  reviewerRequired: 'Reviewer must approve',
+  reviewerMode: 'Reviewer',
+  reviewerAuto: 'Automatic (manager, else department lead)',
+  reviewerManager: 'Their manager',
+  reviewerEmployee: 'A specific employee',
+  reviewerPick: 'Pick the reviewer…',
+  tierMaxRounds: 'Max rounds for this tier (blank = company default)',
+  saveVerification: 'Save verification rules',
+  verificationSaved: 'Verification rules saved.',
+  limitedBrain: 'Limited / weaker brain',
+  limitedBrainHint:
+    'Its “complete” report is never trusted alone: work on this brain must show evidence and pass a reviewer, whatever tier it was dispatched at.',
+  verificationAwaitingReview: (name: string) => `Waiting for ${name} to verify`,
+  verificationApproved: (name: string) => `Verified by ${name}`,
+  verificationNeedsEvidence: 'Evidence + reviewer required before done',
   threadTitle: 'Conversation',
   threadBoss: 'Boss',
   hopOf: (hop: number, total: number) => `Step ${hop} of ${total}`,
@@ -255,7 +349,7 @@ const en = {
   approvalHint:
     'Outward actions run in two phases: the agent first writes the exact draft below. Nothing is sent, commented, merged, or printed until you approve that draft.',
   noApprovals: 'Nothing waiting for approval.',
-  draftBy: 'Draft by',
+  draftBy: 'Draft by:',
   approveDraft: 'Approve draft & execute',
   approveMockDraft: 'Approve — write a real draft first',
   approveMockAddService: 'Add an AI service first',
@@ -377,6 +471,7 @@ const en = {
   taskClosed: 'Closed',
   taskInterrupted: 'Interrupted',
   taskNeedsVerification: 'Needs verification',
+  taskNeedsAttention: 'Stopped — needs you',
   phaseDraft: 'draft phase',
   phaseExecute: 'execute phase',
   liveConnected: 'Live',
@@ -781,6 +876,20 @@ const en = {
     `Skipped ${count} time${count === 1 ? '' : 's'} because the previous task was still in progress (latest ${when}). It runs again at the next scheduled time once that task finishes.`,
   routineFailedStart: (count: number, when: string, reason: string) =>
     `Could not start ${count} time${count === 1 ? '' : 's'} (latest ${when}): ${reason}`,
+  routineBudgetSkipped: (count: number, when: string, reason: string) =>
+    `Skipped ${count} time${count === 1 ? '' : 's'} at the daily limit (latest ${when}): ${reason}`,
+  budgetCapEmployee: 'Daily task limit (0 = unlimited)',
+  budgetCapDepartment: 'Daily task limit for the whole department (0 = unlimited)',
+  budgetCapHint:
+    'Estimated task dispatches per day, resetting at local midnight. Each task, each hand-off, and each outward draft/execute counts as one. This is a dispatch count, not token billing — providers do not report per-task token cost. At 80% you get a warning; at the limit, new dispatches stop until you raise it or allow one over.',
+  budgetUsage: (used: number, cap: number) => `Today: ${used}/${cap} tasks (estimated)`,
+  budgetUsageUnlimited: (used: number) => `Today: ${used} task${used === 1 ? '' : 's'} (estimated, no limit)`,
+  budgetWarning: (name: string, used: number, cap: number) =>
+    `Heads-up: ${name} has used ${used} of today's ${cap} estimated tasks (over 80%). At ${cap}, new dispatches stop until midnight.`,
+  budgetFull: (name: string, used: number, cap: number) =>
+    `${name} is at today's limit (${used}/${cap} estimated tasks). Dispatching now needs your one-time allowance, a higher limit, or tomorrow.`,
+  budgetOverrideOnce: 'Allow this once over the limit',
+  budgetCapRangeHint: 'Use a whole number from 0 (unlimited) to 10,000.',
   shareSnapshot: 'Share snapshot',
   loadingOffice: 'Opening the 3D office…',
   runNowOffHint: 'Runs once now, even while the schedule is off',
@@ -843,6 +952,8 @@ const en = {
   archWarnOutward: 'Outward action — you still approve the exact draft first',
   archWarnConfidential: 'Confidential — internal models only',
   archWarnDispatch: 'Starts work now (uses quota)',
+  archWarnBudget:
+    'At today’s daily task limit — this dispatch will be refused unless the limit is raised first',
   archWarnModelMissing: (model: string) =>
     `Model "${model}" is not in this account's known model list — it may have been removed. Check the model before approving.`,
   archConsDeletedEmployees: (names: string) => `Also deletes: ${names}`,
@@ -851,11 +962,12 @@ const en = {
   archConsDisabledRoutines: (names: string) => `Turns off routines: ${names}`,
   archConsReassignedReports: (names: string) => `Reports move up: ${names}`,
   archConsReportsMoveUp: (names: string) => `Direct reports move up to the next manager: ${names}`,
-  archOpCreateDepartment: (p: Record<string, string>) => `New department “${p.name}” on ${p.floor}F`,
+  archOpCreateDepartment: (p: Record<string, string>) =>
+    `New department “${p.name}” on ${p.floor}F${p.dailyTaskCap ? `, daily task limit ${p.dailyTaskCap}` : ''}`,
   archOpUpdateDepartment: (p: Record<string, string>) => `Department: ${p.before} → ${p.after}`,
   archOpDeleteDepartment: (p: Record<string, string>) => `Delete department “${p.name}”`,
   archOpCreateEmployee: (p: Record<string, string>) =>
-    `Hire ${p.name} (${p.title}) into ${p.department}, reports to ${p.manager}, brain ${p.brain}`,
+    `Hire ${p.name} (${p.title}) into ${p.department}, reports to ${p.manager}, brain ${p.brain}${p.dailyTaskCap ? `, daily task limit ${p.dailyTaskCap}` : ''}`,
   archOpUpdateEmployee: (p: Record<string, string>) => `Update ${p.name}: ${p.before} → ${p.after}`,
   archOpDeleteEmployee: (p: Record<string, string>) => `Delete employee ${p.name} (${p.title})`,
   archOpCreateRoutine: (p: Record<string, string>) =>
@@ -881,6 +993,45 @@ const en = {
   archFlagConfidential: 'confidential (internal only)',
   archConsKeptConfidential: (names: string) => `Kept confidential (internal models only): ${names}`,
   archOldPromptLabel: 'Current instruction (will be replaced):',
+  // Notification center (bell) + browser notifications opt-in.
+  notifTitle: 'Notifications',
+  notifEmpty:
+    'Nothing yet. Finished work, drafts waiting for your approval, problems, and this computer’s host connection will appear here.',
+  notifMarkAll: 'Mark all read',
+  notifUnread: (n: number) => `${n} unread notification${n === 1 ? '' : 's'}`,
+  notifDone: (title: string) => `Finished: ${title}`,
+  notifApproval: (title: string) => `Waiting for your approval: ${title}`,
+  notifError: (title: string) => `Problem: ${title}`,
+  notifNeedsVerification: (title: string) => `Needs your check: ${title}`,
+  notifNeedsAttention: (title: string) => `Stopped incomplete, needs you: ${title}`,
+  notifHostOnline: (server: string) => (server ? `Host online: “${server}”` : 'Host back online'),
+  notifHostOffline: (server: string) =>
+    server ? `Host offline: “${server}” (it keeps retrying)` : 'Host offline — it keeps retrying',
+  notifDaemonStarted: 'Quarterd started — the background program that runs this computer’s AI is up',
+  notifDaemonStopped: 'Quarterd stopped — local AI work will wait until it is started again',
+  notifHostStarted: (server: string) =>
+    server
+      ? `Host started — this computer’s AI now serves “${server}”`
+      : 'Host started — this computer’s AI now serves a remote server',
+  notifHostStopped: (server: string) =>
+    server
+      ? `Host stopped — disconnected from “${server}”, local-only again`
+      : 'Host stopped — local-only again',
+  notifBrowserTitle: 'Browser notifications',
+  notifBrowserBody:
+    'Let this browser pop up a notice when work finishes or needs you, even while this tab is in the background. Nothing is sent to any outside service — the notice comes straight from this page.',
+  notifBrowserEnable: 'Turn on browser notifications',
+  notifBrowserGranted: 'Browser notifications are on for this browser.',
+  notifBrowserDenied:
+    'This browser is blocking notifications for this page. To allow them, change the notification permission in the browser’s site settings, then reopen this panel.',
+  notifBrowserUnsupported:
+    'This browser does not support notifications, so only the bell here can tell you. (On iPhone/iPad, add this page to the Home Screen first.)',
+  notifModeLabel: 'Pop up a browser notice…',
+  notifModeHidden: 'Only while this tab is in the background',
+  notifModeAlways: 'Every time, even while I am looking at this tab',
+  notifModeOff: 'Never — bell only',
+  archMasterOnly:
+    'You can ask for a plan and read the preview on this paired device, but applying or undoing a change needs the master key on the computer where Agent Quarter runs.',
   themeDesignDeleteConfirm: (name: string) => `Delete the saved design “${name}”? This cannot be undone.`,
   themeDesignReplaceConfirm: (name: string) =>
     `A saved design named “${name}” already exists. Replace it with the current design?`,

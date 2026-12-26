@@ -1,5 +1,15 @@
 export type AdapterKind =
-  'mock' | 'claude-code' | 'cursor' | 'antigravity' | 'gemini' | 'opencode' | 'openai-compatible';
+  | 'mock'
+  | 'claude-code'
+  | 'cursor'
+  | 'antigravity'
+  | 'gemini'
+  | 'opencode'
+  | 'openai-compatible'
+  /** Brain on a registered remote host, run by that host's quarterd
+   *  over the tunnel (see docs/cloud-quarterd.md). Created only by
+   *  connecting a host, never by hand. */
+  | 'remote-host';
 
 export interface Department {
   id: string;
@@ -11,9 +21,66 @@ export interface Department {
   confidentialOnlyInternal: boolean;
   /** Adapter kinds allowed in this department; empty means all allowed. */
   allowedAdapters: AdapterKind[];
+  /**
+   * Estimated task dispatches allowed per local day for the whole
+   * department (all members combined). 0/unset = unlimited. This is
+   * a dispatch count, not token billing — see shared/budget.ts.
+   */
+  dailyTaskCap?: number;
 }
 
 export type EmployeeStatus = 'idle' | 'working' | 'waiting' | 'error';
+
+/**
+ * One employee's continuing CLI conversation ("one employee = one CLI
+ * session" where the CLI supports resuming). The id is a credential of
+ * sorts — anyone local who knows it could resume that conversation —
+ * so it lives only in the saved state file on this computer: it is
+ * stripped from the browser push, config export/import, and the AI
+ * architect's company summary (see shared/session.ts).
+ *
+ * A record is bound to exactly one brain + department + workspace:
+ * switching brain, moving department, or changing workspace discards
+ * it instead of resuming a conversation built under other rules.
+ * Confidential work gets its own record, never shared with the
+ * employee's ordinary work, and records are per employee, so a
+ * handoff always runs in the receiving employee's own session.
+ */
+export interface CliSessionRecord {
+  adapter: AdapterKind;
+  /** ModelConfig id the session belongs to; a different brain starts fresh. */
+  brainId: string;
+  /** Specific model name in use when the session was made ('' = CLI default). */
+  modelName: string;
+  departmentId: string;
+  /** Working directory the CLI session was created in. */
+  cwd: string;
+  /** CLI session/chat id; '' only on an unsupported marker (below). */
+  sessionId: string;
+  /** True once the CLI has actually created the conversation. */
+  established: boolean;
+  /**
+   * Set when quarterd found this setup cannot carry a session (custom
+   * command, create-chat refused, …): tasks run one-shot, honestly
+   * labeled, until the boss resets the session or switches brain.
+   */
+  unsupported?: boolean;
+  /** Runs that used (or tried to establish) this session. */
+  runs: number;
+  updatedAt: string;
+}
+
+/** Browser-safe session summary (never carries the session id). */
+export interface EmployeeSessionState {
+  status: 'active' | 'none' | 'unsupported';
+  /** Adapter of the employee's default brain, for the plain label. */
+  adapter: AdapterKind;
+  /** Runs in the current ordinary session (0 when none/unsupported). */
+  runs: number;
+  /** A separate confidential session exists (its details stay hidden). */
+  confidentialActive: boolean;
+  updatedAt: string | null;
+}
 
 export interface Employee {
   id: string;
@@ -36,6 +103,24 @@ export interface Employee {
    * state files written before this field existed simply have none.
    */
   instructions?: string;
+  /**
+   * Estimated task dispatches allowed per local day for this
+   * employee. 0/unset = unlimited; the department cap applies on
+   * top. A dispatch count, not token billing (shared/budget.ts).
+   */
+  dailyTaskCap?: number;
+  /**
+   * Continuing CLI sessions, one ordinary + one confidential, so the
+   * employee remembers earlier tasks where their CLI supports resume
+   * (Claude Code, Cursor). Absent until the first supported run, and
+   * absent in state files written before sessions existed.
+   */
+  cliSessions?: { normal?: CliSessionRecord; confidential?: CliSessionRecord };
+  /**
+   * Present only in the state pushed to the browser: the id-free
+   * summary of cliSessions for the employee card. Never saved.
+   */
+  sessionState?: EmployeeSessionState;
   status: EmployeeStatus;
   currentTaskId: string | null;
   color: string;
@@ -53,6 +138,18 @@ export interface ModelConfig {
   endpoint?: string;
   /** Name of the environment variable holding the API key; never the key itself. */
   apiKeyEnv?: string;
+  /** Remote-host brains only: the registered host record id. */
+  remoteHostId?: string;
+  /** Remote-host brains only: brain id that host's quarterd offered. */
+  remoteBrainId?: string;
+  /**
+   * Boss-marked weaker brain. Its "complete" report is never trusted
+   * alone: when the verification policy is on, work that ran on a
+   * limited brain must show evidence and pass a reviewer employee,
+   * whatever tier the task was dispatched at (shared/verification.ts).
+   * Absent = standard.
+   */
+  capabilityTier?: 'standard' | 'limited';
 }
 
 export type TaskStatus =
@@ -66,7 +163,14 @@ export type TaskStatus =
   | 'closed'
   | 'interrupted'
   /** Execute phase ended without proof the outward action happened; needs a human check. */
-  | 'needs_verification';
+  | 'needs_verification'
+  /**
+   * Continuation loop stopped while the work was still incomplete
+   * (round cap, daily budget cap, or the boss stopped the loop).
+   * The partial result and the employee's next step are preserved;
+   * the boss can continue for more rounds or cancel. Never "done".
+   */
+  | 'needs_attention';
 
 /**
  * Statuses where a task still needs its employee/department and must
@@ -80,6 +184,10 @@ export const ACTIVE_TASK_STATUSES: readonly TaskStatus[] = [
   'running',
   'awaiting_approval',
   'needs_verification',
+  // Still-unfinished work the boss must decide on (continue/cancel):
+  // deleting its employee or refiring its routine would strand or
+  // duplicate it, exactly like needs_verification.
+  'needs_attention',
 ];
 
 export const isActiveTask = (task: { status: TaskStatus }): boolean =>
@@ -100,7 +208,7 @@ export type TaskPhase = 'draft' | 'execute';
 export interface ThreadMessage {
   id: string;
   at: string;
-  kind: 'boss' | 'handoff' | 'result' | 'note';
+  kind: 'boss' | 'handoff' | 'result' | 'note' | 'round' | 'verification';
   fromEmployeeId: string | null;
   fromName: string;
   toEmployeeId: string | null;
@@ -112,6 +220,72 @@ export interface ThreadMessage {
 
 /** Hard cap on employee-to-employee hops in one work chain. */
 export const MAX_CHAIN_HOPS = 8;
+
+/**
+ * Continuation loop: one prompt rarely finishes real work ("find a
+ * Neihu restaurant serving lu rou fan today" may need several
+ * searches). The employee ends every result with an AQ_STATUS marker
+ * — complete, or incomplete with the next step — and incomplete work
+ * is automatically re-dispatched to the same employee (same CLI
+ * session where supported, plus a context summary in the prompt)
+ * until it reports complete or the round cap stops it honestly in
+ * needs_attention. See docs/continuation.md.
+ */
+/** Company default round cap when the boss does not pick one. */
+export const DEFAULT_MAX_ROUNDS = 5;
+/** Hard ceiling for a per-task/company round cap (quota guard). */
+export const MAX_CONTINUATION_ROUNDS = 20;
+
+/** A stored round-cap value, normalized: whole 1..20, else the default. */
+export function maxRoundsOf(value: unknown, fallback: number = DEFAULT_MAX_ROUNDS): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    return Math.min(MAX_CONTINUATION_ROUNDS, Math.max(1, Math.floor(fallback) || DEFAULT_MAX_ROUNDS));
+  }
+  return Math.min(value, MAX_CONTINUATION_ROUNDS);
+}
+
+/** One finished continuation round, kept on the task for the thread/UI. */
+export interface ContinuationRound {
+  /** 1-based round number this entry records. */
+  round: number;
+  at: string;
+  status: 'complete' | 'incomplete';
+  /** Employee's stated next step ('' when complete or not given). */
+  nextStep: string;
+  /** Phase the round ran in (draft rounds never act outward). */
+  phase: TaskPhase;
+}
+
+export interface TaskContinuation {
+  /** Round cap for this task (boss-set, else the company default). */
+  maxRounds: number;
+  /** Current round, 1-based: the round running/queued, or last run. */
+  round: number;
+  /** Latest reported status; absent until the first round finishes. */
+  status?: 'complete' | 'incomplete';
+  /** Latest next step while incomplete (shown when the loop stops). */
+  nextStep?: string;
+  /** Finished rounds, oldest first (bounded by the round cap). */
+  rounds: ContinuationRound[];
+  /**
+   * Rounds quarterd reports having executed for this task on the
+   * host (its own count, cross-checked against main's budget
+   * ledger). Absent for API/demo brains that run in main.
+   */
+  hostRoundsRun?: number;
+  /**
+   * Boss pressed Cancel while a round was running: the round is not
+   * yanked mid-flight, but the loop stops after it instead of
+   * re-dispatching. Cleared when the boss continues the task.
+   */
+  stopRequested?: boolean;
+  /**
+   * Handoff the employee asked for in an incomplete round: the loop
+   * continues with the same employee first, and the handoff fires
+   * only once the work actually reports complete.
+   */
+  pendingHandoff?: { to: string; note: string };
+}
 
 export interface Task {
   id: string;
@@ -167,6 +341,32 @@ export interface Task {
    * the detail view shows it. Never set in the saved state file.
    */
   historyTruncated?: boolean;
+  /**
+   * Budget reservation for a dispatch that was counted against
+   * today's caps but has not started running yet. Cleared when the
+   * run actually starts (the count is then spent); released if the
+   * task is cancelled/passed/fails preflight before starting, so
+   * work that never ran does not burn the day's budget.
+   */
+  budgetReservation?: { date: string; employeeId: string; departmentId: string };
+  /**
+   * Continuation-loop state (round x/y, per-round history, next
+   * step). Stamped at creation; absent only on tasks written before
+   * the loop existed, which dispatch treats as the company default.
+   */
+  continuation?: TaskContinuation;
+  /**
+   * Importance tier picked at dispatch (default routine). Drives the
+   * verification gate below; absent on tasks written before tiers.
+   */
+  tier?: TaskTier;
+  /**
+   * Verification gate snapshot + state (evidence/reviewer policy in
+   * force for this task, author/reviewer, attempts). Stamped at
+   * creation; absent only on pre-policy tasks, which finish the old
+   * way. See shared/verification.ts.
+   */
+  verification?: TaskVerification;
   createdAt: string;
   updatedAt: string;
 }
@@ -200,7 +400,7 @@ export interface Routine {
    */
   skippedCount?: number;
   lastSkippedAt?: string | null;
-  lastSkipReason?: 'overlap' | 'failed' | null;
+  lastSkipReason?: 'overlap' | 'failed' | 'budget' | null;
   lastSkipError?: string | null;
 }
 
@@ -220,6 +420,19 @@ export interface AuditEntry {
 }
 
 import type { OfficeTheme, SavedThemePreset } from './theme.js';
+import type { TaskTier, TaskVerification, VerificationPolicy } from './verification.js';
+export type { TaskTier, TaskVerification, VerificationPolicy } from './verification.js';
+import type { BudgetUsage } from './budget.js';
+
+/**
+ * Persisted daily budget ledger: estimated dispatches counted today
+ * (server-local day). Replaced wholesale when the day rolls over —
+ * yesterday's counts are not kept, the caps simply reset at local
+ * midnight. Counts only; never task titles or prompts, so a
+ * confidential department's ledger entry reveals nothing but volume
+ * to the boss's own UI (and it is never sent to a planning brain).
+ */
+export type BudgetLedger = BudgetUsage;
 
 export interface OfficeState {
   /** Scenery theme chosen in the Theme studio; absent = Warm Wood default. */
@@ -230,6 +443,18 @@ export interface OfficeState {
   companyName?: string;
   /** Brain new employees start with; absent = demo (mock). */
   defaultModelId?: string;
+  /**
+   * Company default continuation round cap for new tasks (the boss
+   * can override per task in the dispatch form). Absent = 5.
+   */
+  defaultMaxRounds?: number;
+  /**
+   * Verification rules (task tiers, evidence, reviewer assignment),
+   * set in Organization settings — main-program policy; quarterd
+   * never sees it. Absent = defaults (routine ungated, important /
+   * critical gated). See shared/verification.ts.
+   */
+  verificationPolicy?: VerificationPolicy;
   /** One-time migrations applied to persisted state. */
   meta?: {
     /** On-disk format version of state.json (see server/migrate.ts). */
@@ -248,6 +473,8 @@ export interface OfficeState {
     /** Set in memory when persisting failed; the UI warns instead of pretending it saved. */
     saveError?: string;
   };
+  /** Today's budget ledger; absent until the first counted dispatch. */
+  budget?: BudgetLedger;
   departments: Department[];
   employees: Employee[];
   models: ModelConfig[];
@@ -275,6 +502,14 @@ export interface OfficeState {
    * is kept exactly as chosen, and every surface (org chart, employee
    * table/card, task form) warns instead of silently swapping.
    */
+  /**
+   * Present only in the state pushed to the browser: today's
+   * estimated dispatch counts per employee/department, computed
+   * server-side so the day boundary is the server's local midnight
+   * even when the browser is in another timezone. Absent in the
+   * saved state file (the ledger above is the saved form).
+   */
+  budgetUsage?: BudgetUsage;
   modelWarnings?: {
     employeeId: string;
     employeeName: string;

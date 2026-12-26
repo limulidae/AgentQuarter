@@ -1,4 +1,6 @@
 import type { Employee, OfficeState, Routine } from '../shared/types.js';
+import { clearEmployeeSessions } from '../shared/session.js';
+import { releaseBudget } from './budget.js';
 
 /**
  * Validate reporting lines: no self-manager, manager must exist, and no
@@ -76,7 +78,12 @@ export function moveEmployeeToDepartment(
 ): void {
   const oldDepartment = state.departments.find((d) => d.id === employee.departmentId);
   const newDepartment = state.departments.find((d) => d.id === newDepartmentId);
+  const moved = employee.departmentId !== newDepartmentId;
   employee.departmentId = newDepartmentId;
+  // Sessions never cross departments: a conversation built under one
+  // department's rules (possibly confidential) must not resume in
+  // another. The dispatch binding check is the backstop.
+  if (moved) clearEmployeeSessions(employee);
   if (!oldDepartment || !newDepartment || oldDepartment.id === newDepartment.id) return;
   // #95: the employee's routines were protected by the old department's
   // flag alone; leaving for an open department pins the mark on them.
@@ -97,6 +104,7 @@ export function moveEmployeeToDepartment(
       task.status === 'queued' ||
       task.status === 'awaiting_approval' ||
       task.status === 'needs_verification' ||
+      task.status === 'needs_attention' ||
       (task.status === 'running' && task.phase === 'draft');
     if (!follows) continue;
     task.departmentId = newDepartment.id;
@@ -166,9 +174,16 @@ export function deleteDepartmentCascade(
 
   // A needs_verification task may already have acted outward; deleting
   // its employee would strand the check/approve-again path. Resolve it
-  // first (Approvals tab), then delete.
+  // first (Approvals tab), then delete. Round 27: tasks created in
+  // this department whose employee record is already gone count too —
+  // the moved-tasks loop below would otherwise plain-cancel them and
+  // erase the may-have-acted warning (same ghost rule as `attempted`).
+  const knownEmployeeIdsEarly = new Set(state.employees.map((e) => e.id));
   const unverified = state.tasks.filter(
-    (t) => memberIds.has(t.employeeId) && t.status === 'needs_verification',
+    (t) =>
+      t.status === 'needs_verification' &&
+      (memberIds.has(t.employeeId) ||
+        (t.departmentId === departmentId && !knownEmployeeIdsEarly.has(t.employeeId))),
   );
   if (unverified.length > 0) {
     const names = unverified.map((t) => `"${t.title}"`).join(', ');
@@ -213,6 +228,7 @@ export function deleteDepartmentCascade(
     if (!memberIds.has(task.employeeId)) continue;
     if (task.status === 'queued' || task.status === 'awaiting_approval') {
       task.status = 'failed';
+      releaseBudget(state, task);
       task.error = `Cancelled: department ${department.name} and its employees were deleted.`;
       task.updatedAt = now;
       cancelledTasks.push(task.title);
@@ -237,16 +253,26 @@ export function deleteDepartmentCascade(
     if (
       task.status !== 'queued' &&
       task.status !== 'awaiting_approval' &&
-      task.status !== 'needs_verification'
+      task.status !== 'needs_verification' &&
+      task.status !== 'needs_attention'
     )
       continue;
     const employee = employeeById.get(task.employeeId);
     if (!employee) {
       // Employee record already gone: cancel rather than strand (#35).
+      // Close any pending approval too (round 27): an orphan left
+      // behind could resurrect this cancelled task.
       task.status = 'failed';
+      releaseBudget(state, task);
       task.error = `Cancelled: department ${department.name} was deleted and its employee no longer exists.`;
       task.updatedAt = now;
       cancelledTasks.push(task.title);
+      for (const approval of state.approvals) {
+        if (approval.taskId === task.id && approval.status === 'pending') {
+          approval.status = 'rejected';
+          approval.decidedAt = now;
+        }
+      }
       audit('task.cancelled', `"${task.title}" cancelled: department ${department.name} deleted`);
       continue;
     }
@@ -347,7 +373,8 @@ export function pinConfidentialBeforeRelax(
       task.status === 'queued' ||
       task.status === 'running' ||
       task.status === 'awaiting_approval' ||
-      task.status === 'needs_verification';
+      task.status === 'needs_verification' ||
+      task.status === 'needs_attention';
     // Finished tasks are pinned too (round 20): legacy tasks created
     // before the creation-time stamp rely on the department flag, and
     // history export reads it — relaxing the department must not make

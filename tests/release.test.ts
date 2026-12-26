@@ -43,7 +43,7 @@ test('#30: start scripts honor AQ_NO_OPEN without changing double-click behavior
 test('#31: SECURITY.md covers supported versions, private reporting, and the localhost warning', () => {
   assert.ok(existsSync(join(root, 'SECURITY.md')), 'SECURITY.md must exist');
   const security = read('SECURITY.md');
-  assert.match(security, /0\.1\.x/);
+  assert.match(security, /0\.3\.x/);
   assert.match(security, /Report a vulnerability/);
   assert.match(security, /security\/advisories\/new/);
   assert.match(security, /do not open a public issue/i);

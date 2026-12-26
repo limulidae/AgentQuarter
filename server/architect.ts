@@ -21,6 +21,7 @@ import { modelNameError, moveEmployeeToBrain } from './routing.js';
 import { parseBody, type BodySpec } from './validate.js';
 import { MAX_DEPARTMENTS, MAX_EMPLOYEES, MAX_ROUTINES } from './import.js';
 import { newId } from './dispatch.js';
+import { budgetBlocks, budgetUsageToday, releaseBudget } from './budget.js';
 import type { Store } from './store.js';
 
 /**
@@ -73,7 +74,14 @@ export interface PreviewOp {
   params: Record<string, string>;
   consequences: PreviewConsequence[];
   warning?:
-    'delete' | 'brain-change' | 'routine-enabled' | 'outward' | 'confidential' | 'dispatch' | 'model-missing';
+    | 'delete'
+    | 'brain-change'
+    | 'routine-enabled'
+    | 'outward'
+    | 'confidential'
+    | 'dispatch'
+    | 'model-missing'
+    | 'budget';
 }
 
 export interface ArchitectPlan {
@@ -105,6 +113,7 @@ const OP_SPECS: Record<string, { spec: BodySpec; required: string[]; group: Plan
       floor: { kind: 'floor' },
       color: str(32),
       description: str(2000),
+      dailyTaskCap: { kind: 'dailyCap' },
     },
   },
   update_department: {
@@ -116,6 +125,7 @@ const OP_SPECS: Record<string, { spec: BodySpec; required: string[]; group: Plan
       floor: { kind: 'floor' },
       color: str(32),
       description: str(2000),
+      dailyTaskCap: { kind: 'dailyCap' },
     },
   },
   delete_department: { group: 'org', required: ['id'], spec: { id: str(100, true) } },
@@ -133,6 +143,7 @@ const OP_SPECS: Record<string, { spec: BodySpec; required: string[]; group: Plan
       instructions: str(4000),
       isLead: bool,
       color: str(32),
+      dailyTaskCap: { kind: 'dailyCap' },
     },
   },
   update_employee: {
@@ -149,6 +160,7 @@ const OP_SPECS: Record<string, { spec: BodySpec; required: string[]; group: Plan
       instructions: str(4000),
       isLead: bool,
       color: str(32),
+      dailyTaskCap: { kind: 'dailyCap' },
     },
   },
   delete_employee: { group: 'people', required: ['id'], spec: { id: str(100, true) } },
@@ -215,7 +227,10 @@ export function companyFingerprint(state: OfficeState): string {
     theme: themeFromState(state.theme),
     themePresets: state.themePresets ?? [],
     departments: state.departments,
-    employees: state.employees.map(({ status, currentTaskId, ...rest }) => rest),
+    // cliSessions excluded like status: a task run updating the
+    // employee's session must not stale a plan the boss is reading,
+    // and session ids are not plan input.
+    employees: state.employees.map(({ status, currentTaskId, cliSessions, sessionState, ...rest }) => rest),
     routines: state.routines.map(
       ({
         lastRunAt,
@@ -239,6 +254,7 @@ export function companyFingerprint(state: OfficeState): string {
  * schedules — never keys, endpoints, env names, workspaces, or task text.
  */
 export function companySummary(state: OfficeState): string {
+  const usage = budgetUsageToday(state);
   const brainName = (id: string) => state.models.find((m) => m.id === id)?.name ?? id;
   const summary = {
     companyName: state.companyName ?? 'Agent Quarter',
@@ -252,6 +268,11 @@ export function companySummary(state: OfficeState): string {
       // secret ("Project X acquisition"); it stays on this computer.
       description: d.confidentialOnlyInternal ? '[redacted: confidential]' : d.description,
       confidentialOnlyInternal: d.confidentialOnlyInternal,
+      // Caps are org policy the boss may ask the architect to set;
+      // today's usage volume of a confidential department is not
+      // the planning brain's business.
+      dailyTaskCap: d.dailyTaskCap ?? 0,
+      tasksToday: d.confidentialOnlyInternal ? undefined : (usage.departments[d.id] ?? 0),
     })),
     employees: state.employees.map((e) => {
       // Standing instructions are sent to the employee's own brain on
@@ -278,6 +299,8 @@ export function companySummary(state: OfficeState): string {
           : truncated
             ? `${instructions.slice(0, 500)}\n[truncated: showing the first 500 of ${instructions.length} characters — the rest is not shown and must not be rewritten]`
             : instructions || null,
+        dailyTaskCap: e.dailyTaskCap ?? 0,
+        tasksToday: confidential ? undefined : (usage.employees[e.id] ?? 0),
       };
     }),
     routines: state.routines.map((r) => {
@@ -343,10 +366,10 @@ export function architectSystemPrompt(state: OfficeState): string {
     'if a pending plan exists and the boss says "add one more reporter", return the whole updated ops list.',
     '',
     'Ops (each op is an object with "op" plus exactly the listed fields; unknown fields are refused):',
-    '- {"op":"create_department","ref":"dept-x","name":"...","floor":2,"color":"#rrggbb","description":"..."}',
-    '- {"op":"update_department","id":"<existing id>","name":"...","floor":2,"color":"#rrggbb","description":"..."}',
+    '- {"op":"create_department","ref":"dept-x","name":"...","floor":2,"color":"#rrggbb","description":"...","dailyTaskCap":50}',
+    '- {"op":"update_department","id":"<existing id>","name":"...","floor":2,"color":"#rrggbb","description":"...","dailyTaskCap":50}',
     '- {"op":"delete_department","id":"<existing id>"}  (deletes its employees too)',
-    '- {"op":"create_employee","ref":"emp-x","name":"...","title":"...","departmentId":"<id or ref>","managerId":"<id or ref or null>","brainId":"<brain id>","modelName":"<specific model or null>","instructions":"<standing instructions sent before every task, or omit>","isLead":true}',
+    '- {"op":"create_employee","ref":"emp-x","name":"...","title":"...","departmentId":"<id or ref>","managerId":"<id or ref or null>","brainId":"<brain id>","modelName":"<specific model or null>","instructions":"<standing instructions sent before every task, or omit>","isLead":true,"dailyTaskCap":20}',
     '- {"op":"update_employee","id":"<existing id>", ...same optional fields as create_employee except ref...}',
     '- {"op":"delete_employee","id":"<existing id>"}',
     '- {"op":"create_routine","ref":"routine-x","name":"...","cron":"0 9 * * 1-5","employeeId":"<id or ref>","title":"...","prompt":"...","outward":false,"confidential":false,"enabled":true}',
@@ -370,6 +393,8 @@ export function architectSystemPrompt(state: OfficeState): string {
     '  approve outward drafts, or change permissions. If asked, say so plainly in "reply" and propose what you can.',
     '- Cron is 5 fields: minute hour day-of-month month day-of-week. "Every weekday 9am" = "0 9 * * 1-5".',
     '- Keep the plan minimal: only what the boss asked for. At most 40 ops.',
+    '- "dailyTaskCap" (departments and employees) caps estimated task dispatches per day; 0 or omitted = unlimited.',
+    '  It counts dispatches (each hop and each outward phase counts), not tokens. Set it only when the boss asks.',
     '- Employee "instructions" are standing instructions sent to that employee\'s brain before every task.',
     '  Set them when the boss describes how someone should always work; "" clears them. Instructions marked',
     '  [truncated: ...] or [redacted: confidential] are NOT fully visible: never rewrite or clear those.',
@@ -605,10 +630,15 @@ export function simulatePlan(
           description: (op.description as string | undefined) ?? '',
           confidentialOnlyInternal: false,
           allowedAdapters: [],
+          ...((op.dailyTaskCap as number | undefined) ? { dailyTaskCap: op.dailyTaskCap as number } : {}),
         };
         sim.departments.push(department);
         refs.set(op.ref as string, department.id);
-        push({ name: department.name, floor: String(department.floor) });
+        push({
+          name: department.name,
+          floor: String(department.floor),
+          ...(department.dailyTaskCap ? { dailyTaskCap: String(department.dailyTaskCap) } : {}),
+        });
         break;
       }
       case 'update_department': {
@@ -636,6 +666,14 @@ export function simulatePlan(
         if (op.description !== undefined) {
           track('description', department.description || '(none)', (op.description as string) || '(none)');
           department.description = op.description as string;
+        }
+        if (op.dailyTaskCap !== undefined) {
+          track(
+            'dailyTaskCap',
+            department.dailyTaskCap ? String(department.dailyTaskCap) : 'unlimited',
+            op.dailyTaskCap ? String(op.dailyTaskCap as number) : 'unlimited',
+          );
+          department.dailyTaskCap = (op.dailyTaskCap as number) || undefined;
         }
         if (changes.length === 0)
           return {
@@ -704,6 +742,7 @@ export function simulatePlan(
           status: 'idle',
           currentTaskId: null,
           color: (op.color as string | undefined) ?? '#577590',
+          ...((op.dailyTaskCap as number | undefined) ? { dailyTaskCap: op.dailyTaskCap as number } : {}),
         };
         sim.employees.push(employee);
         refs.set(op.ref as string, employee.id);
@@ -719,6 +758,7 @@ export function simulatePlan(
             brain: brainName(brainId) + (employee.modelName ? ` · ${employee.modelName}` : ''),
             ...(employee.modelName ? { model: employee.modelName } : {}),
             ...(employee.instructions ? { instructions: employee.instructions } : {}),
+            ...(employee.dailyTaskCap ? { dailyTaskCap: String(employee.dailyTaskCap) } : {}),
           },
           [],
           modelMissing(brainId, employee.modelName) ? 'model-missing' : undefined,
@@ -818,6 +858,14 @@ export function simulatePlan(
           if (bad) return { error: `The AI plan was refused: ${bad} Nothing was changed.` };
           track('color', employee.color, op.color as string);
           employee.color = op.color as string;
+        }
+        if (op.dailyTaskCap !== undefined) {
+          track(
+            'dailyTaskCap',
+            employee.dailyTaskCap ? String(employee.dailyTaskCap) : 'unlimited',
+            op.dailyTaskCap ? String(op.dailyTaskCap as number) : 'unlimited',
+          );
+          employee.dailyTaskCap = (op.dailyTaskCap as number) || undefined;
         }
         if (changes.length === 0)
           return {
@@ -1133,6 +1181,13 @@ export function simulatePlan(
             error: 'The AI plan passes work to an employee who does not exist. Nothing was changed.',
           };
         }
+        const dispatchEmployee = sim.employees.find((e) => e.id === employeeId)!;
+        const budgetBlocked =
+          budgetBlocks(
+            sim,
+            dispatchEmployee,
+            sim.departments.find((d) => d.id === dispatchEmployee.departmentId),
+          ).length > 0;
         dispatches.push({
           employeeId,
           title: (op.title as string).trim(),
@@ -1151,7 +1206,9 @@ export function simulatePlan(
             flow: [employeeId, ...flowEmployeeIds].map(empName).join(' → '),
           },
           [],
-          op.outward ? 'outward' : 'dispatch',
+          // At today's cap this dispatch will be refused on apply
+          // (plans never override caps) — say so in the preview.
+          budgetBlocked ? 'budget' : op.outward ? 'outward' : 'dispatch',
         );
         break;
       }
@@ -1421,6 +1478,7 @@ export function applyPlan(
     task.confidential = simTask.confidential;
     if (simTask.status === 'failed' && task.status !== 'failed' && simTask.error?.startsWith('Cancelled:')) {
       task.status = 'failed';
+      releaseBudget(store.state, task);
       task.error = simTask.error;
       task.updatedAt = simTask.updatedAt;
     }
@@ -1472,6 +1530,30 @@ export function undoLastPlan(
   if (stranded.length > 0) {
     return {
       error: `Undo would strand ${stranded.length} task(s) still in progress (${stranded.map((t) => `"${t.title}"`).join(', ')}). Let them finish or cancel them first, then undo.`,
+    };
+  }
+  // Undo must not swap the brain/department/workspace under work that
+  // is already queued, running, or waiting for approval: the boss
+  // approved a draft written by one brain, and executing it on the
+  // restored brain would make the approval card a lie. Same refusal
+  // shape as company import.
+  const undoById = new Map(undo.employees.map((e) => [e.id, e]));
+  const rerouted = store.state.tasks.filter((t) => {
+    if (!isActiveTask(t)) return false;
+    if (undo.defaultModelId !== store.state.defaultModelId) return true;
+    const current = store.state.employees.find((e) => e.id === t.employeeId);
+    const restored = undoById.get(t.employeeId);
+    if (!current || !restored) return false;
+    return (
+      current.defaultModelId !== restored.defaultModelId ||
+      current.modelName !== restored.modelName ||
+      current.departmentId !== restored.departmentId ||
+      current.workspace !== restored.workspace
+    );
+  });
+  if (rerouted.length > 0) {
+    return {
+      error: `Undo would change the brain, department, or workspace under ${rerouted.length} task(s) still in progress (${rerouted.map((t) => `"${t.title}"`).join(', ')}). Let them finish or cancel them first, then undo.`,
     };
   }
   try {

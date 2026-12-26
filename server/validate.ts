@@ -1,4 +1,6 @@
 import { ADAPTER_KINDS } from './import.js';
+import { MAX_DAILY_TASK_CAP } from '../shared/budget.js';
+import { MAX_CONTINUATION_ROUNDS } from '../shared/types.js';
 
 /**
  * Strict request-body validation for the org/task routes.
@@ -24,10 +26,13 @@ export type FieldSpec =
   | { kind: 'nullableString'; max: number }
   | { kind: 'boolean' }
   | { kind: 'floor' }
+  | { kind: 'dailyCap' }
+  | { kind: 'maxRounds' }
   | { kind: 'adapter' }
   | { kind: 'adapters' }
   | { kind: 'stringList' }
-  | { kind: 'idList' };
+  | { kind: 'idList' }
+  | { kind: 'enum'; values: readonly string[] };
 
 export type BodySpec = Record<string, FieldSpec>;
 
@@ -83,6 +88,29 @@ export function parseBody(
         out[key] = raw;
         break;
       }
+      case 'dailyCap': {
+        // 0 = unlimited. Whole tasks only; a string "5" or 2.5 is
+        // refused rather than guessed at.
+        if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > MAX_DAILY_TASK_CAP) {
+          return {
+            error: `dailyTaskCap must be a whole number from 0 (unlimited) to ${MAX_DAILY_TASK_CAP}.`,
+          };
+        }
+        out[key] = raw;
+        break;
+      }
+      case 'maxRounds': {
+        // Continuation round cap: whole rounds only, 1..20. A string
+        // "5" or 0 is refused rather than guessed at (0 would mean
+        // "never run", which is not a thing the boss can mean here).
+        if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > MAX_CONTINUATION_ROUNDS) {
+          return {
+            error: `${key} must be a whole number of rounds from 1 to ${MAX_CONTINUATION_ROUNDS}.`,
+          };
+        }
+        out[key] = raw;
+        break;
+      }
       case 'adapter': {
         if (typeof raw !== 'string' || !ADAPTER_KINDS.includes(raw as (typeof ADAPTER_KINDS)[number])) {
           return { error: 'Choose a valid runtime for the model.' };
@@ -111,6 +139,13 @@ export function parseBody(
           return { error: `${key} must be a list of ids.` };
         }
         out[key] = [...new Set(raw as string[])];
+        break;
+      }
+      case 'enum': {
+        if (typeof raw !== 'string' || !field.values.includes(raw)) {
+          return { error: `${key} must be one of: ${field.values.join(', ')}.` };
+        }
+        out[key] = raw;
         break;
       }
       case 'idList': {
@@ -150,6 +185,7 @@ export const EMPLOYEE_SPEC: BodySpec = {
   color: { kind: 'string', max: 32 },
   allowedModelIds: { kind: 'stringList' },
   fallbackModelIds: { kind: 'stringList' },
+  dailyTaskCap: { kind: 'dailyCap' },
 };
 
 export const DEPARTMENT_SPEC: BodySpec = {
@@ -159,6 +195,7 @@ export const DEPARTMENT_SPEC: BodySpec = {
   description: { kind: 'string', max: 2000 },
   confidentialOnlyInternal: { kind: 'boolean' },
   allowedAdapters: { kind: 'adapters' },
+  dailyTaskCap: { kind: 'dailyCap' },
 };
 
 export const MODEL_SPEC: BodySpec = {
@@ -168,6 +205,7 @@ export const MODEL_SPEC: BodySpec = {
   internal: { kind: 'boolean' },
   endpoint: { kind: 'string', max: 1000 },
   apiKeyEnv: { kind: 'nullableString', max: 200 },
+  capabilityTier: { kind: 'enum', values: ['standard', 'limited'] },
 };
 
 export const ROUTINE_SPEC: BodySpec = {
@@ -189,11 +227,31 @@ export const TASK_SPEC: BodySpec = {
   confidential: { kind: 'boolean' },
   modelOverrideId: { kind: 'nullableString', max: 100 },
   flowEmployeeIds: { kind: 'idList' },
+  budgetOverrideOnce: { kind: 'boolean' },
+  maxRounds: { kind: 'maxRounds' },
+  tier: { kind: 'enum', values: ['routine', 'important', 'critical'] },
+};
+
+/** Continue a stopped-incomplete task: extra rounds + over-cap allowance. */
+export const CONTINUE_TASK_SPEC: BodySpec = {
+  extraRounds: { kind: 'maxRounds' },
+  budgetOverrideOnce: { kind: 'boolean' },
+};
+
+/** Company default continuation round cap (Settings). */
+export const CONTINUATION_SETTINGS_SPEC: BodySpec = {
+  defaultMaxRounds: { kind: 'maxRounds' },
 };
 
 export const PASS_TASK_SPEC: BodySpec = {
   toEmployeeId: { kind: 'string', max: 100, nonEmpty: true },
   note: { kind: 'string', max: 2000 },
+  budgetOverrideOnce: { kind: 'boolean' },
+};
+
+/** Redispatch may carry the boss's one-time over-cap allowance. */
+export const REDISPATCH_SPEC: BodySpec = {
+  budgetOverrideOnce: { kind: 'boolean' },
 };
 
 /**
@@ -248,6 +306,7 @@ export const REFRESH_MODELS_SPEC: BodySpec = {
  */
 export const APPROVAL_ACTION_SPEC: BodySpec = {
   approvalId: { kind: 'string', max: 100, nonEmpty: true },
+  budgetOverrideOnce: { kind: 'boolean' },
 };
 
 export const TOGGLE_SPEC: BodySpec = {

@@ -49,14 +49,16 @@ test('round22: standing instructions ride before every task phase', () => {
   assert.match(execute, /standing instructions never override the approved draft/);
   assert.ok(!execute.includes('Write it.'), 'original request still not re-sent in execute phase');
 
-  // No instructions (old state files): prompt shape is unchanged.
+  // No instructions (old state files): no standing block is added;
+  // the prompt is the task plus the continuation status instruction.
   const plain = buildPrompt({ name: 'Echo', title: 'Chief of Staff' } as Employee, {
     ...base,
     phase: 'execute',
     outward: false,
     draft: null,
   });
-  assert.equal(plain, 'You are Echo (Chief of Staff).\n\nTask: Weekly report\n\nWrite it.');
+  assert.ok(plain.startsWith('You are Echo (Chief of Staff).\n\nTask: Weekly report\n\nWrite it.'));
+  assert.match(plain, /AQ_STATUS:/);
 });
 
 test('round22: instructions survive export/import, with the 4000 cap both ways', () => {

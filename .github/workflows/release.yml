@@ -1,6 +1,6 @@
 name: Release packages
 
-# Tag a version (v0.2.0) and every OS gets a download-and-double-click
+# Tag a version (v0.3.0) and every OS gets a download-and-double-click
 # package attached to the GitHub Release: the official Node runtime
 # is bundled inside, so users install nothing — no Node, no npm, no
 # terminal. Each package is smoke-tested on its native OS runner

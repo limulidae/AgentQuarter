@@ -14,7 +14,8 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import type { OfficeState, Task } from '../shared/types.js';
+import { MAX_CONTINUATION_ROUNDS, maxRoundsOf, type OfficeState, type Task } from '../shared/types.js';
+import { isTaskTier, normalizeVerificationPolicy, type TaskVerification } from '../shared/verification.js';
 import { loadPersistedJson } from './config.js';
 import {
   ARCHIVE_SCHEMA_VERSION,
@@ -26,7 +27,8 @@ import {
   migrateState,
 } from './migrate.js';
 import { hasExistingData, seedState } from './seed.js';
-import { TERMINAL_STATUSES } from './publicState.js';
+import { TERMINAL_STATUSES, previewTask } from './publicState.js';
+import type { TaskPage, TaskQuery } from './publicState.js';
 
 /**
  * Finished-task retention in the live state file. Routines create
@@ -83,6 +85,22 @@ export interface ArchivedSummary {
 }
 
 /**
+ * One archived task's index entry (round 27): where its JSONL line
+ * lives, so detail reads pread a single line and no-q search pages
+ * from the index alone. The full archive used to be parsed whole
+ * (measured 430 ms / +76 MB resident at 20k tasks) on the first
+ * search/detail and kept forever; now only these small entries
+ * (~180 B each) stay resident, in memory and in the v2 sidecar.
+ */
+interface ArchiveEntry {
+  status: string;
+  offset: number;
+  length: number;
+  createdAt: string;
+  employeeId: string;
+}
+
+/**
  * JSON file store under data/ (gitignored). The interface is deliberately small so it
  * can be swapped for SQLite (node:sqlite) later without touching callers — see README roadmap.
  */
@@ -90,8 +108,11 @@ export class Store {
   private file: string;
   private archiveFile: string;
   private archiveIndexFile: string;
-  private archiveCache: { key: string; tasks: Task[] } | null = null;
-  private archiveSummaryCache: { key: string; summary: ArchivedSummary } | null = null;
+  private archiveIndexCache: {
+    key: string;
+    entries: Map<string, ArchiveEntry>;
+    summary: ArchivedSummary;
+  } | null = null;
   state: OfficeState;
   /** Called after every persisted mutation; index.ts broadcasts it over WebSocket. */
   onSave: (() => void) | null = null;
@@ -348,24 +369,38 @@ export class Store {
     const excess = archivable.slice(keep);
     if (excess.length === 0) return;
     const excessIds = new Set(excess.map((task) => task.id));
-    const lines = excess
-      .map((task) =>
-        JSON.stringify({
-          schemaVersion: ARCHIVE_SCHEMA_VERSION,
-          task,
-          approvals: this.state.approvals.filter((a) => a.taskId === task.id),
-        }),
-      )
-      .join('\n');
+    const lineList = excess.map((task) =>
+      JSON.stringify({
+        schemaVersion: ARCHIVE_SCHEMA_VERSION,
+        task,
+        approvals: this.state.approvals.filter((a) => a.taskId === task.id),
+      }),
+    );
     // A previous append torn by a full disk or crash leaves a
     // half-written last line (#76). Appending straight after it put
     // this batch's first task on that broken line, where the reader
     // skips it — and the task was already out of the live list.
     // Terminate the torn line first so every new task starts clean.
-    const payload = `${archiveNeedsNewline(this.archiveFile) ? '\n' : ''}${lines}\n`;
+    const needsNewline = archiveNeedsNewline(this.archiveFile);
+    const preAppendSize = existsSync(this.archiveFile) ? statSync(this.archiveFile).size : 0;
+    const payload = `${needsNewline ? '\n' : ''}${lineList.join('\n')}\n`;
     appendFileSync(this.archiveFile, payload, { mode: 0o600 });
-    this.archiveCache = null;
-    this.noteArchivedInSummary(excess, Buffer.byteLength(payload));
+    // Byte offsets for the v2 index (round 27). Buffer.byteLength,
+    // not string length: zh-TW text is multi-byte.
+    let offset = preAppendSize + (needsNewline ? 1 : 0);
+    const appended: Array<[string, ArchiveEntry]> = excess.map((task, i) => {
+      const length = Buffer.byteLength(lineList[i]);
+      const entry: ArchiveEntry = {
+        status: task.status,
+        offset,
+        length,
+        createdAt: task.createdAt,
+        employeeId: task.employeeId,
+      };
+      offset += length + 1;
+      return [task.id, entry];
+    });
+    this.noteArchivedInIndex(appended, Buffer.byteLength(payload));
     this.state.tasks = this.state.tasks.filter((task) => !excessIds.has(task.id));
     this.state.approvals = this.state.approvals.filter((a) => !excessIds.has(a.taskId));
     this.audit(
@@ -373,71 +408,163 @@ export class Store {
       `Archived ${excess.length} older finished tasks to task-archive.jsonl (kept on this computer, still searchable)`,
     );
   }
-
-  /** Archived finished tasks, newest first; cached until the file changes. */
+  /**
+   * Archived finished tasks, newest first. Streaming collect with
+   * NO resident cache (round 27): callers that need everything
+   * (export) pay transiently; search/detail use the index below.
+   */
   archivedTasks(): Task[] {
     if (!existsSync(this.archiveFile)) return [];
-    const stat = statSync(this.archiveFile);
-    const key = `${stat.mtimeMs}:${stat.size}`;
-    if (this.archiveCache?.key === key) return this.archiveCache.tasks;
     const byId = new Map<string, Task>();
-    for (const line of readFileSync(this.archiveFile, 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      try {
-        const parsed = JSON.parse(line) as { task?: Task };
-        // Records from a newer app version are left in the file
-        // untouched and skipped here, never mangled into this
-        // version's shape.
-        if (isFutureArchiveRecord(parsed)) continue;
-        if (parsed.task?.id) byId.set(parsed.task.id, parsed.task);
-      } catch {
-        /* a torn last line from a crash is skipped, not fatal */
-      }
+    this.scanArchiveLines((task) => {
+      if (task) byId.set(task.id, task);
+    });
+    return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  /**
+   * One archived task by id: index lookup + pread of its single
+   * JSONL line (round 27; was a full-archive parse kept resident).
+   * The line is verified — a same-size/same-mtime external edit
+   * makes the offset point at someone else's task, so on mismatch
+   * the index is rebuilt by scan once and the lookup retried.
+   */
+  archivedTaskById(id: string): Task | null {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const entries = this.archiveIndex();
+      const entry = entries?.get(id);
+      if (!entry) return null;
+      const task = this.readArchivedLine(entry);
+      if (task && task.id === id) return task;
+      this.archiveIndexCache = null;
+      // Force the rebuild now so the retry (and the sidecar) use
+      // offsets scanned from the file as it actually is.
+      this.archiveIndex(true);
     }
-    const tasks = [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    this.archiveCache = { key, tasks };
-    // The full parse just proved the summary too; cache + index it so
-    // broadcasts never need to parse the archive again.
-    this.rememberSummary(key, new Map(tasks.map((task) => [task.id, task.status])));
-    return tasks;
+    return null;
+  }
+
+  /**
+   * Search/page live + archived history with bounded memory
+   * (round 27), same semantics as publicState.queryTasks: newest
+   * first, live copy wins over an archived duplicate, last archive
+   * line wins, preview-truncated page. Without search text the
+   * archive side comes from the index alone and only the page's
+   * lines are read; with text it streams the archive keeping only
+   * lightweight match refs (full-text search has no inverted index,
+   * so it costs a scan — but never resident task text).
+   */
+  queryTaskHistory(state: OfficeState, query: TaskQuery): TaskPage {
+    const needle = (query.q ?? '').trim().toLowerCase();
+    const employeeName = new Map(state.employees.map((e) => [e.id, e.name]));
+    const liveIds = new Set(state.tasks.map((task) => task.id));
+    const matches = (task: Task): boolean => {
+      if (query.employeeId && task.employeeId !== query.employeeId) return false;
+      if (query.statuses?.length && !query.statuses.includes(task.status)) return false;
+      if (!needle) return true;
+      const haystack = [
+        task.title,
+        task.prompt,
+        task.draft ?? '',
+        task.result ?? '',
+        task.error ?? '',
+        employeeName.get(task.employeeId) ?? '',
+      ]
+        .join('\n')
+        .toLowerCase();
+      return haystack.includes(needle);
+    };
+    interface Ref {
+      createdAt: string;
+      status: string;
+      live?: Task;
+      entry?: ArchiveEntry;
+      id: string;
+    }
+    const refs: Ref[] = state.tasks
+      .filter(matches)
+      .map((task) => ({ createdAt: task.createdAt, status: task.status, live: task, id: task.id }));
+    if (!needle) {
+      const entries = this.archiveIndex();
+      if (entries) {
+        for (const [id, entry] of entries) {
+          if (liveIds.has(id)) continue;
+          if (query.employeeId && entry.employeeId !== query.employeeId) continue;
+          if (query.statuses?.length && !query.statuses.includes(entry.status as Task['status'])) continue;
+          refs.push({ createdAt: entry.createdAt, status: entry.status, entry, id });
+        }
+      }
+    } else if (existsSync(this.archiveFile)) {
+      // Last line wins, including when the last copy stops matching.
+      const matched = new Map<string, Ref>();
+      this.scanArchiveLines((task, entry) => {
+        if (!task || liveIds.has(task.id)) return;
+        if (matches(task)) {
+          matched.set(task.id, { createdAt: task.createdAt, status: task.status, entry, id: task.id });
+        } else {
+          matched.delete(task.id);
+        }
+      });
+      refs.push(...matched.values());
+    }
+    refs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const counts: Record<string, number> = {};
+    for (const ref of refs) counts[ref.status] = (counts[ref.status] ?? 0) + 1;
+    const offset = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset as number)) : 0;
+    const limit = Number.isFinite(query.limit)
+      ? Math.min(100, Math.max(1, Math.floor(query.limit as number)))
+      : 30;
+    const terminal = new Set<string>(TERMINAL_STATUSES);
+    const page: Task[] = [];
+    for (const ref of refs.slice(offset, offset + limit)) {
+      const task = ref.live ?? (ref.entry ? this.readArchivedLine(ref.entry) : null);
+      if (!task || task.id !== ref.id) continue;
+      page.push(terminal.has(task.status) ? previewTask(task) : task);
+    }
+    return { tasks: page, total: refs.length, counts };
   }
 
   /**
    * Archive totals for state broadcasts, without parsing (or keeping)
-   * the archived tasks. Served from memory, then the sidecar index,
-   * and only rebuilt by scanning the archive when both are stale
-   * (first run with a pre-index archive, or the file changed outside
-   * this process). The scan keeps only id->status, never task text.
+   * the archived tasks. Derived from the v2 index (memory, then
+   * sidecar, then one streaming rebuild scan).
    */
   archivedSummary(): ArchivedSummary {
-    if (!existsSync(this.archiveFile)) return { total: 0, counts: {}, entries: new Map() };
-    const stat = statSync(this.archiveFile);
-    const key = `${stat.mtimeMs}:${stat.size}`;
-    if (this.archiveSummaryCache?.key === key) return this.archiveSummaryCache.summary;
-    const indexed = this.readArchiveIndex(key);
-    if (indexed) {
-      this.archiveSummaryCache = { key, summary: indexed };
-      return indexed;
-    }
-    const entries = new Map<string, string>();
-    for (const line of readFileSync(this.archiveFile, 'utf8').split('\n')) {
-      if (!line.trim()) continue;
-      try {
-        const parsed = JSON.parse(line) as { task?: Task };
-        if (isFutureArchiveRecord(parsed)) continue;
-        if (parsed.task?.id) entries.set(parsed.task.id, parsed.task.status);
-      } catch {
-        /* a torn last line from a crash is skipped, not fatal */
-      }
-    }
-    return this.rememberSummary(key, entries);
+    const entries = this.archiveIndex();
+    if (!entries) return { total: 0, counts: {}, entries: new Map() };
+    return this.archiveIndexCache!.summary;
   }
 
-  private rememberSummary(key: string, entries: Map<string, string>): ArchivedSummary {
+  /**
+   * The archive index: memory cache, then the v2 sidecar (validated
+   * against the archive's exact size+mtime — a future mtime from a
+   * clock skew or restore is fine as long as it matches; mismatch
+   * rebuilds), then a streaming scan that rewrites the sidecar.
+   * A v1 sidecar has no offsets, so it reads as stale and migrates.
+   */
+  private archiveIndex(forceRebuild = false): Map<string, ArchiveEntry> | null {
+    if (!existsSync(this.archiveFile)) return null;
+    const stat = statSync(this.archiveFile);
+    const key = `${stat.mtimeMs}:${stat.size}`;
+    if (!forceRebuild && this.archiveIndexCache?.key === key) return this.archiveIndexCache.entries;
+    const entries =
+      (!forceRebuild && this.readArchiveIndexSidecar(key, stat.size)) || this.scanArchiveIndex();
+    this.rememberArchiveIndex(key, entries);
+    return entries;
+  }
+
+  private rememberArchiveIndex(key: string, entries: Map<string, ArchiveEntry>): void {
     const counts: Record<string, number> = {};
-    for (const status of entries.values()) counts[status] = (counts[status] ?? 0) + 1;
-    const summary: ArchivedSummary = { total: entries.size, counts, entries };
-    this.archiveSummaryCache = { key, summary };
+    const summaryEntries = new Map<string, string>();
+    for (const [id, entry] of entries) {
+      counts[entry.status] = (counts[entry.status] ?? 0) + 1;
+      summaryEntries.set(id, entry.status);
+    }
+    this.archiveIndexCache = {
+      key,
+      entries,
+      summary: { total: entries.size, counts, entries: summaryEntries },
+    };
     // Best-effort sidecar: a failed index write only costs one
     // rebuild scan next start; it must never fail a save.
     try {
@@ -445,17 +572,28 @@ export class Store {
       const tmp = `${this.archiveIndexFile}.tmp`;
       writeFileSync(
         tmp,
-        JSON.stringify({ version: 1, archiveSize: size, archiveMtimeMs: mtimeMs, entries: [...entries] }),
+        JSON.stringify({
+          version: 2,
+          archiveSize: size,
+          archiveMtimeMs: mtimeMs,
+          entries: [...entries].map(([id, e]) => [
+            id,
+            e.status,
+            e.offset,
+            e.length,
+            e.createdAt,
+            e.employeeId,
+          ]),
+        }),
         { mode: 0o600 },
       );
       renameSync(tmp, this.archiveIndexFile);
     } catch {
       /* index is a cache, not the record */
     }
-    return summary;
   }
 
-  private readArchiveIndex(key: string): ArchivedSummary | null {
+  private readArchiveIndexSidecar(key: string, archiveSize: number): Map<string, ArchiveEntry> | null {
     try {
       const parsed = JSON.parse(readFileSync(this.archiveIndexFile, 'utf8')) as {
         version?: unknown;
@@ -465,80 +603,180 @@ export class Store {
       };
       const [mtimeMs, size] = key.split(':').map(Number);
       if (
-        parsed.version !== 1 ||
+        parsed.version !== 2 ||
         parsed.archiveSize !== size ||
         parsed.archiveMtimeMs !== mtimeMs ||
         !Array.isArray(parsed.entries)
       ) {
         return null;
       }
-      const entries = new Map<string, string>();
+      const entries = new Map<string, ArchiveEntry>();
       for (const entry of parsed.entries) {
-        if (!Array.isArray(entry) || typeof entry[0] !== 'string' || typeof entry[1] !== 'string') {
+        if (
+          !Array.isArray(entry) ||
+          typeof entry[0] !== 'string' ||
+          typeof entry[1] !== 'string' ||
+          !Number.isInteger(entry[2]) ||
+          !Number.isInteger(entry[3]) ||
+          (entry[2] as number) < 0 ||
+          (entry[3] as number) <= 0 ||
+          (entry[2] as number) + (entry[3] as number) > archiveSize ||
+          typeof entry[4] !== 'string' ||
+          typeof entry[5] !== 'string'
+        ) {
           return null;
         }
-        entries.set(entry[0], entry[1]);
+        entries.set(entry[0], {
+          status: entry[1],
+          offset: entry[2] as number,
+          length: entry[3] as number,
+          createdAt: entry[4],
+          employeeId: entry[5],
+        });
       }
-      const counts: Record<string, number> = {};
-      for (const status of entries.values()) counts[status] = (counts[status] ?? 0) + 1;
-      return { total: entries.size, counts, entries };
+      return entries;
     } catch {
       return null;
     }
   }
 
+  /** Rebuild the index by streaming the archive; keeps no task text. */
+  private scanArchiveIndex(): Map<string, ArchiveEntry> {
+    const entries = new Map<string, ArchiveEntry>();
+    this.scanArchiveLines((task, entry) => {
+      if (task) entries.set(task.id, entry);
+    });
+    return entries;
+  }
+
   /**
-   * Fold a just-appended batch into the summary/index so the next
-   * broadcast stays cheap. If no valid summary is at hand, leave the
-   * stale index in place — its size/mtime no longer match, so the
-   * next archivedSummary() rebuilds it honestly.
+   * Stream the archive line by line in 1 MB chunks (memory bounded
+   * by the longest line, not the file), reporting each parsed task
+   * with its byte offset/length. Torn lines and records from a
+   * newer app version are skipped, never mangled (same as before).
    */
-  private noteArchivedInSummary(excess: Task[], appendedBytes: number): void {
+  private scanArchiveLines(visit: (task: Task | null, entry: ArchiveEntry) => void): void {
+    let fd: number;
     try {
-      const stat = statSync(this.archiveFile);
-      const key = `${stat.mtimeMs}:${stat.size}`;
-      const cached = this.archiveSummaryCache;
-      const current =
-        cached && Number(cached.key.split(':')[1]) === stat.size - appendedBytes
-          ? cached.summary
-          : this.readArchiveIndexForAppend(stat.size - appendedBytes);
-      if (!current) {
-        this.archiveSummaryCache = null;
-        return;
-      }
-      const entries = new Map(current.entries);
-      for (const task of excess) entries.set(task.id, task.status);
-      this.rememberSummary(key, entries);
+      fd = openSync(this.archiveFile, 'r');
     } catch {
-      this.archiveSummaryCache = null;
+      return;
+    }
+    try {
+      const chunk = Buffer.alloc(1024 * 1024);
+      let carry = Buffer.alloc(0);
+      let carryOffset = 0;
+      let position = 0;
+      const emit = (line: Buffer, offset: number) => {
+        if (line.length === 0) return;
+        let task: Task | null = null;
+        try {
+          const parsed = JSON.parse(line.toString('utf8')) as { task?: Task };
+          if (!isFutureArchiveRecord(parsed) && parsed.task?.id) task = parsed.task;
+        } catch {
+          /* a torn line from a crash is skipped, not fatal */
+        }
+        visit(task, {
+          status: task?.status ?? '',
+          offset,
+          length: line.length,
+          createdAt: task?.createdAt ?? '',
+          employeeId: task?.employeeId ?? '',
+        });
+      };
+      for (;;) {
+        const read = readSync(fd, chunk, 0, chunk.length, position);
+        if (read === 0) break;
+        position += read;
+        let buf = carry.length ? Buffer.concat([carry, chunk.subarray(0, read)]) : chunk.subarray(0, read);
+        let start = 0;
+        for (;;) {
+          const nl = buf.indexOf(0x0a, start);
+          if (nl === -1) break;
+          emit(buf.subarray(start, nl), carryOffset + start);
+          start = nl + 1;
+        }
+        carry = Buffer.from(buf.subarray(start));
+        carryOffset += start;
+        buf = Buffer.alloc(0);
+      }
+      if (carry.length > 0) emit(carry, carryOffset);
+    } finally {
+      closeSync(fd);
+    }
+  }
+
+  /** Pread and parse one indexed archive line; null when unreadable. */
+  private readArchivedLine(entry: ArchiveEntry): Task | null {
+    let fd: number;
+    try {
+      fd = openSync(this.archiveFile, 'r');
+    } catch {
+      return null;
+    }
+    try {
+      const buf = Buffer.alloc(entry.length);
+      const read = readSync(fd, buf, 0, entry.length, entry.offset);
+      if (read !== entry.length) return null;
+      const parsed = JSON.parse(buf.toString('utf8')) as { task?: Task };
+      if (isFutureArchiveRecord(parsed) || !parsed.task?.id) return null;
+      return parsed.task;
+    } catch {
+      return null;
+    } finally {
+      closeSync(fd);
     }
   }
 
   /**
-   * The pre-append index, trusted as a base to extend only when it
+   * Fold a just-appended batch into the index/sidecar so the next
+   * broadcast/search stays cheap. If no valid index is at hand,
+   * leave the stale sidecar in place — its size/mtime no longer
+   * match, so the next archiveIndex() rebuilds it honestly. The
+   * sidecar is rewritten whole per archive batch (measured ~17 ms
+   * at 20k entries, and batches are hysteresis-gated); an append
+   * journal was not worth its own torn-line surface.
+   */
+  private noteArchivedInIndex(appended: Array<[string, ArchiveEntry]>, appendedBytes: number): void {
+    try {
+      const stat = statSync(this.archiveFile);
+      const key = `${stat.mtimeMs}:${stat.size}`;
+      const cached = this.archiveIndexCache;
+      const current =
+        cached && Number(cached.key.split(':')[1]) === stat.size - appendedBytes
+          ? cached.entries
+          : this.readArchiveIndexSidecarForAppend(stat.size - appendedBytes);
+      if (!current) {
+        this.archiveIndexCache = null;
+        return;
+      }
+      const entries = new Map(current);
+      for (const [id, entry] of appended) entries.set(id, entry);
+      this.rememberArchiveIndex(key, entries);
+    } catch {
+      this.archiveIndexCache = null;
+    }
+  }
+
+  /**
+   * The pre-append sidecar, trusted as a base to extend only when it
    * describes exactly the archive as it was before this append
    * (same byte size); anything else rebuilds from a scan instead.
    */
-  private readArchiveIndexForAppend(preAppendSize: number): ArchivedSummary | null {
+  private readArchiveIndexSidecarForAppend(preAppendSize: number): Map<string, ArchiveEntry> | null {
     try {
       const parsed = JSON.parse(readFileSync(this.archiveIndexFile, 'utf8')) as {
         version?: unknown;
         archiveSize?: unknown;
         entries?: unknown;
       };
-      if (parsed.version !== 1 || parsed.archiveSize !== preAppendSize || !Array.isArray(parsed.entries)) {
+      if (parsed.version !== 2 || parsed.archiveSize !== preAppendSize || !Array.isArray(parsed.entries)) {
         return null;
       }
-      const entries = new Map<string, string>();
-      for (const entry of parsed.entries) {
-        if (!Array.isArray(entry) || typeof entry[0] !== 'string' || typeof entry[1] !== 'string') {
-          return null;
-        }
-        entries.set(entry[0], entry[1]);
-      }
-      const counts: Record<string, number> = {};
-      for (const status of entries.values()) counts[status] = (counts[status] ?? 0) + 1;
-      return { total: entries.size, counts, entries };
+      // Reuse the strict entry validation against the pre-append size.
+      const mtimeMs = (parsed as { archiveMtimeMs?: unknown }).archiveMtimeMs;
+      if (typeof mtimeMs !== 'number') return null;
+      return this.readArchiveIndexSidecar(`${mtimeMs}:${preAppendSize}`, preAppendSize);
     } catch {
       return null;
     }
@@ -691,7 +929,8 @@ export function normalizeLoadedState(state: OfficeState): boolean {
       routine.lastSkipReason !== undefined &&
       routine.lastSkipReason !== null &&
       routine.lastSkipReason !== 'overlap' &&
-      routine.lastSkipReason !== 'failed'
+      routine.lastSkipReason !== 'failed' &&
+      routine.lastSkipReason !== 'budget'
     ) {
       routine.lastSkipReason = null;
       changed = true;
@@ -703,8 +942,36 @@ export function normalizeLoadedState(state: OfficeState): boolean {
     ) {
       routine.lastSkipError = null;
       changed = true;
-    } else if (typeof routine.lastSkipError === 'string' && routine.lastSkipError.length > 300) {
-      routine.lastSkipError = routine.lastSkipError.slice(0, 300);
+    } else if (typeof routine.lastSkipError === 'string' && routine.lastSkipError.length > 1200) {
+      routine.lastSkipError = routine.lastSkipError.slice(0, 1200);
+      changed = true;
+    }
+  }
+  // Company continuation default: hand-edited nonsense falls back to
+  // the built-in default instead of looping forever or never.
+  if (state.defaultMaxRounds !== undefined) {
+    const cleaned = maxRoundsOf(state.defaultMaxRounds);
+    if (cleaned !== state.defaultMaxRounds) {
+      state.defaultMaxRounds = cleaned;
+      changed = true;
+    }
+  }
+  // Verification policy: hand-edited shapes are rebuilt field by
+  // field (only an explicit boolean false turns the gate off).
+  if (state.verificationPolicy !== undefined) {
+    const cleaned = normalizeVerificationPolicy(state.verificationPolicy);
+    if (JSON.stringify(cleaned) !== JSON.stringify(state.verificationPolicy)) {
+      state.verificationPolicy = cleaned;
+      changed = true;
+    }
+  }
+  for (const model of state.models) {
+    if (
+      model.capabilityTier !== undefined &&
+      model.capabilityTier !== 'limited' &&
+      model.capabilityTier !== 'standard'
+    ) {
+      model.capabilityTier = undefined;
       changed = true;
     }
   }
@@ -716,6 +983,139 @@ export function normalizeLoadedState(state: OfficeState): boolean {
     forceBool(record, 'resultIsMock');
     forceBool(record, 'executeAttempted');
     forceBool(record, 'historyTruncated');
+    // Continuation loop state: repair hand-edited shapes so dispatch
+    // and the UI never meet a round counter they cannot trust. A
+    // needs_attention task keeps its partial result/next step; only
+    // the counters are clamped.
+    if (task.continuation !== undefined) {
+      const cont = task.continuation as unknown as Record<string, unknown> | null;
+      if (!cont || typeof cont !== 'object' || Array.isArray(cont)) {
+        task.continuation = undefined;
+        changed = true;
+      } else {
+        const maxRounds = maxRoundsOf(cont.maxRounds, state.defaultMaxRounds);
+        const round =
+          typeof cont.round === 'number' && Number.isInteger(cont.round) && cont.round >= 1
+            ? Math.min(cont.round, MAX_CONTINUATION_ROUNDS + 20)
+            : 1;
+        const rounds = (Array.isArray(cont.rounds) ? cont.rounds : [])
+          .filter(
+            (r): r is Record<string, unknown> => Boolean(r) && typeof r === 'object' && !Array.isArray(r),
+          )
+          .slice(-MAX_CONTINUATION_ROUNDS)
+          .map((r) => ({
+            round: typeof r.round === 'number' && Number.isInteger(r.round) && r.round >= 1 ? r.round : 1,
+            at: typeof r.at === 'string' ? r.at : now,
+            status: r.status === 'complete' ? ('complete' as const) : ('incomplete' as const),
+            nextStep: typeof r.nextStep === 'string' ? r.nextStep.slice(0, 2000) : '',
+            phase: r.phase === 'draft' ? ('draft' as const) : ('execute' as const),
+          }));
+        const next = {
+          maxRounds,
+          round,
+          status:
+            cont.status === 'complete' || cont.status === 'incomplete'
+              ? (cont.status as 'complete' | 'incomplete')
+              : undefined,
+          nextStep: typeof cont.nextStep === 'string' ? cont.nextStep.slice(0, 2000) : undefined,
+          rounds,
+          stopRequested: cont.stopRequested === true ? true : undefined,
+          pendingHandoff:
+            cont.pendingHandoff &&
+            typeof cont.pendingHandoff === 'object' &&
+            typeof (cont.pendingHandoff as Record<string, unknown>).to === 'string'
+              ? {
+                  to: String((cont.pendingHandoff as Record<string, unknown>).to).slice(0, 200),
+                  note:
+                    typeof (cont.pendingHandoff as Record<string, unknown>).note === 'string'
+                      ? String((cont.pendingHandoff as Record<string, unknown>).note).slice(0, 2000)
+                      : '',
+                }
+              : undefined,
+        };
+        if (JSON.stringify(next) !== JSON.stringify(task.continuation)) {
+          task.continuation = next;
+          changed = true;
+        }
+      }
+    }
+  }
+  for (const task of state.tasks) {
+    if (task.tier !== undefined && !isTaskTier(task.tier)) {
+      task.tier = 'routine';
+      changed = true;
+    }
+    if (task.verification === undefined) continue;
+    const raw = task.verification as unknown as Record<string, unknown> | null;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      task.verification = undefined;
+      changed = true;
+      continue;
+    }
+    const tier = isTaskTier(raw.tier) ? raw.tier : (task.tier ?? 'routine');
+    const evidenceRequired = raw.evidenceRequired === true;
+    const reviewerRequired = raw.reviewerRequired === true;
+    const states = ['not_required', 'awaiting_evidence', 'awaiting_review', 'approved', 'needs_attention'];
+    const next: TaskVerification = {
+      tier,
+      policyEnabled: raw.policyEnabled !== false,
+      evidenceRequired,
+      reviewerRequired,
+      reviewerMode:
+        raw.reviewerMode === 'manager' || raw.reviewerMode === 'employee' ? raw.reviewerMode : 'auto',
+      policyReviewerEmployeeId:
+        typeof raw.policyReviewerEmployeeId === 'string' ? raw.policyReviewerEmployeeId.slice(0, 100) : null,
+      authorEmployeeId: typeof raw.authorEmployeeId === 'string' ? raw.authorEmployeeId : task.employeeId,
+      authorName: typeof raw.authorName === 'string' ? raw.authorName.slice(0, 200) : '',
+      authorDepartmentId:
+        typeof raw.authorDepartmentId === 'string' ? raw.authorDepartmentId : task.departmentId,
+      reviewerEmployeeId:
+        typeof raw.reviewerEmployeeId === 'string' ? raw.reviewerEmployeeId.slice(0, 100) : null,
+      reviewerName: typeof raw.reviewerName === 'string' ? raw.reviewerName.slice(0, 200) : null,
+      state: states.includes(String(raw.state))
+        ? (raw.state as TaskVerification['state'])
+        : evidenceRequired || reviewerRequired
+          ? 'awaiting_evidence'
+          : 'not_required',
+      resumeState:
+        raw.resumeState === 'awaiting_review' || raw.resumeState === 'awaiting_evidence'
+          ? raw.resumeState
+          : undefined,
+      attempts:
+        typeof raw.attempts === 'number' && Number.isInteger(raw.attempts) && raw.attempts >= 0
+          ? Math.min(raw.attempts, 1000)
+          : 0,
+      reviewAttempts:
+        typeof raw.reviewAttempts === 'number' &&
+        Number.isInteger(raw.reviewAttempts) &&
+        raw.reviewAttempts >= 0
+          ? Math.min(raw.reviewAttempts, 1000)
+          : 0,
+      lastReason: typeof raw.lastReason === 'string' ? raw.lastReason.slice(0, 4000) : undefined,
+      feedback: typeof raw.feedback === 'string' ? raw.feedback.slice(0, 4000) : undefined,
+      limitedBrainUpgrade: raw.limitedBrainUpgrade === true ? true : undefined,
+      submittedKind:
+        raw.submittedKind === 'draft' ? 'draft' : raw.submittedKind === 'result' ? 'result' : undefined,
+      submittedText: typeof raw.submittedText === 'string' ? raw.submittedText.slice(0, 100000) : undefined,
+      submittedIsMock: raw.submittedIsMock === true ? true : undefined,
+      pendingHandoff:
+        raw.pendingHandoff &&
+        typeof raw.pendingHandoff === 'object' &&
+        typeof (raw.pendingHandoff as Record<string, unknown>).to === 'string'
+          ? {
+              to: String((raw.pendingHandoff as Record<string, unknown>).to).slice(0, 200),
+              note:
+                typeof (raw.pendingHandoff as Record<string, unknown>).note === 'string'
+                  ? String((raw.pendingHandoff as Record<string, unknown>).note).slice(0, 2000)
+                  : '',
+            }
+          : undefined,
+    };
+    if (JSON.stringify(next) !== JSON.stringify(task.verification)) {
+      task.verification = next;
+      changed = true;
+    }
+    if (!task.tier) task.tier = tier;
   }
   if (state.meta) {
     const meta = state.meta as unknown as Record<string, unknown>;
@@ -752,7 +1152,17 @@ export function normalizeLoadedState(state: OfficeState): boolean {
     }
     if (task.status === 'running' || task.status === 'queued') {
       const wasRunning = task.status === 'running';
-      if (task.outward && task.phase === 'execute' && wasRunning) {
+      if (task.verification?.state === 'awaiting_review') {
+        // Restart during a verification review: the review itself
+        // acts on nothing outward, and the submitted work is
+        // preserved unverified — Continue resumes the review.
+        task.status = 'needs_attention';
+        task.verification.state = 'needs_attention';
+        task.verification.resumeState = 'awaiting_review';
+        task.error =
+          'Server restarted during verification, so this work is preserved but not verified or marked done. Continue it to resume the review, pass it to a colleague, or cancel it.';
+        audit('task.needs_attention', `"${task.title}" verification interrupted by server restart`);
+      } else if (task.outward && task.phase === 'execute' && wasRunning) {
         // The action may already have happened before the restart (#27).
         // Same care as an execute failure/timeout: check first, and let
         // the boss mark it done, close it, or approve again (#28).
@@ -794,12 +1204,54 @@ export function normalizeLoadedState(state: OfficeState): boolean {
     }
   }
 
+  // Approval/task agreement (round 27): an orphan pending approval
+  // on a finished task could resurrect it into the execute phase
+  // (double-send), and an awaiting_approval task with no pending
+  // approval is stuck forever — approve throws, nothing else moves
+  // it. Repair both directions; decideApproval also refuses orphans
+  // at runtime in case one appears without a restart.
+  {
+    const taskById = new Map(state.tasks.map((t) => [t.id, t]));
+    for (const approval of state.approvals) {
+      if (approval.status !== 'pending') continue;
+      const task = taskById.get(approval.taskId);
+      if (!task || task.status !== 'awaiting_approval') {
+        approval.status = 'rejected';
+        approval.decidedAt = now;
+        changed = true;
+        audit(
+          'approval.orphan_closed',
+          `Closed a leftover pending approval${task ? ` for "${task.title}" (task is ${task.status})` : ' for a task that no longer exists'}; nothing was executed`,
+        );
+      }
+    }
+    for (const task of state.tasks) {
+      if (task.status !== 'awaiting_approval') continue;
+      if (!state.approvals.some((a) => a.taskId === task.id && a.status === 'pending')) {
+        state.approvals.unshift({
+          id: `approval-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          taskId: task.id,
+          status: 'pending',
+          createdAt: now,
+          decidedAt: null,
+        });
+        changed = true;
+        audit(
+          'task.awaiting_approval',
+          `"${task.title}" was awaiting approval with no approval to decide; restored one so it can be approved or rejected`,
+        );
+      }
+    }
+  }
+
   const awaitingEmployeeIds = new Set(
     state.tasks.filter((t) => t.status === 'awaiting_approval').map((t) => t.employeeId),
   );
   for (const employee of state.employees) {
     const next = awaitingEmployeeIds.has(employee.id) ? 'waiting' : 'idle';
-    if (employee.status !== 'error' && employee.status !== next) {
+    // An employee with a draft awaiting the boss is waiting, even if
+    // a stale 'error' from before the restart says otherwise.
+    if (employee.status !== next && (employee.status !== 'error' || next === 'waiting')) {
       employee.status = next;
       changed = true;
     }
@@ -913,7 +1365,13 @@ export function parkQueuedTasksForShutdown(state: OfficeState): number {
   for (const task of state.tasks) {
     if (task.status !== 'queued') continue;
     parked += 1;
-    if (task.outward && task.phase === 'execute' && task.draft) {
+    if (task.verification?.state === 'awaiting_review') {
+      task.status = 'needs_attention';
+      task.verification.state = 'needs_attention';
+      task.verification.resumeState = 'awaiting_review';
+      task.error =
+        'Agent Quarter stopped before verification ran, so this work is preserved but not verified or marked done. Continue it to resume the review, pass it to a colleague, or cancel it.';
+    } else if (task.outward && task.phase === 'execute' && task.draft) {
       task.status = 'awaiting_approval';
       task.error = task.executeAttempted
         ? 'Agent Quarter stopped before this approved draft started executing again, but an earlier attempt may already have acted. Check whether it went through before approving again.'

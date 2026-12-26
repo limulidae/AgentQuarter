@@ -1,4 +1,5 @@
 import type { Department, Employee, ModelConfig, Task } from '../shared/types.js';
+import { clearEmployeeSessions } from '../shared/session.js';
 
 /**
  * An internal model entry is only usable when it is fully configured.
@@ -43,7 +44,13 @@ export function modelNameError(model: string): string | null {
  * sent to Claude Code after the move.
  */
 export function moveEmployeeToBrain(employee: Employee, defaultModelId: string): void {
-  if (employee.defaultModelId !== defaultModelId) employee.modelName = undefined;
+  if (employee.defaultModelId !== defaultModelId) {
+    employee.modelName = undefined;
+    // A continuing CLI session belongs to the old brain; the new
+    // brain starts its own conversation (dispatch also re-checks the
+    // binding, this just makes the card honest immediately).
+    clearEmployeeSessions(employee);
+  }
   employee.defaultModelId = defaultModelId;
 }
 

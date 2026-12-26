@@ -266,8 +266,49 @@ still works for ordinary tasks.
 - **Approval queue (two-phase)**: outward actions (sending mail, commenting, merging, printing) first run in **draft phase** — the agent produces the exact draft/plan; the queue shows it verbatim; approving runs the **execute phase** with the approved draft, rejecting ends the task. You never approve blind. Every phase is written to the audit log.
 - **Draft-phase tool restriction** (enforced by the runtime, not just the prompt): mock and OpenAI-compatible calls have no tools at all. Claude Code drafts run read-only with `--tools Read,Grep,Glob,Bash`, an `--allowedTools` list of the read tools plus read-only `gh` commands (`gh pr view/diff/list/checks`, `gh issue view/list`) so a code-review draft can see the PR, `--disallowedTools Edit Write NotebookEdit WebFetch WebSearch`, `--strict-mcp-config`, `--setting-sources ''` (no user/project/local settings are loaded, so allow rules, hooks, and plugins cannot widen the draft) and `--permission-mode dontAsk` (anything outside the allowlist is denied; plan mode is not read-only for Bash, since Claude Code's classifier can approve commands there) — allowlist overridable via `draftReadOnlyTools` in local config. Side effects: Claude drafts no longer auto-load `CLAUDE.md`, and an API key that exists only in Claude's `settings.json` is not seen by drafts (put it in `adapters.claude-code.env`; a normal `claude` login is still read). Cursor drafts use `--mode ask --sandbox enabled`. For Antigravity, Gemini and OpenCode, tool restriction cannot be guaranteed (Antigravity allow rules take precedence in every mode, plan included, with no verified way to ignore user settings; Gemini plan mode is preview; OpenCode permission precedence and MCP coverage are not documented as enforceable), so their draft phase is **blocked by default** — configure a read-only `draftAdapters.<kind>` command in `config.local.json`, or explicitly list the kind in `acknowledgeDraftRisk` there to accept the risk. Creating an outward task for an employee with only such runtimes warns immediately, and the setup wizard notes beside Antigravity, Gemini CLI and OpenCode that outward tasks need these extra settings (Claude Code and Cursor work out of the box). Drafts run in the employee workspace (allowlist-checked) so read-only tools have repo context; set `draftUseEmployeeWorkspace: false` to isolate drafts in `data/draft-workspaces/` instead.
 - **Execute phase must prove it**: exit code 0 is not proof an outward action happened. The execute prompt requires a final `AQ_RESULT: {"performed": true, "evidence": "<link/id>"}` line; without `performed: true` the task ends as `needs_verification` (never `done`, and never auto-retried on a fallback model, which could act twice). This is the agent's self-report, not independent proof — check the evidence, then in the Approvals tab choose **It already happened — mark as done**, **Close without doing it**, or **Approve again** (only if it did not happen) to re-approve the same preserved draft. A pretend demo draft is never executed as written: approving it after connecting a real service writes a real draft first for your approval. A server restart during the execute phase also ends as `needs_verification` (check first); an approved task that was only queued returns to awaiting approval, since nothing had started. If no runtime can execute at all (chat-only API or demo mode), nothing is attempted: tool-less candidates are skipped in favor of a CLI fallback, and otherwise the task returns to awaiting approval with a fresh approval so you can fix the setup and approve again. To let an employee actually perform actions, allow the specific tools in local config, e.g. Claude Code: `"args": ["-p", "{prompt}", "--model", "{model}", "--allowedTools", "Bash(gh pr comment *)"]`.
+- **Daily budget guardrails**: each employee and each department can have a daily task limit (Organization → edit employee/department; 0 = unlimited; the AI architect can set them too). The counter is **estimated task dispatches**, not token billing — providers do not report per-task token cost — and counts each task, each hand-off hop, each outward draft/execute phase, and each fallback attempt, resetting at local midnight. Usage shows on employee/department cards, with a warning at 80%; at the limit, new dispatches (including routine firings, which skip with the reason on their card, and approval execute phases, which stay pending) stop until you raise the limit, allow one dispatch over it, or tomorrow comes. Enforcement sits in the main program before work is handed to any runtime — local CLI/API or a brain executing through quarterd/remote — so remote execution is counted and capped the same way. Caps travel in config export/import; today's usage counts do not.
+- **Continuing CLI sessions**: one employee = one continuing conversation with their AI program, where that program verifiably supports resuming one (Claude Code and Cursor, checked against each CLI's own `--help`; Antigravity/Gemini/OpenCode, demo/API-key and remote-host brains honestly run one task at a time, labeled on the employee card). Confidential work keeps its own separate session, a handoff runs in the receiving employee's own session, and switching brain, department, or workspace starts fresh. The card shows active / none yet / not available and offers Reset session (master key only); session ids never leave this computer. Details: [docs/cli-sessions.md](docs/cli-sessions.md).
 - **One task per employee**: dispatches to the same employee (manual, routine, or approval execute phase) queue FIFO with visible `queued` status instead of running concurrently in one workspace. Different employees run in parallel.
 - **Live updates**: state changes are pushed over WebSocket (`/api/ws`, respecting `AQ_TOKEN`). The client reconnects with backoff and falls back to 15-second polling only while disconnected. Updates never reset the 3D camera or wipe form drafts.
+
+## Work continues until it is actually done
+
+One prompt rarely finishes real work, so employees report their own
+status at the end of every round with an `AQ_STATUS:` line — complete,
+or incomplete with the concrete next step. Incomplete work is
+automatically re-dispatched to the same employee (same continuing CLI
+session where supported, otherwise a context summary with the partial
+result and next step) for another round, up to a round cap you set per
+task in the dispatch form (company default 5, in Organization
+settings). Every round counts toward the daily budget caps, shows in
+the task conversation ("Round 2 of 5 — incomplete. Next step: …"), on
+the task card, and on the desk monitor. If the round cap, the daily
+budget, or your Cancel stops the loop while work is still incomplete,
+the task waits in **Stopped — needs you** with its partial result and
+next step preserved — never marked done — and you can continue it for
+more rounds, pass it to a colleague, or cancel it. Outward work keeps
+its approval gate every round: an incomplete draft loops in draft
+phase, and an execute that performed but is not finished drafts again
+for a fresh approval instead of acting twice. Details:
+[docs/continuation.md](docs/continuation.md).
+
+## "Complete" is a claim, not proof
+
+Dispatch picks a tier — **Routine** (default), **Important**, or
+**Critical**. Important and critical work does not finish on the
+employee's word alone: the result must carry an **Evidence**
+section (the links, files, or commands actually checked), and a
+**reviewer employee** must approve it before it counts as done.
+Missing evidence bounces back to the author with the plain reason;
+a reviewer rejection does the same with their concrete reason.
+Rules per tier — evidence, reviewer (automatic / their manager / a
+specific employee), round cap — live in Organization settings, are
+snapshotted onto each task at dispatch, and can be switched off
+entirely for the old behavior. Mark a brain **Limited / weaker**
+and its complete report is never trusted alone, whatever the tier.
+Verification rounds count toward the daily budget and round caps,
+and Cancel stops them like any other work. Details:
+[docs/verification.md](docs/verification.md).
 
 ## Employees pass work to each other
 
@@ -361,6 +402,20 @@ below, breadcrumb + up-one-level) so it stays readable at any company
 size; the Tasks tab is a status board, Approvals a grouped queue, and
 the model catalog a searchable grid under AI service → Advanced.
 
+## Main program and quarterd: who does what
+
+Agent Quarter is two programs, packaged together at the same version:
+
+|                           | Main program (the office)                                                                                                                                                    | quarterd (background daemon)                                                                                                                                                          |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owns                      | UI/server, org chart, tasks, approvals, routines, AI architect, notifications, and all policy (round caps, task tiers, verification rules, reviewer assignment, budget caps) | Execution, session binding, continuation mechanics, host budget counting, deployment gatekeeping: who may use this computer's AI, subscription CLI invocation, CLI probes, the tunnel |
+| Runs                      | When you open the office                                                                                                                                                     | In the background, supervised by main; survives closing the browser tab                                                                                                               |
+| Spawns subscription CLIs? | **Never** — it asks quarterd over local IPC                                                                                                                                  | Yes, with draft restrictions, timeouts, and a secret-stripped environment                                                                                                             |
+
+Mock/demo and API-key brains stay in main (they need no host sign-in). Everything else — a local task in local-only mode, an architect planning call, a version/account probe, a task from a registered remote server — goes through quarterd's one execution path. The Connect screen shows quarterd's plain status and can start/stop it; if it is stopped, AI work on that computer waits and says so.
+
+An office can also **be** the remote server: generate a pairing code in the Connect screen, paste it on another computer, and that computer's quarterd dials in over an encrypted tunnel (your own https domain/TLS in front of the office — Agent Quarter does not host a cloud for you). Its brains appear here as remote-host brains; online/offline is shown honestly, and revoking drops the tunnel and invalidates the pairing immediately. See [docs/cloud-quarterd.md](docs/cloud-quarterd.md).
+
 ## Architecture
 
 ```
@@ -369,7 +424,9 @@ server/
   index.ts          Fastify API (127.0.0.1 only) + static frontend
   dispatch.ts       Dispatch, approvals, fallback, status updates
   routing.ts        Model routing and policy (allowlists / confidential / department rules)
-  adapters.ts       Runtime adapters (CLI spawn / OpenAI-compatible fetch / mock)
+  adapters.ts       Brain dispatch: mock/API in main, CLI via quarterd IPC, remote via tunnel
+  quarterdManager.ts Supervises quarterd, local IPC client (main side)
+  remoteHosts.ts    This office as remote server: pairing, tunnel auth, host brains
   scheduler.ts      Cron routines
   store.ts          JSON file store (data/state.json)
   seed.ts           Seed company (3 floors, 9 departments, 20 employees)
@@ -379,7 +436,8 @@ server/
 src/
   App.tsx           Office / org chart / tasks / routines / approvals / models / organization
   Office3D.tsx      Three.js 3D office (floor switcher, department pods, employee status)
-tests/              Unit tests for routing, cron, and adapter command building
+quarterd/           Background daemon: CLI runner, draft policy, local IPC, tunnel client
+tests/              Unit + end-to-end tests (incl. quarterd daemon and remote hosts)
 ```
 
 The frontend receives live state over WebSocket and only polls (15s) while disconnected.
@@ -407,7 +465,7 @@ npm run build
 - Resident employee sessions and cross-department handoffs (automatic task reassignment)
 - Budget / quota tracking, department policy editing UI (runtime allowlists)
 - Signed installers (Microsoft/Apple code signing + notarization) so first launch has no SmartScreen/Gatekeeper warning
-- Cloud office borrowing your local subscriptions via **quarterd**, the gatekeeper deciding who may use this computer's AI: local-only by default (dials nothing), or registered by pairing code to one named remote server it dials out to like cloudflared — disconnect revokes instantly (foundation shipped and tested locally; cloud not online yet — see [docs/cloud-quarterd.md](docs/cloud-quarterd.md))
+- Hosted cloud office (today you provide the server/domain/TLS and an office acts as the remote server for your own hosts — see [docs/cloud-quarterd.md](docs/cloud-quarterd.md)); mTLS hardening for a public offering
 
 ## License
 

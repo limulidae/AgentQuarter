@@ -241,9 +241,10 @@ test('#60 added services probe in parallel, not one slow CLI after another', asy
   const elapsed = Date.now() - started;
   assert.equal(report.services.find((s) => s.id === 'claude-code')!.account?.email, 'a@example.com');
   assert.equal(report.services.find((s) => s.id === 'cursor')!.account?.email, 'a@example.com');
-  // Sequential probing would take ~4s+ (version+account+models per
-  // service, one service after the other); parallel stays near 2s.
-  assert.ok(elapsed < 3500, `status took ${elapsed}ms — probing is not parallel`);
+  // Sequential probing would take ~6s+ (version+account+models per
+  // service, one service after the other, plus quarterd start);
+  // parallel probing through quarterd stays well under that.
+  assert.ok(elapsed < 4500, `status took ${elapsed}ms — probing is not parallel`);
 });
 
 test('#62 setup status reports which adapters may write a real draft', () => {

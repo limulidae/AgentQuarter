@@ -22,7 +22,10 @@ import type {
   OfficeState,
   Routine,
   Task,
+  TaskTier,
+  VerificationPolicy,
 } from '../shared/types';
+import { normalizeVerificationPolicy, TASK_TIERS } from '../shared/verification';
 import {
   cronToPicker,
   describeCron,
@@ -33,6 +36,7 @@ import {
   type SchedulePicker,
 } from '../shared/schedule';
 import { ancestorsOf, buildOrgChildren, focusedSubtreeIds, reportCount, BOSS_ID } from '../shared/orgFocus';
+import { budgetLevel, capOf, MAX_DAILY_TASK_CAP } from '../shared/budget';
 import {
   deleteJson,
   downloadTaskHistory,
@@ -64,6 +68,7 @@ const loadOffice3D = () => import('./Office3D');
 const Office3D = lazy(loadOffice3D);
 import { Icon } from './Icon';
 import { DevicesDrawer, SignInGate } from './Gate';
+import { NotificationCenter } from './NotificationCenter';
 import { LocaleContext, LocaleNameContext, useT } from './locale';
 import { groupBrains, useServices } from './servicesLite';
 // On-demand surfaces ship as lazy chunks: the subscriptions panel,
@@ -100,6 +105,7 @@ function taskLabel(t: Messages, status: Task['status']): string {
     closed: t.taskClosed,
     interrupted: t.taskInterrupted,
     needs_verification: t.taskNeedsVerification,
+    needs_attention: t.taskNeedsAttention,
   }[status];
 }
 
@@ -495,6 +501,12 @@ export default function App() {
               <span className={`pill ${live ? 'done' : 'failed'}`} title="WebSocket">
                 {live ? t.liveConnected : t.liveDisconnected}
               </span>
+              <NotificationCenter
+                refreshKey={state.tasks.map((task) => `${task.id}:${task.status}`).join('|')}
+                onOpenTask={(taskId) => firePanelAction('focus-task', taskId)}
+                onOpenApprovals={() => setTab('approvals')}
+                onOpenDevices={() => setDevicesOpen(true)}
+              />
               <button
                 type="button"
                 className="ghost devices-btn"
@@ -1234,6 +1246,84 @@ function EmployeeSearch({ state, onPick }: { state: OfficeState; onPick: (employ
   );
 }
 
+/** Today's estimated dispatch count for an employee/department. */
+const budgetUsed = (state: OfficeState, scope: 'employees' | 'departments', id: string): number =>
+  state.budgetUsage?.[scope][id] ?? 0;
+
+/**
+ * One usage line with a small bar: "Today: 8/10 tasks (estimated)".
+ * Amber from 80%, red at/over the cap. Unlimited still shows the
+ * count when there is one, so the estimate is never hidden.
+ */
+function BudgetLine({
+  state,
+  scope,
+  id,
+  cap,
+  name,
+}: {
+  state: OfficeState;
+  scope: 'employees' | 'departments';
+  id: string;
+  cap: number | undefined;
+  name: string;
+}) {
+  const t = useT();
+  const used = budgetUsed(state, scope, id);
+  const limit = capOf(cap);
+  if (limit === 0 && used === 0) return null;
+  const level = budgetLevel(used, limit);
+  return (
+    <p
+      className={`budget-line${level === 'warning' ? ' budget-warning' : level === 'full' ? ' budget-full' : ''}`}
+    >
+      {name ? `${name} · ` : ''}
+      {limit > 0 ? t.budgetUsage(used, limit) : t.budgetUsageUnlimited(used)}
+      {limit > 0 && (
+        <span className={`budget-bar ${level}`} aria-hidden="true">
+          <span style={{ width: `${Math.min(100, Math.round((used / limit) * 100))}%` }} />
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** 80%/full warning lines for a dispatch target, or null when fine. */
+function BudgetWarnings({ state, employee }: { state: OfficeState; employee: Employee | undefined }) {
+  const t = useT();
+  if (!employee) return null;
+  const dept = state.departments.find((d) => d.id === employee.departmentId);
+  const lines: { key: string; level: string; text: string }[] = [];
+  const check = (name: string, used: number, cap: number | undefined) => {
+    const limit = capOf(cap);
+    const level = budgetLevel(used, limit);
+    if (level === 'warning') lines.push({ key: name, level, text: t.budgetWarning(name, used, limit) });
+    if (level === 'full') lines.push({ key: name, level, text: t.budgetFull(name, used, limit) });
+  };
+  check(employee.name, budgetUsed(state, 'employees', employee.id), employee.dailyTaskCap);
+  if (dept) check(dept.name, budgetUsed(state, 'departments', dept.id), dept.dailyTaskCap);
+  if (lines.length === 0) return null;
+  return (
+    <>
+      {lines.map((line) => (
+        <p key={line.key} className={`hint budget-${line.level}`} role="alert">
+          {line.text}
+        </p>
+      ))}
+    </>
+  );
+}
+
+const budgetAtCap = (state: OfficeState, employee: Employee | undefined): boolean => {
+  if (!employee) return false;
+  const dept = state.departments.find((d) => d.id === employee.departmentId);
+  return (
+    budgetLevel(budgetUsed(state, 'employees', employee.id), capOf(employee.dailyTaskCap)) === 'full' ||
+    (dept !== undefined &&
+      budgetLevel(budgetUsed(state, 'departments', dept.id), capOf(dept.dailyTaskCap)) === 'full')
+  );
+};
+
 function EmployeeCard({
   state,
   employee,
@@ -1250,6 +1340,8 @@ function EmployeeCard({
   onClose: () => void;
 }) {
   const t = useT();
+  const [sessionMessage, setSessionMessage] = useState('');
+  const [sessionBusy, setSessionBusy] = useState(false);
   const dept = deptOf(employee);
   const manager = state.employees.find((e) => e.id === employee.managerId);
   const currentTask =
@@ -1261,7 +1353,8 @@ function EmployeeCard({
           (x.status === 'running' ||
             x.status === 'awaiting_approval' ||
             x.status === 'queued' ||
-            x.status === 'needs_verification'),
+            x.status === 'needs_verification' ||
+            x.status === 'needs_attention'),
       )
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
   const latestTask =
@@ -1286,6 +1379,10 @@ function EmployeeCard({
         {dept?.name}（{dept?.floor}F）· {t.manager}：{manager?.name ?? t.boss} · {t.status}：
         {statusLabel(t, employee.status)}
       </p>
+      <BudgetLine state={state} scope="employees" id={employee.id} cap={employee.dailyTaskCap} name="" />
+      {dept && capOf(dept.dailyTaskCap) > 0 && (
+        <BudgetLine state={state} scope="departments" id={dept.id} cap={dept.dailyTaskCap} name={dept.name} />
+      )}
       <div className="employee-live">
         <p>
           {t.currentTask}：{currentTask?.title ?? t.none}
@@ -1306,6 +1403,15 @@ function EmployeeCard({
             <p>
               {t.taskStarted}：{new Date(currentTask.createdAt).toLocaleString()}
             </p>
+            {currentTask.continuation &&
+              (currentTask.continuation.round > 1 || currentTask.status === 'needs_attention') && (
+                <p>
+                  {t.roundOf(currentTask.continuation.round, currentTask.continuation.maxRounds)}
+                  {currentTask.continuation.nextStep
+                    ? ` · ${t.roundNextStep(currentTask.continuation.nextStep)}`
+                    : ''}
+                </p>
+              )}
           </>
         )}
         {confidential && latestTask ? (
@@ -1361,6 +1467,56 @@ function EmployeeCard({
           </p>
         )}
       </div>
+      {(() => {
+        // One employee = one continuing CLI session where their brain
+        // supports it (Claude Code / Cursor); otherwise tasks are
+        // honestly one-shot. The session id never reaches the browser.
+        const session = employee.sessionState;
+        if (!session) return null;
+        const working = employee.status === 'working' || Boolean(employee.currentTaskId);
+        return (
+          <div className="employee-session">
+            <p>
+              <small>{t.sessionLabel}</small>
+            </p>
+            <p>
+              {session.status === 'active'
+                ? t.sessionActive(session.runs)
+                : session.status === 'unsupported'
+                  ? t.sessionUnsupported
+                  : t.sessionNone}
+              {session.confidentialActive ? ` ${t.sessionConfidential}` : ''}
+            </p>
+            {session.status !== 'unsupported' && (
+              <button
+                className="link"
+                disabled={working || sessionBusy}
+                onClick={() => {
+                  if (!window.confirm(t.sessionResetConfirm)) return;
+                  setSessionBusy(true);
+                  setSessionMessage('');
+                  void postJson(`/api/employees/${employee.id}/session/reset`, {})
+                    .then(async () => {
+                      setSessionMessage(t.sessionResetDone);
+                      await onChanged();
+                    })
+                    .catch((err: unknown) =>
+                      setSessionMessage(err instanceof Error ? err.message : String(err)),
+                    )
+                    .finally(() => setSessionBusy(false));
+                }}
+              >
+                {t.sessionReset}
+              </button>
+            )}
+            {sessionMessage && (
+              <p>
+                <small>{sessionMessage}</small>
+              </p>
+            )}
+          </div>
+        );
+      })()}
       <label>
         {t.defaultModel}
         <select
@@ -1401,6 +1557,22 @@ function EmployeeCard({
   );
 }
 
+function tierLabel(t: Messages, tier: TaskTier): string {
+  return tier === 'critical' ? t.tierCritical : tier === 'important' ? t.tierImportant : t.tierRoutine;
+}
+
+/** One-line verification state for task cards/detail, or null. */
+function verificationLine(t: Messages, task: Task): string | null {
+  const v = task.verification;
+  if (!v || ((task.tier ?? 'routine') === 'routine' && v.state === 'not_required')) return null;
+  const tier = tierLabel(t, v.tier);
+  if (v.state === 'awaiting_review')
+    return `${tier} · ${t.verificationAwaitingReview(v.reviewerName ?? '—')}`;
+  if (v.state === 'approved' && v.reviewerName) return `${tier} · ${t.verificationApproved(v.reviewerName)}`;
+  if (v.evidenceRequired || v.reviewerRequired) return `${tier} · ${t.verificationNeedsEvidence}`;
+  return tier;
+}
+
 /** Short board title for a task text: its first line, capped (#66). */
 export function taskTitleFromText(text: string): string {
   const firstLine =
@@ -1435,9 +1607,12 @@ function TaskForm({
   );
   const [modelOverrideId, setModelOverrideId] = useState('');
   const [outward, setOutward] = useState(false);
+  const [maxRounds, setMaxRounds] = useState(() => state.defaultMaxRounds ?? 5);
+  const [tier, setTier] = useState<TaskTier>('routine');
   const [flow, setFlow] = useState<string[]>([]);
   const [confidential, setConfidential] = useState(false);
   const [message, setMessage] = useState('');
+  const [budgetBlocked, setBudgetBlocked] = useState(false);
   const [busy, setBusy] = useState(false);
   // Clicking an employee in the office must aim the form at them —
   // otherwise the task silently goes to whoever was first in the list.
@@ -1454,7 +1629,7 @@ function TaskForm({
     ? employeeId
     : (state.employees[0]?.id ?? '');
   const effectiveModelOverrideId = state.models.some((m) => m.id === modelOverrideId) ? modelOverrideId : '';
-  const submit = async () => {
+  const submit = async (budgetOverrideOnce = false) => {
     if (busy) return;
     if (!text.trim()) {
       setMessage(t.taskTitleRequired);
@@ -1472,13 +1647,20 @@ function TaskForm({
         confidential,
         modelOverrideId: effectiveModelOverrideId || null,
         flowEmployeeIds: flow.filter((id) => state.employees.some((e) => e.id === id)),
+        budgetOverrideOnce,
+        maxRounds,
+        tier,
       });
       setText('');
       setFlow([]);
+      setBudgetBlocked(false);
       setMessage(outward ? t.dispatchedApproval : t.dispatched);
       await onChanged();
     } catch (err) {
-      setMessage(String(err instanceof Error ? err.message : err));
+      const text2 = String(err instanceof Error ? err.message : err);
+      setMessage(text2);
+      // At the daily cap the boss may allow this one dispatch over.
+      setBudgetBlocked(text2.includes('Daily limit reached'));
     } finally {
       setBusy(false);
     }
@@ -1506,12 +1688,35 @@ function TaskForm({
           ))}
         </select>
       </label>
+      <div className="tier-picker">
+        <span className="flow-label">{t.tierLabel}</span>
+        <div className="chip-toggles" role="group" aria-label={t.tierLabel}>
+          {TASK_TIERS.map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={tier === value ? 'segment active' : 'segment'}
+              aria-pressed={tier === value}
+              onClick={() => {
+                setTier(value);
+                const policy = normalizeVerificationPolicy(state.verificationPolicy);
+                setMaxRounds(policy.tiers[value].maxRounds ?? state.defaultMaxRounds ?? 5);
+              }}
+            >
+              {tierLabel(t, value)}
+            </button>
+          ))}
+        </div>
+        {tier !== 'routine' && <p className="hint">{t.tierHint}</p>}
+      </div>
       <details className="more-options">
         <summary>
           {t.moreOptions}
-          {(outward || confidential || modelOverrideId || flow.length > 0) && (
-            <span className="badge">•</span>
-          )}
+          {(outward ||
+            confidential ||
+            modelOverrideId ||
+            flow.length > 0 ||
+            maxRounds !== (state.defaultMaxRounds ?? 5)) && <span className="badge">•</span>}
         </summary>
         <label>
           {t.modelOverride}
@@ -1543,6 +1748,21 @@ function TaskForm({
             <Icon name="lock" /> {t.confidential}
           </button>
         </div>
+        <label>
+          {t.maxRoundsLabel}
+          <input
+            type="number"
+            min={1}
+            max={20}
+            step={1}
+            value={maxRounds}
+            onChange={(e) => {
+              const next = Math.floor(Number(e.target.value));
+              setMaxRounds(Number.isFinite(next) ? Math.min(20, Math.max(1, next)) : 5);
+            }}
+          />
+        </label>
+        <p className="hint">{t.maxRoundsHint}</p>
         <div className="flow-picker">
           <span className="flow-label">{t.flowLabel}</span>
           {flow.length > 0 && (
@@ -1601,9 +1821,15 @@ function TaskForm({
           </p>
         );
       })()}
+      <BudgetWarnings state={state} employee={state.employees.find((e) => e.id === effectiveEmployeeId)} />
       <button className="primary" disabled={busy} onClick={() => void submit()}>
         {t.dispatch}
       </button>
+      {budgetBlocked && (
+        <button disabled={busy} onClick={() => void submit(true)}>
+          {t.budgetOverrideOnce}
+        </button>
+      )}
       {message && <p className="hint">{message}</p>}
     </div>
   );
@@ -2235,7 +2461,12 @@ const TASK_COLUMNS: {
   { key: 'queued', statuses: ['queued'], label: (t) => t.colQueued, icon: 'clock' },
   { key: 'running', statuses: ['running'], label: (t) => t.colRunning, icon: 'gear' },
   { key: 'awaiting', statuses: ['awaiting_approval'], label: (t) => t.colAwaiting, icon: 'hand' },
-  { key: 'check', statuses: ['needs_verification'], label: (t) => t.colNeedsCheck, icon: 'search' },
+  {
+    key: 'check',
+    statuses: ['needs_verification', 'needs_attention'],
+    label: (t) => t.colNeedsCheck,
+    icon: 'search',
+  },
   { key: 'done', statuses: ['done'], label: (t) => t.colDone, icon: 'check' },
   {
     key: 'failed',
@@ -2557,7 +2788,10 @@ function TasksPanel({
               const tasks = inColumn.slice(0, visibleLimit[col.key] ?? 30);
               const total = columnTotal(col);
               return (
-                <section key={col.key} className={`kanban-col col-${col.key}`}>
+                <section
+                  key={col.key}
+                  className={`kanban-col col-${col.key}${total === 0 ? ' col-is-empty' : ''}`}
+                >
                   <header>
                     <Icon name={col.icon} /> {col.label(t)}
                     <span className="col-count">{total}</span>
@@ -2600,6 +2834,29 @@ function TasksPanel({
                               ? ` · ${t.hopOf(task.hopIndex + 1, task.hopIndex + 1 + (task.flowEmployeeIds ?? []).length)}`
                               : ''}
                           </span>
+                          {verificationLine(t, task) && (
+                            <span className="task-card-meta verification-line">
+                              <Icon name="check" size={12} /> {verificationLine(t, task)}
+                            </span>
+                          )}
+                          {task.continuation &&
+                            (task.continuation.round > 1 || task.status === 'needs_attention') && (
+                              <span className="task-round">
+                                <span>
+                                  {t.roundOf(task.continuation.round, task.continuation.maxRounds)}
+                                  {task.continuation.status === 'incomplete' && task.continuation.nextStep
+                                    ? ` · ${t.roundNextStep(task.continuation.nextStep)}`
+                                    : ''}
+                                </span>
+                                <span className="round-bar" aria-hidden="true">
+                                  <span
+                                    style={{
+                                      width: `${Math.min(100, (task.continuation.round / task.continuation.maxRounds) * 100)}%`,
+                                    }}
+                                  />
+                                </span>
+                              </span>
+                            )}
                           <span className="task-card-meta dim">
                             {modelName(task.modelUsedId ?? task.modelOverrideId)} ·{' '}
                             {new Date(task.updatedAt).toLocaleString()}
@@ -2716,12 +2973,12 @@ function TaskDetail({
   const [redispatchNotice, setRedispatchNotice] = useState('');
   // #68: a successful redispatch opens the new task and locks this
   // button, so a second press cannot start a duplicate real run.
-  const redispatch = async () => {
+  const redispatch = async (budgetOverrideOnce = false) => {
     if (busy || redispatched) return;
     setBusy(true);
     setActionError('');
     try {
-      const created = await postJson<Task>(`/api/tasks/${task.id}/redispatch`, {});
+      const created = await postJson<Task>(`/api/tasks/${task.id}/redispatch`, { budgetOverrideOnce });
       setRedispatched(true);
       setRedispatchNotice(t.dispatchedAgain);
       await onChanged();
@@ -2735,8 +2992,11 @@ function TaskDetail({
   const [passToId, setPassToId] = useState('');
   const [passNote, setPassNote] = useState('');
   const [passNotice, setPassNotice] = useState('');
-  const canPass = task.status !== 'running' && task.status !== 'needs_verification';
-  const pass = async () => {
+  const canPass =
+    task.status !== 'running' &&
+    task.status !== 'needs_verification' &&
+    !(task.verification?.state === 'awaiting_review' && task.status === 'queued');
+  const pass = async (budgetOverrideOnce = false) => {
     if (busy || !passToId) return;
     setBusy(true);
     setActionError('');
@@ -2744,6 +3004,7 @@ function TaskDetail({
       const created = await postJson<Task>(`/api/tasks/${task.id}/pass`, {
         toEmployeeId: passToId,
         note: passNote,
+        budgetOverrideOnce,
       });
       const name = state.employees.find((e) => e.id === passToId)?.name ?? '';
       setPassNotice(t.passedNotice(name));
@@ -2755,7 +3016,21 @@ function TaskDetail({
       setBusy(false);
     }
   };
-  const canCancel = task.status === 'queued' || task.status === 'awaiting_approval';
+  const canCancel =
+    task.status === 'queued' || task.status === 'awaiting_approval' || task.status === 'needs_attention';
+  // Ordinary work mid-round: Cancel stops the loop after this round
+  // (the run itself is not yanked). Outward execute keeps no cancel.
+  const canStopLoop =
+    task.status === 'running' &&
+    (!task.outward || task.phase === 'draft' || task.verification?.state === 'awaiting_review') &&
+    Boolean(task.continuation);
+  const continueMore = async (budgetOverrideOnce = false) => {
+    try {
+      await act(() => postJson(`/api/tasks/${task.id}/continue`, { budgetOverrideOnce }));
+    } catch {
+      /* act() already surfaced the error */
+    }
+  };
   const canRedispatch =
     ['failed', 'interrupted', 'rejected', 'closed'].includes(task.status) && !task.executeAttempted;
   return (
@@ -2772,6 +3047,21 @@ function TaskDetail({
         {task.confidential ? ` · ${t.confidentialTag}` : ''}
         {task.resultIsMock || task.draftIsMock ? ` · ${t.mockTag}` : ''}
       </p>
+      {verificationLine(t, task) && (
+        <p className="task-card-meta verification-line">
+          <Icon name="check" size={13} /> {verificationLine(t, task)}
+          {task.verification?.lastReason ? ` · ${task.verification.lastReason}` : ''}
+        </p>
+      )}
+      {task.continuation && (task.continuation.round > 1 || task.status === 'needs_attention') && (
+        <p className="task-card-meta">
+          {t.roundOf(task.continuation.round, task.continuation.maxRounds)}
+          {task.continuation.status === 'incomplete' && task.continuation.nextStep
+            ? ` · ${t.roundNextStep(task.continuation.nextStep)}`
+            : ''}
+          {task.continuation.stopRequested && task.status === 'running' ? ` · ${t.stopLoop}` : ''}
+        </p>
+      )}
       {(task.hopIndex !== undefined || (task.flowEmployeeIds ?? []).length > 0) && (
         <p className="task-card-meta">
           {t.hopOf((task.hopIndex ?? 0) + 1, (task.hopIndex ?? 0) + 1 + (task.flowEmployeeIds ?? []).length)}
@@ -2796,19 +3086,37 @@ function TaskDetail({
           <pre>{task.result}</pre>
         </>
       )}
-      {(canCancel || canRedispatch) && (
+      {task.status === 'needs_attention' && (
         <div className="actions">
-          {canCancel && (
+          <button className="primary" disabled={busy} onClick={() => void continueMore()}>
+            {t.continueTask}
+          </button>
+          {actionError.includes('Daily limit reached') && (
+            <button disabled={busy} onClick={() => void continueMore(true)}>
+              {t.budgetOverrideOnce}
+            </button>
+          )}
+          <span className="hint">{t.continueTaskHint}</span>
+        </div>
+      )}
+      {(canCancel || canRedispatch || canStopLoop) && (
+        <div className="actions">
+          {(canCancel || canStopLoop) && (
             <button
-              disabled={busy}
+              disabled={busy || Boolean(task.continuation?.stopRequested)}
               onClick={() => void act(() => postJson(`/api/tasks/${task.id}/cancel`, {}))}
             >
-              {t.cancelTask}
+              {canStopLoop ? t.stopLoop : t.cancelTask}
             </button>
           )}
           {canRedispatch && (
             <button className="primary" disabled={busy || redispatched} onClick={() => void redispatch()}>
               {t.dispatchAgain}
+            </button>
+          )}
+          {canRedispatch && actionError.includes('Daily limit reached') && (
+            <button disabled={busy || redispatched} onClick={() => void redispatch(true)}>
+              {t.budgetOverrideOnce}
             </button>
           )}
         </div>
@@ -2844,9 +3152,15 @@ function TaskDetail({
             placeholder={t.passNotePlaceholder}
             maxLength={2000}
           />
+          <BudgetWarnings state={state} employee={state.employees.find((e) => e.id === passToId)} />
           <button className="primary" disabled={busy || !passToId} onClick={() => void pass()}>
             {t.passButton}
           </button>
+          {actionError.includes('Daily limit reached') && (
+            <button disabled={busy || !passToId} onClick={() => void pass(true)}>
+              {t.budgetOverrideOnce}
+            </button>
+          )}
           {passNotice && (
             <p className="hint" role="status">
               {passNotice}
@@ -2930,11 +3244,19 @@ function RoutinesPanel({
   // Run now locks while its request is in flight: a double-click must
   // not fire two runs (the server also refuses overlaps with a 409,
   // whose message lands in the banner above).
-  const runNow = async (routine: Routine) => {
+  const [budgetBlockedRoutineId, setBudgetBlockedRoutineId] = useState('');
+  const runNow = async (routine: Routine, budgetOverrideOnce = false) => {
     if (runningIds.has(routine.id)) return;
     setRunningIds((prev) => new Set(prev).add(routine.id));
     try {
-      await act(() => postJson(`/api/routines/${routine.id}/run`, {}));
+      await postJson(`/api/routines/${routine.id}/run`, { budgetOverrideOnce });
+      setMessage('');
+      setBudgetBlockedRoutineId('');
+      await onChanged();
+    } catch (err) {
+      const text = String(err instanceof Error ? err.message : err);
+      setMessage(text);
+      setBudgetBlockedRoutineId(text.includes('Daily limit reached') ? routine.id : '');
     } finally {
       setRunningIds((prev) => {
         const next = new Set(prev);
@@ -3029,16 +3351,22 @@ function RoutinesPanel({
                 )}
                 {(routine.skippedCount ?? 0) > 0 && routine.lastSkippedAt && (
                   <p className="routine-missed" role="status">
-                    {routine.lastSkipReason === 'failed'
-                      ? t.routineFailedStart(
+                    {routine.lastSkipReason === 'budget'
+                      ? t.routineBudgetSkipped(
                           routine.skippedCount ?? 0,
                           new Date(routine.lastSkippedAt).toLocaleString(),
                           routine.lastSkipError ?? '',
                         )
-                      : t.routineSkipped(
-                          routine.skippedCount ?? 0,
-                          new Date(routine.lastSkippedAt).toLocaleString(),
-                        )}
+                      : routine.lastSkipReason === 'failed'
+                        ? t.routineFailedStart(
+                            routine.skippedCount ?? 0,
+                            new Date(routine.lastSkippedAt).toLocaleString(),
+                            routine.lastSkipError ?? '',
+                          )
+                        : t.routineSkipped(
+                            routine.skippedCount ?? 0,
+                            new Date(routine.lastSkippedAt).toLocaleString(),
+                          )}
                   </p>
                 )}
                 <div className="tile-actions">
@@ -3049,6 +3377,11 @@ function RoutinesPanel({
                   >
                     <Icon name="play" size={13} /> {t.runNow}
                   </button>
+                  {budgetBlockedRoutineId === routine.id && (
+                    <button disabled={runningIds.has(routine.id)} onClick={() => void runNow(routine, true)}>
+                      {t.budgetOverrideOnce}
+                    </button>
+                  )}
                   <button className="tile-edit" onClick={() => setEditing(routine)}>
                     {t.edit}
                   </button>
@@ -3416,14 +3749,18 @@ function ApprovalsPanel({
           {task.draftIsMock && <span className="pill failed">{t.mockTag}</span>}
         </div>
         <p className="task-card-meta">
-          <Avatar employee={employee} size={22} /> {t.draftBy}：{employee?.name ?? t.deletedEmployee} ·{' '}
+          <Avatar employee={employee} size={22} /> {t.draftBy} {employee?.name ?? t.deletedEmployee} ·{' '}
           {modelName(task.draftModelUsedId)}
         </p>
         {task.error && <p className="error">{task.error}</p>}
+        <BudgetWarnings state={state} employee={employee} />
         <p className="draft-preview">
           {task.draft ? task.draft.slice(0, 4000) : `${t.taskRunning}…`}
           {task.draft && task.draft.length > 4000 ? `\n… ${t.longDraftNote}` : ''}
         </p>
+        <button className="link view-draft" onClick={() => openDetail(task)}>
+          {t.viewDraft}
+        </button>
         <div className="tile-actions">
           {mockFix ? (
             // #62: no real draft can be written right now, so the
@@ -3445,6 +3782,21 @@ function ApprovalsPanel({
               {task.draftIsMock ? t.approveMockDraft : t.approveDraft}
             </button>
           )}
+          {!mockFix && budgetAtCap(state, employee) && (
+            <button
+              disabled={!task.draft || busyId === approval.id || longDraftUnviewed(task)}
+              onClick={() =>
+                void act(approval.id, () =>
+                  postJson(`/api/tasks/${task.id}/approve`, {
+                    approvalId: approval.id,
+                    budgetOverrideOnce: true,
+                  }),
+                )
+              }
+            >
+              {t.budgetOverrideOnce}
+            </button>
+          )}
           <button
             disabled={busyId === approval.id}
             onClick={() =>
@@ -3454,9 +3806,6 @@ function ApprovalsPanel({
             }
           >
             {t.reject}
-          </button>
-          <button className="link" onClick={() => openDetail(task)}>
-            {t.viewDraft}
           </button>
         </div>
       </article>
@@ -3482,7 +3831,9 @@ function ApprovalsPanel({
         <>
           {pending.length > 0 && (
             <>
-              <div className="card-grid">{pending.slice(0, visibleApprovals).map(approvalCard)}</div>
+              <div className="card-grid approval-grid">
+                {pending.slice(0, visibleApprovals).map(approvalCard)}
+              </div>
               {pending.length > visibleApprovals && (
                 <button className="show-more" onClick={() => setVisibleApprovals((n) => n + 30)}>
                   {t.showMoreApprovals(visibleApprovals, pending.length)}
@@ -3496,7 +3847,7 @@ function ApprovalsPanel({
                 <Icon name="search" /> {t.needsVerificationQueue}
               </h3>
               <p className="hint">{t.approveAgainHint}</p>
-              <div className="card-grid">
+              <div className="card-grid approval-grid">
                 {needsCheck.slice(0, visibleNeedsCheck).map((task) => (
                   <article key={task.id} className="tile approval-tile">
                     <div className="row">
@@ -3508,6 +3859,9 @@ function ApprovalsPanel({
                       {task.draft?.slice(0, 4000)}
                       {task.draft && task.draft.length > 4000 ? `\n… ${t.longDraftNote}` : ''}
                     </p>
+                    <button className="link view-draft" onClick={() => openDetail(task)}>
+                      {t.viewDraft}
+                    </button>
                     <div className="tile-actions">
                       <button
                         className="primary"
@@ -3534,9 +3888,6 @@ function ApprovalsPanel({
                         }
                       >
                         {t.closeWithoutDoing}
-                      </button>
-                      <button className="link" onClick={() => openDetail(task)}>
-                        {t.viewDraft}
                       </button>
                     </div>
                   </article>
@@ -3723,6 +4074,7 @@ function ModelForm({
   const [adapter, setAdapter] = useState<AdapterKind>(model?.adapter ?? 'openai-compatible');
   const [modelName, setModelName] = useState(model?.model ?? '');
   const [internal, setInternal] = useState(model?.internal ?? false);
+  const [limited, setLimited] = useState(model?.capabilityTier === 'limited');
   const [endpoint, setEndpoint] = useState(model?.endpoint ?? '');
   const [apiKeyEnv, setApiKeyEnv] = useState(model?.apiKeyEnv ?? '');
   const [error, setError] = useState('');
@@ -3743,6 +4095,7 @@ function ModelForm({
         adapter,
         model: modelName,
         internal,
+        capabilityTier: limited ? 'limited' : 'standard',
         endpoint,
         // #96: empty means clear — send null, since undefined is
         // dropped from JSON and the old variable name would stay.
@@ -3831,6 +4184,11 @@ function ModelForm({
           <input type="checkbox" checked={internal} onChange={(e) => setInternal(e.target.checked)} />{' '}
           {t.modelInternal}
         </label>
+        <label className="check">
+          <input type="checkbox" checked={limited} onChange={(e) => setLimited(e.target.checked)} />{' '}
+          {t.limitedBrain}
+        </label>
+        {limited && <p className="hint">{t.limitedBrainHint}</p>}
         {internal && adapter !== 'mock' && !modelName.trim() && (
           <p className="error">{t.internalUnconfigured}</p>
         )}
@@ -3873,6 +4231,123 @@ type DrawerState = { kind: 'department' | 'employee'; id: string | null } | null
 
 const EMPLOYEE_PAGE_SIZE = 10;
 
+/**
+ * Verification rules card (Organization settings): per-tier evidence
+ * and reviewer requirements. Main-program policy only — quarterd
+ * never sees it; it just executes the runs main queues.
+ */
+function VerificationSettings({ state, run }: { state: OfficeState; run: RunFn }) {
+  const t = useT();
+  const saved = normalizeVerificationPolicy(state.verificationPolicy);
+  const [draft, setDraft] = useState<VerificationPolicy>(saved);
+  const [prevSaved, setPrevSaved] = useState(JSON.stringify(saved));
+  if (JSON.stringify(saved) !== prevSaved) {
+    setPrevSaved(JSON.stringify(saved));
+    setDraft(saved);
+  }
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const patchTier = (tier: TaskTier, patch: Partial<VerificationPolicy['tiers'][TaskTier]>) =>
+    setDraft((d) => ({ ...d, tiers: { ...d.tiers, [tier]: { ...d.tiers[tier], ...patch } } }));
+  return (
+    <section className="card verification-settings" aria-label={t.verificationTitle}>
+      <h3>{t.verificationTitle}</h3>
+      <p className="hint">{t.verificationHint}</p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={draft.enabled}
+          onChange={(e) => setDraft((d) => ({ ...d, enabled: e.target.checked }))}
+        />{' '}
+        {t.verificationEnabled}
+      </label>
+      {TASK_TIERS.map((tier) => {
+        const policy = draft.tiers[tier];
+        return (
+          <fieldset key={tier} className="verification-tier" disabled={!draft.enabled}>
+            <legend>{tierLabel(t, tier)}</legend>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={policy.evidenceRequired}
+                onChange={(e) => patchTier(tier, { evidenceRequired: e.target.checked })}
+              />{' '}
+              {t.evidenceRequired}
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={policy.reviewerRequired}
+                onChange={(e) => patchTier(tier, { reviewerRequired: e.target.checked })}
+              />{' '}
+              {t.reviewerRequired}
+            </label>
+            {policy.reviewerRequired && (
+              <>
+                <label>
+                  {t.reviewerMode}
+                  <select
+                    value={policy.reviewerMode}
+                    onChange={(e) =>
+                      patchTier(tier, {
+                        reviewerMode: e.target.value as VerificationPolicy['tiers'][TaskTier]['reviewerMode'],
+                      })
+                    }
+                  >
+                    <option value="auto">{t.reviewerAuto}</option>
+                    <option value="manager">{t.reviewerManager}</option>
+                    <option value="employee">{t.reviewerEmployee}</option>
+                  </select>
+                </label>
+                {policy.reviewerMode === 'employee' && (
+                  <label>
+                    {t.reviewerEmployee}
+                    <select
+                      value={policy.reviewerEmployeeId ?? ''}
+                      onChange={(e) => patchTier(tier, { reviewerEmployeeId: e.target.value || null })}
+                    >
+                      <option value="">{t.reviewerPick}</option>
+                      {state.employees.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {e.name} · {e.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            )}
+            <label>
+              {t.tierMaxRounds}
+              <input
+                type="number"
+                min={1}
+                max={20}
+                step={1}
+                value={policy.maxRounds ?? ''}
+                placeholder={String(state.defaultMaxRounds ?? 5)}
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  const next = Math.floor(Number(raw));
+                  patchTier(tier, {
+                    maxRounds: raw === '' || !Number.isFinite(next) ? null : Math.min(20, Math.max(1, next)),
+                  });
+                }}
+              />
+            </label>
+          </fieldset>
+        );
+      })}
+      <button
+        className="primary"
+        disabled={!dirty}
+        onClick={() => void run(() => postJson('/api/settings/verification', draft), t.verificationSaved)}
+      >
+        {t.saveVerification}
+      </button>
+    </section>
+  );
+}
+
 function SettingsPanel({ state, onChanged }: { state: OfficeState; onChanged: () => Promise<void> }) {
   const t = useT();
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
@@ -3886,6 +4361,12 @@ function SettingsPanel({ state, onChanged }: { state: OfficeState; onChanged: ()
   const [empQuery, setEmpQuery] = useState('');
   const [empDept, setEmpDept] = useState<string>('all');
   const [empPage, setEmpPage] = useState(0);
+  const [defaultRounds, setDefaultRounds] = useState(() => state.defaultMaxRounds ?? 5);
+  const [prevDefaultRounds, setPrevDefaultRounds] = useState(state.defaultMaxRounds ?? 5);
+  if ((state.defaultMaxRounds ?? 5) !== prevDefaultRounds) {
+    setPrevDefaultRounds(state.defaultMaxRounds ?? 5);
+    setDefaultRounds(state.defaultMaxRounds ?? 5);
+  }
 
   const floors = useMemo(
     () => [...new Set(state.departments.map((d) => d.floor))].sort((a, b) => a - b),
@@ -4067,6 +4548,38 @@ function SettingsPanel({ state, onChanged }: { state: OfficeState; onChanged: ()
         </label>
       </div>
 
+      <section className="card continuation-settings" aria-label={t.defaultMaxRoundsLabel}>
+        <label>
+          {t.defaultMaxRoundsLabel}
+          <input
+            type="number"
+            min={1}
+            max={20}
+            step={1}
+            value={defaultRounds}
+            onChange={(e) => {
+              const next = Math.floor(Number(e.target.value));
+              setDefaultRounds(Number.isFinite(next) ? Math.min(20, Math.max(1, next)) : 5);
+            }}
+          />
+        </label>
+        <p className="hint">{t.defaultMaxRoundsHint}</p>
+        <button
+          className="primary"
+          disabled={defaultRounds === (state.defaultMaxRounds ?? 5)}
+          onClick={() =>
+            void run(
+              () => postJson('/api/settings/continuation', { defaultMaxRounds: defaultRounds }),
+              t.defaultMaxRoundsSaved,
+            )
+          }
+        >
+          {t.saveDefaultMaxRounds}
+        </button>
+      </section>
+
+      <VerificationSettings state={state} run={run} />
+
       <section aria-label={t.departments(state.departments.length, floors.length)}>
         <div className="section-head">
           <h3>{t.departments(state.departments.length, floors.length)}</h3>
@@ -4122,6 +4635,13 @@ function SettingsPanel({ state, onChanged }: { state: OfficeState; onChanged: ()
                       <span className="pill awaiting_approval">{t.confidentialBadge}</span>
                     )}
                   </div>
+                  <BudgetLine
+                    state={state}
+                    scope="departments"
+                    id={dept.id}
+                    cap={dept.dailyTaskCap}
+                    name=""
+                  />
                   <p className="dept-tile-members">{members.map((m) => m.name).join(', ') || t.none}</p>
                   <button
                     className="tile-edit"
@@ -4212,6 +4732,31 @@ function SettingsPanel({ state, onChanged }: { state: OfficeState; onChanged: ()
                           <td className="emp-name">
                             <span className={`dot ${employee.status}`} />
                             {employee.name}
+                            {capOf(employee.dailyTaskCap) > 0 && (
+                              <>
+                                <br />
+                                <small
+                                  className={
+                                    budgetLevel(
+                                      budgetUsed(state, 'employees', employee.id),
+                                      capOf(employee.dailyTaskCap),
+                                    ) === 'full'
+                                      ? 'budget-full'
+                                      : budgetLevel(
+                                            budgetUsed(state, 'employees', employee.id),
+                                            capOf(employee.dailyTaskCap),
+                                          ) === 'warning'
+                                        ? 'budget-warning'
+                                        : undefined
+                                  }
+                                >
+                                  {t.budgetUsage(
+                                    budgetUsed(state, 'employees', employee.id),
+                                    capOf(employee.dailyTaskCap),
+                                  )}
+                                </small>
+                              </>
+                            )}
                           </td>
                           <td className="col-title">{employee.title}</td>
                           <td>
@@ -4374,6 +4919,39 @@ function Drawer({ title, onClose, children }: { title: string; onClose: () => vo
  * unsaved typing survives state updates. Config import bumps
  * configVersion in the parent, remounting the form with imported data.
  */
+/** Daily-cap number field shared by the employee/department forms. */
+function BudgetCapField({
+  label,
+  value,
+  onChange,
+  valid,
+}: {
+  label: string;
+  value: number | '';
+  onChange: (value: number | '') => void;
+  valid: boolean;
+}) {
+  const t = useT();
+  return (
+    <label>
+      {label}
+      <input
+        type="number"
+        min={0}
+        max={MAX_DAILY_TASK_CAP}
+        step={1}
+        value={value}
+        onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
+      />
+      <span className="hint">{t.budgetCapHint}</span>
+      {!valid && <span className="hint svc-account-warn">{t.budgetCapRangeHint}</span>}
+    </label>
+  );
+}
+
+const budgetCapValid = (value: number | ''): boolean =>
+  value === '' || (Number.isInteger(value) && value >= 0 && value <= MAX_DAILY_TASK_CAP);
+
 function DepartmentForm({
   state,
   dept,
@@ -4398,11 +4976,13 @@ function DepartmentForm({
   const floorValid = floor !== '' && Number.isInteger(floor) && floor >= 1 && floor <= 99;
   const [description, setDescription] = useState(dept?.description ?? '');
   const [confidential, setConfidential] = useState(dept?.confidentialOnlyInternal ?? false);
+  const [dailyTaskCap, setDailyTaskCap] = useState<number | ''>(dept?.dailyTaskCap ?? 0);
+  const capValid = budgetCapValid(dailyTaskCap);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const save = async () => {
-    if (!name.trim() || busy || !floorValid) return;
+    if (!name.trim() || busy || !floorValid || !capValid) return;
     setBusy(true);
     const ok = dept
       ? await run(
@@ -4412,6 +4992,7 @@ function DepartmentForm({
               floor,
               description,
               confidentialOnlyInternal: confidential,
+              dailyTaskCap: dailyTaskCap === '' ? 0 : dailyTaskCap,
             }),
           t.deptUpdated(name, floor),
         )
@@ -4422,6 +5003,7 @@ function DepartmentForm({
               floor,
               description,
               confidentialOnlyInternal: confidential,
+              dailyTaskCap: dailyTaskCap === '' ? 0 : dailyTaskCap,
             }),
           t.deptCreated(name, floor),
         );
@@ -4479,6 +5061,15 @@ function DepartmentForm({
           <input type="checkbox" checked={confidential} onChange={(e) => setConfidential(e.target.checked)} />
           {t.confidentialDept}
         </label>
+        <BudgetCapField
+          label={t.budgetCapDepartment}
+          value={dailyTaskCap}
+          onChange={setDailyTaskCap}
+          valid={capValid}
+        />
+        {dept && (
+          <BudgetLine state={state} scope="departments" id={dept.id} cap={dept.dailyTaskCap} name="" />
+        )}
         {dept && (
           <p className="hint">
             {t.members}（{members.length}）：{members.map((m) => m.name).join(', ') || t.none}
@@ -4509,7 +5100,7 @@ function DepartmentForm({
         <button type="button" disabled={busy} onClick={onCancel}>
           {t.cancel}
         </button>
-        <button type="submit" className="primary" disabled={!name.trim() || busy || !floorValid}>
+        <button type="submit" className="primary" disabled={!name.trim() || busy || !floorValid || !capValid}>
           {dept ? t.save : t.addDept}
         </button>
       </div>
@@ -4595,6 +5186,8 @@ function EmployeeForm({
     </option>
   );
   const [workspace, setWorkspace] = useState(employee?.workspace ?? '');
+  const [dailyTaskCap, setDailyTaskCap] = useState<number | ''>(employee?.dailyTaskCap ?? 0);
+  const capValid = budgetCapValid(dailyTaskCap);
   const [instructions, setInstructions] = useState(employee?.instructions ?? '');
   const [allowed, setAllowed] = useState<string[]>(
     employee?.allowedModelIds ?? state.models.map((m) => m.id),
@@ -4617,7 +5210,7 @@ function EmployeeForm({
     setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   const save = async () => {
-    if (!name.trim() || !departmentId || busy) return;
+    if (!name.trim() || !departmentId || busy || !capValid) return;
     setBusy(true);
     const payload = {
       name,
@@ -4628,6 +5221,7 @@ function EmployeeForm({
       modelName: brainInternal ? '' : modelName.trim(),
       workspace,
       instructions,
+      dailyTaskCap: dailyTaskCap === '' ? 0 : dailyTaskCap,
       allowedModelIds: allowed,
       fallbackModelIds: fallback,
     };
@@ -4823,6 +5417,15 @@ function EmployeeForm({
             />
           </label>
         </div>
+        <BudgetCapField
+          label={t.budgetCapEmployee}
+          value={dailyTaskCap}
+          onChange={setDailyTaskCap}
+          valid={capValid}
+        />
+        {employee && (
+          <BudgetLine state={state} scope="employees" id={employee.id} cap={employee.dailyTaskCap} name="" />
+        )}
         <label>
           {t.empInstructions}
           <textarea
@@ -4926,7 +5529,11 @@ function EmployeeForm({
         <button type="button" disabled={busy} onClick={onCancel}>
           {t.cancel}
         </button>
-        <button type="submit" className="primary" disabled={!name.trim() || !departmentId || busy}>
+        <button
+          type="submit"
+          className="primary"
+          disabled={!name.trim() || !departmentId || busy || !capValid}
+        >
           {employee ? t.save : t.addEmployee}
         </button>
       </div>

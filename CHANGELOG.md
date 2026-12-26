@@ -6,7 +6,102 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
+
+- **Main program / quarterd division, remote hosts**: the office is
+  now two programs packaged together at the same version. The main
+  program owns the UI, org chart, tasks, approvals, routines, AI
+  architect, notifications, and all policy; **quarterd** (background
+  daemon, supervised by main) owns execution — subscription CLI
+  invocation, session binding, continuation mechanics, host budget
+  counting, CLI probes, and the tunnel. Main never spawns a
+  subscription CLI itself; mock/demo and API-key brains stay in main.
+  An office can also **be the remote server**: the boss (master key
+  only) generates a pairing code in Connect, the owner of another
+  computer pastes it there, and that computer's quarterd dials in
+  over an encrypted `wss://` tunnel (your own domain/TLS in front of
+  the office — there is no hosted Agent Quarter cloud). Its brains
+  appear as remote-host brains with honest online/offline state;
+  offline dispatch fails plainly or falls back, never faked.
+  Revoking drops the tunnel, invalidates the per-host token (stored
+  hashed), and employees fall back to the demo brain with an audit
+  note. Remote-host brains are never internal, so confidential work
+  refuses them; outward work through the tunnel needs host policy
+  plus the boss approval reference. The Connect screen shows
+  quarterd's status (running/stopped, version, tasks running) with
+  start/stop. See docs/cloud-quarterd.md.
+- **Notification center**: a bell in the header with an unread
+  count — work finished, a draft waiting for approval, failures,
+  outward actions needing a human check, tasks stopped incomplete,
+  and quarterd host/daemon online/offline/started/stopped events.
+  Read state is shared across your signed-in devices; optional
+  browser notifications (background-tab only, always, or bell-only)
+  are opt-in per browser. Clicking a notification opens the task.
+- **AI architect is master-only to apply**: a paired phone can chat
+  and see preview plans, but applying or undoing an architect change
+  (like pairing-code generation, remote-host registration, and
+  credential changes) needs the master key on the computer where
+  Agent Quarter runs — a stolen phone cannot restructure the company.
+
+- **Verification policy (evidence + reviewer gate)**: dispatch picks
+  a tier — Routine (default, ungated), Important, or Critical.
+  Important/critical work does not finish on the author's complete
+  report: the result must carry an Evidence section and a reviewer
+  employee (automatic / manager / named, in Organization settings)
+  must approve; missing evidence or a rejection bounces back to the
+  author with the reason in the thread. Brains can be marked
+  Limited/weaker so their completion is never trusted alone at any
+  tier. Rules snapshot at dispatch, count toward budget/round caps,
+  respect Cancel, and can be switched off for the old behavior.
+  Policy lives in the main program; quarterd stays thin. See
+  docs/verification.md.
+
+- **Continuation loop (work keeps going until done)**: employees end
+  every round with an `AQ_STATUS:` marker — complete, or incomplete
+  with the concrete next step — and incomplete work automatically
+  re-dispatches to the same employee (same CLI session where
+  supported, else a partial-result + next-step context summary) up
+  to a per-task round cap (dispatch form; company default 5 in
+  Organization settings, ceiling 20). Each round counts against the
+  daily budget caps before it queues; Cancel stops the loop after
+  the running round. Stopping at the round cap / budget cap / boss
+  cancel parks the task in `needs_attention` with partial result and
+  next step preserved (never fake done) — Continue for more rounds,
+  pass to a colleague, or cancel from the task detail. Rounds show
+  in the task thread, on the card (round x/y + progress), and on the
+  desk monitor. Outward gate is per round: incomplete drafts loop
+  before approval; performed-but-incomplete execute drafts again for
+  fresh approval. Handoffs fire only after the current employee
+  reports complete. See docs/continuation.md.
+
+- **Continuing CLI sessions (one employee = one session)**: employees
+  on Claude Code or Cursor keep one continuing conversation across
+  tasks (flags verified from each CLI's `--help`: Claude
+  `--session-id`/`--resume`, Cursor `create-chat`/`--resume`);
+  Antigravity, Gemini, OpenCode, demo/API-key and remote-host brains
+  honestly run one-shot, labeled on the employee card with a
+  master-only Reset session button. Confidential work uses its own
+  session, handoffs use the receiver's, and brain/department/
+  workspace switches start fresh. Main stores the per-employee
+  record; quarterd applies the resume flags. Session ids never
+  leave this computer (stripped from browser push, export/import,
+  architect summary). See docs/cli-sessions.md.
+
+- **Daily budget guardrails**: per-employee and per-department daily
+  task caps (0/unset = unlimited), set in the employee/department
+  forms or by the AI architect with preview. Estimated dispatch
+  counting (each task/hop/outward phase/fallback counts 1; not
+  token billing), reset at local midnight, 80% warnings on cards
+  and in the audit log, hard stop at the cap with a plain
+  English/中文 refusal, boss one-time override or raise-the-cap,
+  routines skip with the budget reason on their card, approvals
+  stay pending at the cap. Enforced in the main program before
+  dispatch to any runtime (local or quarterd/remote), so
+  quarterd-executed work is counted and capped too. Caps carry
+  through export/import; usage counts and confidential-department
+  usage volume do not leave the machine.
 
 - **quarterd host agent (cloud foundation)**: `quarterd/` in this repo
   is the gatekeeper deciding who may use this computer's AI agents.

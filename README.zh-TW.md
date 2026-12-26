@@ -217,8 +217,22 @@ Adapter 是轉接頭：**一種 runtime 一個 adapter**，不是一個 model �
 - **批准佇列（兩階段）**：對外動作（寄信、留言、合併、列印）先跑**草稿階段**，員工寫出確切草稿；佇列完整顯示草稿，你批准後才跑**執行階段**，拒絕則結束任務。絕不盲批。每階段都寫 audit log。
 - **草稿階段工具限制**（由 runtime 強制，不只靠提示詞）：mock 與 OpenAI 相容呼叫本身沒有工具。Claude Code 草稿唯讀執行：`--tools Read,Grep,Glob,Bash`、`--allowedTools` 只放唯讀工具與唯讀 `gh` 指令（`gh pr view/diff/list/checks`、`gh issue view/list`），讓 code review 草稿看得到 PR，另加 `--disallowedTools Edit Write NotebookEdit WebFetch WebSearch`、`--strict-mcp-config`、`--setting-sources ''`（不載入 user/project/local settings，allow 規則、hooks、plugins 無法放寬草稿）與 `--permission-mode dontAsk`（allowlist 以外一律拒絕；plan mode 對 Bash 不是唯讀，Claude Code 的 classifier 可能放行指令）——allowlist 可用本機設定 `draftReadOnlyTools` 覆寫。副作用：Claude 草稿不再自動載入 `CLAUDE.md`，只存在 Claude `settings.json` 的 API key 草稿也看不到（請改放 `adapters.claude-code.env`；一般的 `claude` 登入仍會讀）。Cursor 草稿用 `--mode ask --sandbox enabled`。Antigravity、Gemini 與 OpenCode 無法保證工具限制（Antigravity 的 allow 規則在每個模式都優先，plan 也不例外，且沒有已驗證可忽略使用者 settings 的方式；Gemini plan mode 是 preview；OpenCode 權限優先序與 MCP 覆蓋未文件化保證），所以它們的草稿階段**預設擋下**——在 `config.local.json` 設定唯讀的 `draftAdapters.<kind>` 指令，或明確把該 kind 列入 `acknowledgeDraftRisk` 接受風險。幫只有這類 runtime 的員工建立對外任務時會立刻警告，設定精靈也在 Antigravity、Gemini CLI 與 OpenCode 旁註明對外任務需這些額外設定（Claude Code 與 Cursor 可直接用）。草稿預設在員工工作目錄跑（有 allowlist 檢查），唯讀工具才有 repo context；設 `draftUseEmployeeWorkspace: false` 可改到 `data/draft-workspaces/` 隔離目錄。
 - **執行階段必須證明**：exit code 0 不是對外動作已發生的證據。執行提示詞要求最後一行 `AQ_RESULT: {"performed": true, "evidence": "<連結/id>"}`；沒有 `performed: true`，任務以 `needs_verification` 結束（永遠不標 `done`，也不自動換備援 model 重試，避免動作做兩次）。這是 agent 自報，不是獨立證明——請檢查 evidence，再到批准分頁選「已經發生了 — 標記完成」、「不做了 — 直接關閉」，或（只有確定沒發生時）「重新批准」同一份保留的草稿。示範模式的假草稿永遠不會被照樣執行：接上真的 AI 後批准它，會先寫一份真草稿讓你批准。執行階段中伺服器重啟也會以 `needs_verification` 結束（先確認）；已批准但還在排隊的任務則回到等待批准，因為什麼都還沒開始。如果根本沒有 runtime 能執行（純聊天 API 或示範模式），什麼都不會被嘗試：無工具的候選會被跳過、改用 CLI 備援；否則任務會回到等待批准並產生新的批准，讓你修好設定後重新批准。要讓員工真的能執行，在本機設定放行特定工具，例如 Claude Code：`"args": ["-p", "{prompt}", "--model", "{model}", "--allowedTools", "Bash(gh pr comment *)"]`。
+- **每日預算上限**：每位員工、每個部門都能設每日任務上限（組織設定 → 編輯員工／部門；0 = 不限；AI 建築師也能設）。計數是**估計派發次數**，不是 token 計費——服務商不回報每個任務的 token 成本——每個任務、每次交接、對外草稿／執行、每次備援嘗試各算一個，本地午夜重置。用量顯示在員工／部門卡片上，80% 提醒；到上限後新派發（包含巡邏，會跳過並在卡片上寫明原因；批准執行階段則維持待批准）會停下，直到調高上限、允許一次超限，或等明天。管控在主程式、派工給任何 runtime（本機 CLI/API 或經 quarterd／遠端執行的大腦）之前執行，遠端執行同樣計數與受限。上限會跟著匯出／匯入走，今日用量不會。
+- **延續 CLI 對話**：一位員工對應一個和他 AI 程式的延續對話，前提是該程式確實支援接續（Claude Code 與 Cursor，已用各自的 `--help` 查證；Antigravity／Gemini／OpenCode、Demo／API key 與遠端主機大腦則誠實地一件工作一個對話，員工卡片上會標明）。機密工作有自己獨立的對話，交接用接手員工自己的對話，換大腦、換部門或換工作資料夾都會重新開始。卡片顯示進行中／還沒有／不支援，並提供「重置對話」（限主鑰匙）；對話 id 永遠不離開這台電腦。詳見 [docs/cli-sessions.md](docs/cli-sessions.md)。
 - **同一員工一次一件**：派給同一員工的任務（手動、routine、批准執行階段）以 FIFO 排隊，狀態顯示 `queued`，不會同時共用一個資料夾跑兩件。不同員工仍平行。
 - **即時更新**：狀態變化經 WebSocket（`/api/ws`，遵守 `AQ_TOKEN`）推送；斷線自動重連，僅在斷線時以 15 秒輪詢備援。更新不會重置 3D 視角或洗掉表單草稿。
+
+## 「完成」只是宣稱，不是證明
+
+派工時選等級——**一般**（預設）、**重要**或**關鍵**。重要和關鍵
+工作不能只聽員工說做完了：結果必須附**證據**段落（實際查過的
+連結、檔案或指令），還要一位**審查員工**核准才算完成。沒證據就
+退回作者並寫明原因；審查退回也一樣，帶著具體理由。每一級的規則
+（證據、審查者：自動／主管／指定員工、輪數上限）都在組織設定，
+派工時快照到任務上，也可以整體關閉回到舊行為。把大腦標記為
+**較弱的大腦**後，它回報完成永遠不能單獨採信，不論哪一級。驗證
+的每一輪都計入每日預算和輪數上限，取消也照常有效。詳見
+[docs/verification.md](docs/verification.md)。
 
 ## 員工互相 pass 工作
 
@@ -291,6 +305,20 @@ preset 清單：站在什麼上面（花園底座、星球表面、漂浮島、�
 公司再大也看得清；任務分頁是狀態看板，審核是分組佇列，模型目錄
 是 AI 服務 → 進階裡的可搜尋卡片格。
 
+## 主程式與 quarterd：分工
+
+Agent Quarter 是兩個程式，一起打包、同一個版本：
+
+|                            | 主程式（辦公室）                                                                                                             | quarterd（背景程式）                                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| 負責                       | UI/server、組織圖、任務、批准、主動巡邏、AI 建築師、通知，以及所有政策（輪數上限、任務分級、驗證規則、審查者指派、預算上限） | 執行、session 綁定、continuation 機制、host 預算計數、部署把關：誰能用這台電腦的 AI、訂閱 CLI 呼叫、CLI 探測、隧道連線 |
+| 何時跑                     | 你打開辦公室時                                                                                                               | 在背景跑，由主程式監督；關掉瀏覽器分頁也不會停                                                                         |
+| 會自己 spawn 訂閱 CLI 嗎？ | **不會**——透過本機 IPC 請 quarterd 執行                                                                                      | 會，帶 draft 限制、timeout、清除秘密的環境                                                                             |
+
+Mock/demo 和 API key 的腦留在主程式（不需要 host 登入）。其他所有執行——本機專用模式的本機任務、建築師規劃、版本/帳號探測、已註冊遠端 server 派來的工作——都走 quarterd 同一條執行路徑。連接畫面會顯示 quarterd 的白話狀態，也可以啟動/停止它；它停了，這台電腦的 AI 工作就會等，並且明說。
+
+辦公室也可以**當**遠端 server：在連接畫面產生配對碼，貼到另一台電腦，那台電腦的 quarterd 就會透過加密隧道連進來（需要你自己的 https 網域/TLS 擋在辦公室前面——Agent Quarter 不會幫你架雲端）。它的腦會出現在這裡變成 remote-host 腦；線上/離線誠實顯示，撤銷會立刻斷隧道、配對失效。見 [docs/cloud-quarterd.md](docs/cloud-quarterd.md)。
+
 ## 架構
 
 ```
@@ -299,7 +327,9 @@ server/
   index.ts          Fastify API（只綁 127.0.0.1）+ 靜態前端
   dispatch.ts       派工、批准、fallback、狀態更新
   routing.ts        model 路由與政策（允許清單/機密/部門限制）
-  adapters.ts       各 runtime adapter（CLI spawn / OpenAI 相容 fetch / mock）
+  adapters.ts       腦的派工：mock/API 在主程式、CLI 經 quarterd IPC、遠端經隧道
+  quarterdManager.ts 監督 quarterd、本機 IPC client（主程式側）
+  remoteHosts.ts    本辦公室當遠端 server：配對、隧道驗證、host 的腦
   scheduler.ts      cron routines
   store.ts          JSON 檔案儲存（data/state.json）
   seed.ts           種子公司（3 層樓、9 部門、20 員工）
@@ -309,7 +339,8 @@ server/
 src/
   App.tsx           辦公室/組織圖/任務/巡邏/批准/Model/組織設定
   Office3D.tsx      Three.js 3D 辦公室（樓層切換、部門 pod、員工狀態）
-tests/              路由、cron、adapter 指令組裝的單元測試
+quarterd/           背景程式：CLI runner、draft 政策、本機 IPC、隧道 client
+tests/              單元 + 端到端測試（含 quarterd 背景程式與遠端 host）
 ```
 
 前端經 WebSocket 接收即時狀態，僅斷線時 15 秒輪詢。
@@ -336,7 +367,7 @@ npm run build
 - 員工常駐 session 與跨部門交接（任務自動轉派）
 - 預算/額度追蹤、部門政策編輯 UI（runtime 允許清單）
 - 桌面 App 打包（免裝 Node）
-- 雲端辦公室借用本機訂閱：**quarterd** 把關誰能用這台電腦的 AI——預設本機專用（不對外連線），或貼配對碼註冊到一台具名遠端 server、像 cloudflared 主動往外連，斷開立即失效（基礎已完成、本機測試通過；雲端尚未上線，見 [docs/cloud-quarterd.md](docs/cloud-quarterd.md)）
+- 託管雲端辦公室（目前由你提供 server/網域/TLS，辦公室當你自己 host 的遠端 server，見 [docs/cloud-quarterd.md](docs/cloud-quarterd.md)）；公開服務用的 mTLS 強化
 
 ## License
 

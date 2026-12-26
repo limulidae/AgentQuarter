@@ -15,10 +15,11 @@ import {
 } from './config.js';
 import { parkQueuedTasksForShutdown, pruneBackups, Store } from './store.js';
 import { killAllCliChildren, resolveDraftPlan, runBrainPrompt } from './adapters.js';
-import { publicState, queryTasks, TERMINAL_STATUSES } from './publicState.js';
+import { publicState, TERMINAL_STATUSES } from './publicState.js';
 import { buildTaskHistoryExport, taskHistoryToCsv } from './taskExport.js';
 import {
   cancelTask,
+  continueTask,
   passTask,
   createTask,
   decideApproval,
@@ -29,7 +30,9 @@ import {
 } from './dispatch.js';
 import { startScheduler } from './scheduler.js';
 import { DEVICE_SESSION_MAX_AGE_SECONDS, Pairing } from './pairing.js';
-import { QuarterdHost } from './quarterdHost.js';
+import { localQuarterd } from './quarterdManager.js';
+import { remoteHosts, syncRemoteBrains } from './remoteHosts.js';
+import { Notifications, watchQuarterdHost } from './notifications.js';
 import { PAIRING_CODE_ERRORS, parsePairingCode } from '../quarterd/deployment.js';
 import {
   OFFICE_ADDRESS_ERRORS,
@@ -39,11 +42,14 @@ import {
   writeOfficeAddressToConfigFile,
 } from './officeAddress.js';
 import { isActiveTask } from '../shared/types.js';
+import { clearEmployeeSessions, publicEmployee } from '../shared/session.js';
 import { decodedPathname, isApiPath, validateOriginHost } from './security.js';
 import { internalModelConfigError, modelNameError, moveEmployeeToBrain } from './routing.js';
 import { MAX_DEPARTMENTS, MAX_EMPLOYEES, MAX_MODELS, MAX_ROUTINES, sanitizeImport } from './import.js';
 import {
   APPROVAL_ACTION_SPEC,
+  CONTINUE_TASK_SPEC,
+  CONTINUATION_SETTINGS_SPEC,
   CONNECT_SPEC,
   DEFAULT_BRAIN_SPEC,
   DEPARTMENT_SPEC,
@@ -51,6 +57,7 @@ import {
   EMPLOYEE_SPEC,
   MODEL_SPEC,
   PASS_TASK_SPEC,
+  REDISPATCH_SPEC,
   REFRESH_MODELS_SPEC,
   ROUTINE_SPEC,
   SERVICE_ID_SPEC,
@@ -76,7 +83,8 @@ import {
   testSetupConnection,
   type SetupInput,
 } from './setup.js';
-import type { Department, Employee, ModelConfig, OfficeState, Routine } from '../shared/types.js';
+import type { Department, Employee, ModelConfig, OfficeState, Routine, TaskTier } from '../shared/types.js';
+import { normalizeVerificationPolicy, TASK_TIERS, type VerificationPolicy } from '../shared/verification.js';
 import { cronHasNextRun, isValidCron, nextRunAt } from '../shared/schedule.js';
 import { MAX_SAVED_PRESETS, themeFromState, validateSavedPresets, validateTheme } from '../shared/theme.js';
 import {
@@ -157,14 +165,47 @@ const store = new Store(config.dataDir);
 // Paired phones/tablets hold their own revocable sessions; the master
 // key itself never leaves this computer (see server/pairing.ts).
 const pairing = new Pairing(config.dataDir);
-// quarterd deployment (who may use this computer's AI agents):
-// local-only by default — start() dials nothing unless the owner
-// previously registered a named remote server. Audit entries land
-// in the company audit log like every other consequential change.
-const quarterdHost = new QuarterdHost(config, (action, detail) => {
+// Division of labour: main is the office (UI/server, org, tasks,
+// approvals, routines, architect); quarterd is the background daemon
+// that owns local AI execution (who may use this computer's AI,
+// subscription CLI invocation, tunnel). Main supervises quarterd and
+// routes every local CLI task/probe through it over local IPC —
+// local-only mode uses the same execution path as remote mode, and
+// start() dials nothing out unless the owner registered a named
+// remote server. Audit entries land in the company audit log.
+// Completion notifications (bell): generated in main from task
+// transitions + main's quarterd manager events; quarterd itself
+// generates none (see server/notifications.ts for the division).
+const notifications = new Notifications(config.dataDir);
+notifications.observe(store.state);
+const quarterdHost = localQuarterd;
+quarterdHost.bind(config, (action, detail) => {
   store.audit(action, detail);
+  notifications.observeQuarterdAudit(action, detail);
   store.save();
 });
+// Remote hosts: this office as the remote server. Registered hosts'
+// quarterd dials in over /quarterd; their brains sync into the
+// catalog as remote-host brains. Tokens live hashed in
+// data/remote-hosts.json, never in state or company backups.
+remoteHosts.init(
+  config.dataDir,
+  (action, detail) => {
+    store.audit(action, detail);
+    notifications.observeQuarterdAudit(action, detail);
+    store.save();
+  },
+  (hosts) => {
+    const notes = syncRemoteBrains(store.state, hosts);
+    for (const note of notes) store.audit('remote-host.brains', note);
+    if (notes.length > 0) store.save();
+  },
+);
+{
+  const notes = syncRemoteBrains(store.state, remoteHosts.list());
+  for (const note of notes) store.audit('remote-host.brains', note);
+  if (notes.length > 0) store.save();
+}
 // Legacy single-setup installs become normal services at startup (#45), so
 // every card button works on the record it shows. A migration failure is
 // logged, not fatal: the legacy-aware status/test paths still work.
@@ -290,6 +331,15 @@ function isMasterOnlyRoute(method: string, pathname: string, deviceId: string): 
   // Who may use this computer's AI agents is the owner's call on this
   // computer: registering/disconnecting a remote server is master-only.
   if (pathname.startsWith('/api/quarterd') && method !== 'GET') return true;
+  // Generating a host pairing code / revoking a host mints and kills
+  // tunnel credentials: master-only, like registering this computer.
+  if (pathname.startsWith('/api/remote-hosts') && method !== 'GET') return true;
+  // AI architect: a paired device may ask for a plan and read the
+  // preview, but restructuring the company (apply) or undoing a
+  // restructure is master-only — a stolen phone must not be able to
+  // delete departments/employees through the architect.
+  if (method === 'POST' && (pathname === '/api/architect/apply' || pathname === '/api/architect/undo'))
+    return true;
   if (method === 'POST' && pathname === '/api/office-address/test') return true;
   const revoke = /^\/api\/pairing\/devices\/([^/]+)$/.exec(pathname);
   if (method === 'DELETE' && revoke) {
@@ -315,11 +365,20 @@ function isMasterOnlyRoute(method: string, pathname: string, deviceId: string): 
   // Creating/editing/deleting brains is master-only, like connecting a
   // service; assigning an existing brain to an employee stays everyday.
   if (pathname === '/api/models' || pathname.startsWith('/api/models/')) return true;
+  // Resetting an employee's continuing CLI session discards their
+  // conversation memory: master key on this computer only.
+  if (method === 'POST' && /^\/api\/employees\/[^/]+\/session\/reset$/.test(pathname)) return true;
   return false;
 }
 const DEVICE_SCOPE_ERROR =
   'This needs the master key on the computer where Agent Quarter runs. ' +
   'A paired phone cannot change sign-in, keys, or replace the company.';
+const ARCHITECT_MASTER_ERROR =
+  'Applying or undoing an AI architect change needs the master key on the computer ' +
+  'where Agent Quarter runs. This paired device can ask for a plan and read the ' +
+  'preview, but it cannot restructure the company. ' +
+  '套用或復原 AI 架構師的變更，需要在執行 Agent Quarter 的電腦上使用主鑰匙。' +
+  '這台已配對的裝置可以請 AI 提出方案、看預覽，但不能重組公司。';
 
 function cookieValue(cookieHeader: string | undefined, name: string): string {
   const raw = new RegExp(`(?:^|;\\s*)${name}=([^;]*)`).exec(cookieHeader ?? '')?.[1];
@@ -467,7 +526,9 @@ app.addHook('onRequest', async (req, reply) => {
     // A paired device gets the owner's everyday powers, not the
     // master's: credential, key, and company-replace routes refuse it.
     if (isMasterOnlyRoute(req.method, decodedPathname(req.url) ?? '', credential.deviceId)) {
-      await reply.code(403).send({ error: DEVICE_SCOPE_ERROR });
+      const pathname = decodedPathname(req.url) ?? '';
+      const architect = pathname === '/api/architect/apply' || pathname === '/api/architect/undo';
+      await reply.code(403).send({ error: architect ? ARCHITECT_MASTER_ERROR : DEVICE_SCOPE_ERROR });
       return;
     }
     req.aqCredential = credential;
@@ -602,12 +663,21 @@ app.post('/api/office-address/test', async (_req, reply) => {
   return probeOfficeAddress(address);
 });
 
-// quarterd deployment: who may use this computer's AI agents.
+// quarterd: the background daemon that runs this computer's AI.
 // Local-only (default): only this office, quarterd dials nothing.
 // Remote: the owner pastes the pairing code a named remote server
 // issued; only that server may dispatch to allowlisted brains.
-// Register/disconnect are master-only; status never carries the token.
+// Start/stop/register/disconnect are master-only; status never
+// carries a token. The daemon survives the browser tab closing.
 app.get('/api/quarterd', async () => quarterdHost.status());
+
+app.post('/api/quarterd/start', async () => {
+  return { ok: true, ...(await quarterdHost.startDaemon()) };
+});
+
+app.post('/api/quarterd/stop', async () => {
+  return { ok: true, ...(await quarterdHost.stopDaemon()) };
+});
 
 app.post('/api/quarterd/register', async (req, reply) => {
   const body = (req.body ?? {}) as { pairingCode?: unknown };
@@ -616,7 +686,7 @@ app.post('/api/quarterd/register', async (req, reply) => {
     return reply.code(400).send({ error: PAIRING_CODE_ERRORS[parsed.error], errorCode: parsed.error });
   }
   try {
-    return { ok: true, ...quarterdHost.register(parsed.registration) };
+    return { ok: true, ...(await quarterdHost.register(parsed.registration)) };
   } catch (err) {
     return reply.code(500).send({ error: err instanceof Error ? err.message : 'Could not save.' });
   }
@@ -624,16 +694,77 @@ app.post('/api/quarterd/register', async (req, reply) => {
 
 app.post('/api/quarterd/local-only', async (_req, reply) => {
   try {
-    return { ok: true, ...quarterdHost.switchToLocalOnly() };
+    return { ok: true, ...(await quarterdHost.switchToLocalOnly()) };
   } catch (err) {
     return reply.code(500).send({ error: err instanceof Error ? err.message : 'Could not save.' });
   }
+});
+
+// Remote hosts: this office as the remote server. The boss generates
+// a pairing code here (master-only, shown once), pastes it on the
+// host computer, and that host's quarterd dials in over /quarterd.
+// Its brains appear in the catalog; revoke drops the tunnel and
+// invalidates the token immediately. This needs the owner's own
+// server/domain + TLS in front of the office (the saved office web
+// address) — Agent Quarter does not host a cloud for you.
+app.get('/api/remote-hosts', async () => ({ hosts: remoteHosts.list() }));
+
+app.post('/api/remote-hosts/pairing', async (req, reply) => {
+  const body = (req.body ?? {}) as { name?: unknown };
+  if (body.name !== undefined && typeof body.name !== 'string') {
+    return reply.code(400).send({ error: 'Give the computer a name, or leave it blank.' });
+  }
+  try {
+    const created = remoteHosts.createPairing({
+      name: typeof body.name === 'string' ? body.name.slice(0, 80) : undefined,
+      serverName: store.state.companyName?.trim()
+        ? `${store.state.companyName.trim()} office`
+        : 'Agent Quarter office',
+      officeAddress: config.officeAddress ?? null,
+      port: config.port,
+    });
+    return { ok: true, ...created };
+  } catch (err) {
+    return reply.code(400).send({ error: err instanceof Error ? err.message : 'Could not create.' });
+  }
+});
+
+app.delete('/api/remote-hosts/:id', async (req, reply) => {
+  const removed = remoteHosts.revoke((req.params as { id: string }).id);
+  if (!removed) return reply.code(404).send({ error: 'That computer is not registered anymore.' });
+  return { ok: true, host: removed };
 });
 
 // The browser gets active work plus the newest slice of history and
 // honest totals (publicState); the full history stays in the saved
 // file and is reachable through GET /api/tasks search/paging.
 app.get('/api/state', async () => pushedState());
+
+// Notification center (bell): task + quarterd host events, generated
+// server-side on transitions (server/notifications.ts). Reading and
+// marking read are everyday powers — a paired phone sees the same
+// bell and the same read state as the computer.
+app.get('/api/notifications', async () => notifications.list());
+app.post('/api/notifications/read', async (req, reply) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  for (const key of Object.keys(body)) {
+    if (key !== 'id') return reply.code(400).send({ error: `Unknown field: ${key}` });
+  }
+  if (typeof body.id !== 'string' || !body.id) {
+    return reply.code(400).send({ error: 'Which notification? Send its id.' });
+  }
+  if (!notifications.markRead(body.id)) {
+    return reply.code(404).send({ error: 'That notification is no longer in the list.' });
+  }
+  return notifications.list();
+});
+app.post('/api/notifications/read-all', async (req, reply) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const keys = Object.keys(body);
+  if (keys.length > 0) return reply.code(400).send({ error: `Unknown field: ${keys[0]}` });
+  notifications.markAllRead();
+  return notifications.list();
+});
 
 // Next runs are computed on the server, in the scheduler's own time zone
 // (#36): the browser may be elsewhere, and its clock must not move a
@@ -790,11 +921,12 @@ app.delete('/api/setup/key', async (req, reply) => {
 // state (active work + newest history slice + honest totals).
 // The client applies it without resetting camera/form drafts and only
 // falls back to slow polling while the socket is disconnected.
-// The client never sends socket messages, so cap the payload far below
-// the ws default (100 MiB) and bound connection count, heartbeat, and
-// slow-consumer queues: a stuck or hostile local client must not grow
-// server memory without limit.
-await app.register(fastifyWebsocket, { options: { maxPayload: 16 * 1024 } });
+// The browser client never sends socket messages; the quarterd
+// tunnel on /quarterd returns task results, so the payload cap must
+// fit a full CLI answer (capped at 2M chars in quarterd) while still
+// bounding a hostile client far below the ws default (100 MiB).
+// /api/ws additionally drops any inbound message over 16 KiB below.
+await app.register(fastifyWebsocket, { options: { maxPayload: 4 * 1024 * 1024 } });
 const socketAlive = new WeakMap<LiveSocket, boolean>();
 const heartbeat = setInterval(() => {
   for (const socket of sockets) {
@@ -814,6 +946,10 @@ const heartbeat = setInterval(() => {
 heartbeat.unref?.();
 let broadcastTimer: ReturnType<typeof setTimeout> | null = null;
 store.onSave = () => {
+  // Generate notifications from this mutation's transitions BEFORE
+  // the broadcast, so the client's refetch on the new state already
+  // sees the bell entry for the event it just watched happen.
+  notifications.observe(store.state);
   if (broadcastTimer) return;
   broadcastTimer = setTimeout(() => {
     broadcastTimer = null;
@@ -859,9 +995,23 @@ app.get('/api/ws', { websocket: true }, (socket, req) => {
   // handler every healthy connection was terminated ~60s after connect
   // and the client silently reconnected/resynced forever.
   socket.on('pong', () => socketAlive.set(socket, true));
+  // The browser never sends on this socket; anything large is hostile.
+  socket.on('message', (data: Buffer) => {
+    if (data.length > 16 * 1024) socket.close(1009);
+  });
   socket.send(JSON.stringify({ type: 'state', state: pushedState() }));
   socket.on('close', () => sockets.delete(socket));
   socket.on('error', () => sockets.delete(socket));
+});
+
+// quarterd tunnel: registered hosts dial OUT to here. Not an /api
+// route (the host has no office key; its pairing token in the hello
+// message is the credential, verified in remoteHosts). The
+// Host/Origin guard above still applies: Host must be this computer
+// or the saved office web address, and a browser Origin is refused
+// unless it is the office's own — quarterd sends no Origin.
+app.get('/quarterd', { websocket: true }, (socket) => {
+  remoteHosts.handleSocket(socket);
 });
 
 // ---- AI architect chat -------------------------------------------------
@@ -914,12 +1064,16 @@ function architectBackup(label: string): string {
   return backupFile;
 }
 
-app.get('/api/architect/brains', async () => {
+app.get('/api/architect/brains', async (req) => {
   const brains = architectBrains();
   const preferred = config.defaultBrainModelId ?? store.state.defaultModelId;
   const undo = readUndo(config.dataDir);
   return {
     demo: isDemoMode(config),
+    // Apply/undo restructure the company: master-only (see
+    // isMasterOnlyRoute). Preview stays open to paired devices; the
+    // UI disables Apply/Undo and explains instead of dead-ending.
+    canApply: req.aqCredential?.kind !== 'device',
     brains,
     defaultBrainId:
       brains.find((b) => b.id === preferred && b.usable)?.id ?? brains.find((b) => b.usable)?.id ?? null,
@@ -1288,6 +1442,7 @@ const TASK_STATUSES = new Set([
   'awaiting_approval',
   'running',
   'needs_verification',
+  'needs_attention',
   ...TERMINAL_STATUSES,
 ]);
 app.get('/api/tasks', async (req, reply) => {
@@ -1323,11 +1478,15 @@ app.get('/api/tasks', async (req, reply) => {
   if (offset === null || limit === null) {
     return reply.code(400).send({ error: 'Page numbers must be plain whole numbers.' });
   }
-  return queryTasks(
-    store.state,
-    { q, employeeId, statuses: statuses as never, offset, limit },
-    store.archivedTasks(),
-  );
+  // Bounded-memory history search (round 27): index-backed paging
+  // without text, streaming scan with text; no resident archive.
+  return store.queryTaskHistory(store.state, {
+    q,
+    employeeId,
+    statuses: statuses as never,
+    offset,
+    limit,
+  });
 });
 
 // Download the whole task history (live + archived) as one file.
@@ -1358,7 +1517,7 @@ app.get('/api/tasks/export', async (req, reply) => {
 // preview; the detail view fetches the real thing before showing it).
 app.get('/api/tasks/:id', async (req, reply) => {
   const { id } = req.params as { id: string };
-  const task = store.state.tasks.find((x) => x.id === id) ?? store.archivedTasks().find((x) => x.id === id);
+  const task = store.state.tasks.find((x) => x.id === id) ?? store.archivedTaskById(id);
   if (!task) return reply.code(404).send({ error: 'That task no longer exists.' });
   return task;
 });
@@ -1374,6 +1533,9 @@ app.post('/api/tasks', async (req, reply) => {
     confidential?: boolean;
     modelOverrideId?: string | null;
     flowEmployeeIds?: string[];
+    budgetOverrideOnce?: boolean;
+    maxRounds?: number;
+    tier?: TaskTier;
   };
   // Bound active work: every mutation rewrites and rebroadcasts state,
   // so an unbounded queue (buggy client, injected agent) is an O(n^2)
@@ -1394,6 +1556,9 @@ app.post('/api/tasks', async (req, reply) => {
       confidential: body.confidential,
       modelOverrideId: body.modelOverrideId ?? null,
       flowEmployeeIds: body.flowEmployeeIds,
+      budgetOverrideOnce: body.budgetOverrideOnce,
+      maxRounds: body.maxRounds,
+      tier: body.tier,
     });
     return task;
   } catch (err) {
@@ -1426,6 +1591,9 @@ function approvalAction(approve: boolean) {
         (req.params as { id: string }).id,
         approve,
         parsed.value.approvalId as string,
+        {
+          budgetOverrideOnce: parsed.value.budgetOverrideOnce as boolean | undefined,
+        },
       );
     } catch (err) {
       const message = String(err instanceof Error ? err.message : err);
@@ -1471,10 +1639,145 @@ app.post(
   '/api/tasks/:id/cancel',
   emptyAction('cancelling a task', (id) => cancelTask(store, id)),
 );
-app.post(
-  '/api/tasks/:id/redispatch',
-  emptyAction('dispatching a task again', (id) => redispatchTask(store, config, id)),
-);
+
+// Continue a stopped-incomplete task for more rounds (boss only;
+// the extra round counts against the daily budget caps unless the
+// boss explicitly allows this one over).
+app.post('/api/tasks/:id/continue', async (req, reply) => {
+  const parsed = parseBody(req.body ?? {}, CONTINUE_TASK_SPEC, {
+    what: 'continuing a task',
+  });
+  if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
+  try {
+    return continueTask(store, config, (req.params as { id: string }).id, {
+      extraRounds: parsed.value.extraRounds as number | undefined,
+      budgetOverrideOnce: parsed.value.budgetOverrideOnce as boolean | undefined,
+    });
+  } catch (err) {
+    return reply.code(400).send({ error: String(err instanceof Error ? err.message : err) });
+  }
+});
+
+// Company default continuation round cap for new tasks.
+app.post('/api/settings/continuation', async (req, reply) => {
+  const parsed = parseBody(req.body ?? {}, CONTINUATION_SETTINGS_SPEC, {
+    required: ['defaultMaxRounds'],
+    what: 'the continuation round limit',
+  });
+  if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
+  store.state.defaultMaxRounds = parsed.value.defaultMaxRounds as number;
+  store.audit(
+    'settings.continuation_rounds',
+    `Company default continuation limit set to ${store.state.defaultMaxRounds} rounds per task`,
+  );
+  store.save();
+  return { defaultMaxRounds: store.state.defaultMaxRounds };
+});
+// Verification rules (org settings, main program only): task tiers,
+// evidence requirement, reviewer assignment. Strictly validated —
+// a string "false" must never flip a gate — and a named reviewer
+// must exist. Tasks already dispatched keep their snapshot.
+app.post('/api/settings/verification', async (req, reply) => {
+  const body = req.body as Record<string, unknown> | null;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return reply.code(400).send({ error: 'Verification settings must be a JSON object.' });
+  }
+  for (const key of Object.keys(body)) {
+    if (key !== 'enabled' && key !== 'tiers') {
+      return reply.code(400).send({ error: `Unknown field for verification settings: ${key}` });
+    }
+  }
+  if (typeof body.enabled !== 'boolean') {
+    return reply.code(400).send({ error: 'enabled must be true or false.' });
+  }
+  const tiers = body.tiers as Record<string, unknown> | null;
+  if (!tiers || typeof tiers !== 'object' || Array.isArray(tiers)) {
+    return reply.code(400).send({ error: 'tiers must be an object with routine, important, and critical.' });
+  }
+  for (const tier of TASK_TIERS) {
+    const raw = tiers[tier] as Record<string, unknown> | null;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return reply.code(400).send({ error: `tiers.${tier} must be an object.` });
+    }
+    for (const key of Object.keys(raw)) {
+      if (
+        !['evidenceRequired', 'reviewerRequired', 'reviewerMode', 'reviewerEmployeeId', 'maxRounds'].includes(
+          key,
+        )
+      ) {
+        return reply.code(400).send({ error: `Unknown field for tiers.${tier}: ${key}` });
+      }
+    }
+    if (typeof raw.evidenceRequired !== 'boolean' || typeof raw.reviewerRequired !== 'boolean') {
+      return reply
+        .code(400)
+        .send({ error: `tiers.${tier} evidence/reviewer switches must be true or false.` });
+    }
+    if (!['auto', 'manager', 'employee'].includes(String(raw.reviewerMode))) {
+      return reply
+        .code(400)
+        .send({ error: `tiers.${tier}.reviewerMode must be auto, manager, or employee.` });
+    }
+    if (
+      raw.reviewerEmployeeId !== null &&
+      raw.reviewerEmployeeId !== undefined &&
+      typeof raw.reviewerEmployeeId !== 'string'
+    ) {
+      return reply
+        .code(400)
+        .send({ error: `tiers.${tier}.reviewerEmployeeId must be an employee id or null.` });
+    }
+    if (raw.reviewerMode === 'employee' && raw.reviewerRequired === true) {
+      const reviewer = store.state.employees.find((e) => e.id === raw.reviewerEmployeeId);
+      if (!reviewer) {
+        return reply.code(400).send({
+          error: `Choose a reviewer employee for ${tier} tasks, or switch the reviewer rule to automatic.`,
+        });
+      }
+    }
+    if (
+      raw.maxRounds !== null &&
+      raw.maxRounds !== undefined &&
+      (typeof raw.maxRounds !== 'number' ||
+        !Number.isInteger(raw.maxRounds) ||
+        raw.maxRounds < 1 ||
+        raw.maxRounds > 20)
+    ) {
+      return reply
+        .code(400)
+        .send({ error: `tiers.${tier}.maxRounds must be null or a whole number from 1 to 20.` });
+    }
+  }
+  for (const key of Object.keys(tiers)) {
+    if (!TASK_TIERS.includes(key as TaskTier)) {
+      return reply.code(400).send({ error: `Unknown task tier: ${key}` });
+    }
+  }
+  const policy: VerificationPolicy = normalizeVerificationPolicy(body);
+  store.state.verificationPolicy = policy;
+  store.audit(
+    'settings.verification',
+    `Verification rules ${policy.enabled ? 'on' : 'off'}: ${TASK_TIERS.map(
+      (tier) =>
+        `${tier} evidence ${policy.tiers[tier].evidenceRequired ? 'required' : 'off'}, reviewer ${
+          policy.tiers[tier].reviewerRequired ? policy.tiers[tier].reviewerMode : 'off'
+        }`,
+    ).join('; ')}`,
+  );
+  store.save();
+  return { verificationPolicy: policy };
+});
+app.post('/api/tasks/:id/redispatch', async (req, reply) => {
+  const parsed = parseBody(req.body ?? {}, REDISPATCH_SPEC, { what: 'dispatching a task again' });
+  if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
+  try {
+    return redispatchTask(store, config, (req.params as { id: string }).id, {
+      budgetOverrideOnce: parsed.value.budgetOverrideOnce as boolean | undefined,
+    });
+  } catch (err) {
+    return reply.code(400).send({ error: String(err instanceof Error ? err.message : err) });
+  }
+});
 
 // Boss passes work to another employee by hand, with a note. The
 // chain rules (confidential eligibility, hop cap, running refusal)
@@ -1492,6 +1795,7 @@ app.post('/api/tasks/:id/pass', async (req, reply) => {
       (req.params as { id: string }).id,
       parsed.value.toEmployeeId as string,
       (parsed.value.note as string | undefined) ?? '',
+      { budgetOverrideOnce: parsed.value.budgetOverrideOnce as boolean | undefined },
     );
   } catch (err) {
     return reply.code(400).send({ error: String(err instanceof Error ? err.message : err) });
@@ -1534,6 +1838,17 @@ app.patch('/api/employees/:id', async (req, reply) => {
   ) {
     moveEmployeeToBrain(employee, body.defaultModelId);
   }
+  // Brain / specific-model / workspace changes end the continuing CLI
+  // session: it was built under the old setup. (The form sends
+  // modelName alongside defaultModelId, so moveEmployeeToBrain above
+  // does not cover that path; dispatch re-checks the binding anyway.)
+  if (
+    (body.defaultModelId !== undefined && body.defaultModelId !== employee.defaultModelId) ||
+    (body.modelName !== undefined && (body.modelName ?? undefined) !== employee.modelName) ||
+    (body.workspace !== undefined && body.workspace !== employee.workspace)
+  ) {
+    clearEmployeeSessions(employee);
+  }
   // Moving departments takes not-yet-finished tasks along, so their
   // confidential/allowed-runtime policy follows the employee instead of
   // silently keeping the old department's rules.
@@ -1553,6 +1868,7 @@ app.patch('/api/employees/:id', async (req, reply) => {
     'instructions',
     'isLead',
     'color',
+    'dailyTaskCap',
   ] as const) {
     if (body[key] !== undefined) {
       // A null modelName clears the specific model; store undefined,
@@ -1563,7 +1879,9 @@ app.patch('/api/employees/:id', async (req, reply) => {
           ? undefined
           : key === 'instructions' && !(body[key] as string).trim()
             ? undefined
-            : body[key];
+            : key === 'dailyTaskCap' && body[key] === 0
+              ? undefined
+              : body[key];
       Object.assign(employee, { [key]: value });
     }
   }
@@ -1586,7 +1904,33 @@ app.patch('/api/employees/:id', async (req, reply) => {
   }
   store.audit('employee.updated', `${employee.name} settings updated`);
   store.save();
-  return employee;
+  return publicEmployee(employee, store.state.models);
+});
+
+/**
+ * Reset an employee's continuing CLI session (master-only, see
+ * isMasterOnlyRoute): the next task starts a fresh conversation.
+ * Refused while a task is running — its completion would write the
+ * session record back and quietly undo the reset.
+ */
+app.post('/api/employees/:id/session/reset', async (req, reply) => {
+  const employee = store.state.employees.find((e) => e.id === (req.params as { id: string }).id);
+  if (!employee) return reply.code(404).send({ error: 'Employee not found' });
+  const running = store.state.tasks.some((t) => t.employeeId === employee.id && t.status === 'running');
+  if (running || employee.currentTaskId) {
+    return reply.code(409).send({
+      error: `${employee.name} is working on a task right now. Wait for it to finish, then reset the session.`,
+    });
+  }
+  const had = clearEmployeeSessions(employee);
+  store.audit(
+    'employee.session_reset',
+    had
+      ? `${employee.name}'s continuing CLI session was reset; the next task starts a fresh conversation`
+      : `${employee.name}'s CLI session reset was requested (there was no session to clear)`,
+  );
+  store.save();
+  return publicEmployee(employee, store.state.models);
 });
 
 app.post('/api/employees', async (req, reply) => {
@@ -1652,6 +1996,7 @@ app.post('/api/employees', async (req, reply) => {
     fallbackModelIds,
     workspace: body.workspace ?? '',
     instructions: body.instructions?.trim() ? body.instructions : undefined,
+    ...(body.dailyTaskCap ? { dailyTaskCap: body.dailyTaskCap } : {}),
     status: 'idle',
     currentTaskId: null,
     color: body.color ?? '#577590',
@@ -1679,6 +2024,7 @@ app.post('/api/departments', async (req, reply) => {
     description: body.description ?? '',
     confidentialOnlyInternal: body.confidentialOnlyInternal ?? false,
     allowedAdapters: body.allowedAdapters ?? [],
+    ...(body.dailyTaskCap ? { dailyTaskCap: body.dailyTaskCap } : {}),
   };
   store.state.departments.push(department);
   store.audit('department.created', `New department ${department.name} (${department.floor}F)`);
@@ -1704,8 +2050,14 @@ app.patch('/api/departments/:id', async (req, reply) => {
     'description',
     'confidentialOnlyInternal',
     'allowedAdapters',
+    'dailyTaskCap',
   ] as const) {
-    if (body[key] !== undefined) Object.assign(department, { [key]: body[key] });
+    if (body[key] !== undefined) {
+      // 0 = unlimited, stored as absent like everywhere else.
+      Object.assign(department, {
+        [key]: key === 'dailyTaskCap' && body[key] === 0 ? undefined : body[key],
+      });
+    }
   }
   // Employees follow their department to the new floor automatically (floor lives on the department).
   for (const task of store.state.tasks) {
@@ -1788,6 +2140,7 @@ app.post('/api/config/import', async (req, reply) => {
     companyName?: unknown;
     defaultModelId?: unknown;
     theme?: unknown;
+    verificationPolicy?: unknown;
   };
   // A backup file is untrusted input: rebuild every entity from a field
   // whitelist with type checks, duplicate-id refusal, and count caps, and
@@ -1896,6 +2249,7 @@ app.post('/api/config/import', async (req, reply) => {
       running: 'running now',
       awaiting_approval: 'waiting for your approval',
       needs_verification: 'needs checking (it may already have acted)',
+      needs_attention: 'stopped incomplete, waiting for your decision',
     };
     const named = inProgress
       .slice(0, 5)
@@ -2147,6 +2501,27 @@ app.post('/api/config/import', async (req, reply) => {
   store.state.employees = scratch.employees;
   store.state.models = scratch.models;
   store.state.defaultModelId = nextDefault;
+  if (raw.verificationPolicy !== undefined) {
+    // Org policy from the backup, rebuilt field by field; a named
+    // reviewer who is not in the imported company falls back to
+    // automatic instead of stranding future gated tasks. An old
+    // backup without the field keeps the current gate (fail safe).
+    const importedPolicy = normalizeVerificationPolicy(raw.verificationPolicy);
+    for (const tier of TASK_TIERS) {
+      const tierPolicy = importedPolicy.tiers[tier];
+      if (
+        tierPolicy.reviewerMode === 'employee' &&
+        !body.employees.some((e) => e.id === tierPolicy.reviewerEmployeeId)
+      ) {
+        tierPolicy.reviewerMode = 'auto';
+        tierPolicy.reviewerEmployeeId = null;
+        clean.adjustments.push(
+          `verification reviewer for ${tier} tasks was not in this backup; switched to automatic`,
+        );
+      }
+    }
+    store.state.verificationPolicy = importedPolicy;
+  }
   if (importedTheme !== undefined) store.state.theme = importedTheme;
   if (importedPresets !== undefined) store.state.themePresets = importedPresets;
   store.state.routines = nextRoutines;
@@ -2184,6 +2559,18 @@ app.patch('/api/models/:id', async (req, reply) => {
   const parsed = parseBody(req.body, MODEL_SPEC, { partial: true, what: 'a model' });
   if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
   const body = parsed.value as Partial<ModelConfig>;
+  // Remote-host brains are created/removed by connecting/revoking a
+  // host, and never count as internal (the prompt leaves this office).
+  if (model.remoteHostId && (body.adapter !== undefined || body.internal === true)) {
+    return reply.code(400).send({
+      error: `"${model.name}" belongs to a registered remote host; manage it from the Connect screen instead of editing its runtime here.`,
+    });
+  }
+  if (body.adapter === 'remote-host') {
+    return reply.code(400).send({
+      error: 'Remote-host brains are created by connecting a computer from the Connect screen, not by hand.',
+    });
+  }
   // Validate the resulting entry before mutating: an internal model must
   // never be cleared back to an empty model name (CLI default fallback may
   // be external), and marking a model internal requires it to be configured.
@@ -2194,6 +2581,7 @@ app.patch('/api/models/:id', async (req, reply) => {
     }
   }
   if (body.internal !== undefined) next.internal = body.internal;
+  if (body.capabilityTier !== undefined) next.capabilityTier = body.capabilityTier;
   if (body.adapter !== undefined) next.adapter = body.adapter;
   const modelFlagError = modelNameError(String(next.model ?? ''));
   if (modelFlagError) return reply.code(400).send({ error: modelFlagError });
@@ -2232,6 +2620,11 @@ app.post('/api/models', async (req, reply) => {
   const parsed = parseBody(req.body, MODEL_SPEC, { required: ['name', 'adapter'], what: 'a model' });
   if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
   const body = parsed.value as Partial<ModelConfig> & { name: string; adapter: ModelConfig['adapter'] };
+  if (body.adapter === 'remote-host') {
+    return reply.code(400).send({
+      error: 'Remote-host brains are created by connecting a computer from the Connect screen, not by hand.',
+    });
+  }
   const model: ModelConfig = {
     id: newId('model'),
     name: body.name.trim(),
@@ -2240,6 +2633,7 @@ app.post('/api/models', async (req, reply) => {
     internal: body.internal ?? false,
     endpoint: body.endpoint ?? '',
     apiKeyEnv: body.apiKeyEnv ?? undefined,
+    capabilityTier: body.capabilityTier ?? 'standard',
   };
   const modelFlagError = modelNameError(model.model);
   if (modelFlagError) return reply.code(400).send({ error: modelFlagError });
@@ -2411,7 +2805,9 @@ app.post('/api/routines/:id/toggle', async (req, reply) => {
 app.post('/api/routines/:id/run', async (req, reply) => {
   const routine = store.state.routines.find((r) => r.id === (req.params as { id: string }).id);
   if (!routine) return reply.code(404).send({ error: 'Routine not found' });
-  const parsed = parseBody(req.body ?? {}, EMPTY_ACTION_SPEC, { what: 'running a routine' });
+  // Manual Run now is a boss action and may carry the one-time
+  // over-cap allowance; scheduled firings never do (scheduler.ts).
+  const parsed = parseBody(req.body ?? {}, REDISPATCH_SPEC, { what: 'running a routine' });
   if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
   // Same overlap guard the scheduler applies: a manual Run now must not
   // stack a second (quota-spending, possibly outward) run on top of one
@@ -2430,6 +2826,7 @@ app.post('/api/routines/:id/run', async (req, reply) => {
       confidential: routine.confidential,
       source: 'routine',
       routineId: routine.id,
+      budgetOverrideOnce: parsed.value.budgetOverrideOnce as boolean | undefined,
     });
     // Only after the task exists: a failed run must not read as "last run".
     routine.lastRunAt = new Date().toISOString();
@@ -2495,6 +2892,10 @@ if (existsSync(distDir)) {
 
 const schedulerTimer = startScheduler(store, config);
 quarterdHost.start();
+// Online/offline bell events from main's quarterd manager status
+// (started after start() so the boot 'connecting' is not read as
+// offline). quarterd itself emits no such event.
+watchQuarterdHost(notifications, () => quarterdHost.status());
 await app.listen({ host: '127.0.0.1', port: config.port });
 console.log(
   config.token
@@ -2517,7 +2918,6 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     config.stopping = true;
     store.stopping = true;
     clearInterval(schedulerTimer);
-    quarterdHost.stop();
     const parked = parkQueuedTasksForShutdown(store.state);
     if (parked > 0) {
       store.save();
@@ -2550,6 +2950,10 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         }
       }
       if (stopped > 0) console.log(`Stopped ${stopped} running agent task(s).`);
+      // CLIs are dead; now stop quarterd itself and drop host tunnels
+      // so no daemon or tunnel outlives the office.
+      await quarterdHost.shutdown().catch(() => undefined);
+      remoteHosts.shutdown();
       // Closing can wait on an open request/WebSocket; bound it so
       // shutdown still finishes promptly once programs are stopped.
       await Promise.race([

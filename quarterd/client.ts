@@ -1,5 +1,4 @@
-import { runCli } from '../server/adapters.js';
-import type { AdapterCommand } from '../server/config.js';
+import { runCli, type CliTemplate, type EnvSnapshot } from './runner.js';
 import {
   parseQuarterdTask,
   QUARTERD_PROTOCOL_VERSION,
@@ -9,9 +8,12 @@ import {
 import type { QuarterdMode, QuarterdRegistration } from './deployment.js';
 
 /** Runs one task on a locally registered brain. */
-export type BrainExecutor = (
-  task: QuarterdTask,
-) => Promise<{ ok: boolean; output: string; error: string | null }>;
+export type BrainExecutor = (task: QuarterdTask) => Promise<{
+  ok: boolean;
+  output: string;
+  error: string | null;
+  continuation?: import('../shared/continuation.js').ContinuationVerdict;
+}>;
 
 /** Demo brain: proves the tunnel works, spends no quota, labeled as demo. */
 export const mockBrain: BrainExecutor = async (task) => ({
@@ -25,14 +27,35 @@ export const mockBrain: BrainExecutor = async (task) => ({
  * own CLI runner: bounded timeout, kill path, secret-stripped environment.
  * The login stays on this computer; only the prompt and result cross the tunnel.
  */
-export function cliBrain(template: AdapterCommand, cwd: string): BrainExecutor {
+export function cliBrain(
+  template: CliTemplate,
+  cwd: string,
+  draftTemplate?: CliTemplate | null,
+  draftError?: string | null,
+  snapshot?: EnvSnapshot,
+): BrainExecutor {
   return async (task) => {
-    const r = await runCli(template, {
-      prompt: task.prompt,
-      model: task.model ?? '',
-      cwd,
-      employee: 'quarterd',
-    });
+    // Draft phase runs only with the host's restricted draft template;
+    // without one it is refused here, never run unrestricted.
+    if (task.phase === 'draft' && !draftTemplate) {
+      return {
+        ok: false,
+        output: '',
+        error:
+          draftError ??
+          'Draft phase is blocked for this brain on this host: tool restriction cannot be guaranteed, so an outward-action draft could act before approval.',
+      };
+    }
+    const r = await runCli(
+      task.phase === 'draft' && draftTemplate ? draftTemplate : template,
+      {
+        prompt: task.prompt,
+        model: task.model ?? '',
+        cwd,
+        employee: task.employee ?? 'quarterd',
+      },
+      snapshot,
+    );
     return { ok: r.ok, output: r.output, error: r.error };
   };
 }
@@ -59,6 +82,8 @@ export interface QuarterdOptions {
   allowOutward?: boolean;
   /** Audit sink: mode changes and remote dispatches (never prompts). */
   onAudit?: (action: string, detail: string) => void;
+  /** App version reported in hello (packaged with main, same version). */
+  version?: string;
   heartbeatMs?: number;
   reconnectBaseMs?: number;
   reconnectMaxMs?: number;
@@ -86,6 +111,8 @@ export class QuarterdClient {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private attempt = 0;
+  /** Server rejected our token / revoked us: retrying cannot help. */
+  private authRejected = false;
   private running = 0;
   private stopped = false;
 
@@ -94,6 +121,12 @@ export class QuarterdClient {
     this.registration = this.mode === 'remote' ? (opts.registration ?? null) : null;
     if (this.mode === 'remote' && !this.registration) this.mode = 'local-only';
     this.state = this.mode === 'remote' ? 'offline' : 'local-only';
+  }
+
+  /** Refresh the brain allowlist / outward policy (daemon configure). */
+  updatePolicy(brains: Record<string, BrainExecutor>, allowOutward: boolean): void {
+    this.opts.brains = brains;
+    this.opts.allowOutward = allowOutward;
   }
 
   /** The registered server's public face (never the token), or null. */
@@ -139,6 +172,7 @@ export class QuarterdClient {
     this.registration = registration;
     this.stopped = false;
     this.attempt = 0;
+    this.authRejected = false;
     this.audit(
       'quarterd.registered',
       `This computer's AI agents were registered to remote server "${registration.serverName}" (${registration.url}); only that server may now dispatch to allowlisted brains`,
@@ -215,6 +249,9 @@ export class QuarterdClient {
           token: registration.token,
           mode: 'remote',
           brains: Object.keys(this.opts.brains),
+          version: this.opts.version ?? '',
+          capabilities: ['phase', 'continuation'],
+          allowOutward: this.opts.allowOutward === true,
         }),
       );
       this.log(
@@ -240,11 +277,27 @@ export class QuarterdClient {
       if (generation !== this.generation || this.socket !== socket) return;
       void this.onMessage(String(event.data));
     });
-    const onDown = () => {
+    const onDown = (event?: { code?: number }) => {
       if (generation !== this.generation) return;
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
       if (this.socket === socket) this.socket = null;
-      if (!this.stopped && this.mode === 'remote') {
+      // 4401 bad token / 4402 protocol version / 4403 revoked: the
+      // server has spoken; reconnecting with the same token would
+      // loop forever. Stay offline until the owner re-registers.
+      if (event?.code === 4401 || event?.code === 4402 || event?.code === 4403) {
+        this.authRejected = true;
+        this.state = 'offline';
+        this.log(
+          'quarterd: the remote server rejected this host (bad or revoked pairing). ' +
+            'It will not retry; register again with a fresh pairing code if this was not expected.',
+        );
+        this.audit(
+          'quarterd.rejected',
+          `Remote server "${registration.serverName}" rejected this host's pairing (code ${event.code}); quarterd stopped retrying`,
+        );
+        return;
+      }
+      if (!this.stopped && this.mode === 'remote' && !this.authRejected) {
         this.state = 'offline';
         this.scheduleReconnect();
       }
@@ -315,7 +368,7 @@ export class QuarterdClient {
           'quarterd only runs brains the host owner allowlisted locally.',
       );
     }
-    if (task.outward && (!this.opts.allowOutward || !task.approvalId)) {
+    if (task.outward && task.phase !== 'draft' && (!this.opts.allowOutward || !task.approvalId)) {
       return refuse(
         'Outward actions are refused by this host: they need the boss approval ' +
           'recorded on the office side plus host policy allowing them. ' +
@@ -329,7 +382,14 @@ export class QuarterdClient {
     this.running += 1;
     try {
       const r = await executor(task);
-      return { type: 'result', taskId: task.taskId, ok: r.ok, output: r.output, error: r.error };
+      return {
+        type: 'result',
+        taskId: task.taskId,
+        ok: r.ok,
+        output: r.output,
+        error: r.error,
+        ...(r.continuation ? { continuation: r.continuation } : {}),
+      };
     } catch (err) {
       const error = `Brain "${task.brain}" failed on the host: ${String(err)}`;
       this.audit(

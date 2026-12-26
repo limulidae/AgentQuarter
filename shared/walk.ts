@@ -37,6 +37,8 @@ const TEXT = {
     drafting: 'Drafting',
     executing: 'Working',
     verifying: 'Needs verification',
+    needsAttention: 'Stopped — needs you',
+    round: (round: number, max: number) => `Round ${round}/${max}`,
     working: 'Working',
   },
   'zh-TW': {
@@ -51,6 +53,8 @@ const TEXT = {
     drafting: '寫草稿中',
     executing: '執行中',
     verifying: '待確認',
+    needsAttention: '停下來等你決定',
+    round: (round: number, max: number) => `第 ${round}/${max} 輪`,
     working: '工作中',
   },
 } as const;
@@ -65,6 +69,8 @@ export function taskPhaseText(task: Task, locale: WalkLocale): string {
       return t.waiting;
     case 'needs_verification':
       return t.verifying;
+    case 'needs_attention':
+      return t.needsAttention;
     case 'running':
       return task.phase === 'draft' ? t.drafting : t.executing;
     default:
@@ -90,16 +96,32 @@ export function deriveScreenContent(input: {
     (task.status === 'running' ||
       task.status === 'queued' ||
       task.status === 'awaiting_approval' ||
-      task.status === 'needs_verification')
+      task.status === 'needs_verification' ||
+      task.status === 'needs_attention')
       ? task
       : undefined;
+  // Continuation progress on the monitor: round x/y once the loop is
+  // past round 1 (or stopped), never prompt/next-step text.
+  const cont = active?.continuation;
+  const roundText =
+    cont && (cont.round > 1 || active?.status === 'needs_attention')
+      ? ` · ${t.round(cont.round, cont.maxRounds)}`
+      : '';
 
   if (active && isConfidentialWork(active, input.department)) {
     return {
       kind: 'confidential',
       headline: t.confidential,
-      subline: `${taskPhaseText(active, input.locale)} · ${t.confidentialSub}`,
+      subline: `${taskPhaseText(active, input.locale)}${roundText} · ${t.confidentialSub}`,
       animated: active.status === 'running',
+    };
+  }
+  if (active?.status === 'needs_attention') {
+    return {
+      kind: 'error',
+      headline: t.needsAttention,
+      subline: `${active.title}${roundText}`,
+      animated: false,
     };
   }
   if (active?.status === 'awaiting_approval' || employee.status === 'waiting') {
@@ -114,7 +136,7 @@ export function deriveScreenContent(input: {
     return {
       kind: 'working',
       headline: active.title,
-      subline: `${taskPhaseText(active, input.locale)}${input.brainName ? ` · ${input.brainName}` : ''}`,
+      subline: `${taskPhaseText(active, input.locale)}${roundText}${input.brainName ? ` · ${input.brainName}` : ''}`,
       animated: active.status === 'running',
     };
   }

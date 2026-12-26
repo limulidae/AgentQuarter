@@ -1,5 +1,6 @@
 import type { AppConfig } from './config.js';
 import { createTask } from './dispatch.js';
+import { isBudgetCapError } from './budget.js';
 import type { Store } from './store.js';
 import { countOccurrencesBetween, cronMatches } from '../shared/schedule.js';
 import { isActiveTask } from '../shared/types.js';
@@ -116,6 +117,9 @@ export function routineTick(store: Store, config: AppConfig, now: Date): void {
         confidential: routine.confidential,
         source: 'routine',
         routineId: routine.id,
+        // Routines never override caps; the tick's clock decides
+        // which local day the dispatch counts against.
+        now,
       });
       // lastRunAt only after the task really exists: a failed firing
       // must not read as "last run" in the UI.
@@ -133,9 +137,14 @@ export function routineTick(store: Store, config: AppConfig, now: Date): void {
       const message = err instanceof Error ? err.message : String(err);
       routine.skippedCount = (routine.skippedCount ?? 0) + 1;
       routine.lastSkippedAt = now.toISOString();
-      routine.lastSkipReason = 'failed';
-      routine.lastSkipError = message.slice(0, 300);
-      store.audit('routine.failed', `"${routine.name}" could not start: ${message}`);
+      // A daily-cap refusal is its own skip reason on the card:
+      // the routine is healthy, the budget is spent for today.
+      routine.lastSkipReason = isBudgetCapError(err) ? 'budget' : 'failed';
+      routine.lastSkipError = message.slice(0, isBudgetCapError(err) ? 1200 : 300);
+      store.audit(
+        isBudgetCapError(err) ? 'routine.skipped_budget' : 'routine.failed',
+        `"${routine.name}" could not start: ${message}`,
+      );
     }
     store.save();
   }

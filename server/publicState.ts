@@ -1,4 +1,6 @@
 import type { OfficeState, Task, TaskStatus } from '../shared/types.js';
+import { publicEmployee } from '../shared/session.js';
+import { budgetUsageToday } from './budget.js';
 
 /**
  * What the browser actually receives. The full history stays in
@@ -32,7 +34,7 @@ export const HISTORY_TEXT_PREVIEW = 1500;
 /** Newest chain-thread messages kept per finished task in the push. */
 export const HISTORY_THREAD_KEPT = 6;
 
-function previewTask(task: Task): Task {
+export function previewTask(task: Task): Task {
   const cap = (value: string | null): string | null =>
     value !== null && value.length > HISTORY_TEXT_PREVIEW ? value.slice(0, HISTORY_TEXT_PREVIEW) : value;
   const prompt = cap(task.prompt) ?? task.prompt;
@@ -51,16 +53,29 @@ function previewTask(task: Task): Task {
   const threadTrimmed =
     (task.thread?.length ?? 0) > HISTORY_THREAD_KEPT ||
     (thread?.some((m, i) => m !== keptThread?.[i]) ?? false);
+  // Verification snapshot duplicates the result; cap it in the push
+  // like every other long text (full record via GET /api/tasks/:id).
+  const verification = task.verification
+    ? {
+        ...task.verification,
+        submittedText:
+          task.verification.submittedText && task.verification.submittedText.length > HISTORY_TEXT_PREVIEW
+            ? task.verification.submittedText.slice(0, HISTORY_TEXT_PREVIEW)
+            : task.verification.submittedText,
+      }
+    : task.verification;
+  const verificationTrimmed = verification?.submittedText !== task.verification?.submittedText;
   if (
     prompt === task.prompt &&
     draft === task.draft &&
     result === task.result &&
     error === task.error &&
-    !threadTrimmed
+    !threadTrimmed &&
+    !verificationTrimmed
   ) {
     return task;
   }
-  return { ...task, prompt, draft, result, error, thread, historyTruncated: true };
+  return { ...task, prompt, draft, result, error, thread, verification, historyTruncated: true };
 }
 
 const archivedCountsCache = new WeakMap<Task[], Record<string, number>>();
@@ -150,6 +165,13 @@ export function publicState(state: OfficeState, archived: Task[] | ArchivedTotal
   }
   return {
     ...state,
+    // CLI session ids never leave this computer (knowing one lets a
+    // local program resume that employee's conversation); the card
+    // gets the id-free sessionState summary instead.
+    employees: (state.employees ?? []).map((e) => publicEmployee(e, state.models)),
+    // Today's estimated dispatch counts, day-boundary computed on
+    // the server so every browser agrees when caps reset.
+    budgetUsage: budgetUsageToday(state),
     tasks,
     approvals,
     audit: state.audit.slice(0, HISTORY_AUDIT_KEPT),
