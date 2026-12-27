@@ -34,9 +34,17 @@ test('cask is arch-conditional with real hashes and honest caveats', () => {
       cask.replace(/does not\s*\n?\s*remove the quarantine flag/, ''),
     ),
   );
-  // Cask version tracks the shipped package version.
+  // Cask version tracks the latest published release. Between a
+  // version bump and its tag, package.json is one step ahead —
+  // the release workflow bumps the cask once the assets exist —
+  // so the cask may lag the package, never lead it.
   const pkg = JSON.parse(read('package.json')) as { version: string };
-  assert.match(cask, new RegExp(`version "${pkg.version.replace(/\./g, '\\.')}"`));
+  const caskVersion = /version "(\d+\.\d+\.\d+)"/.exec(cask)?.[1];
+  assert.ok(caskVersion, 'cask has a version');
+  const parts = (v: string) => v.split('.').map(Number);
+  const [a, b] = [parts(caskVersion), parts(pkg.version)];
+  const cmp = a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  assert.ok(cmp <= 0, `cask ${caskVersion} must not lead package ${pkg.version}`);
 });
 
 test('update-cask bumps version and both hashes, refuses garbage', () => {
