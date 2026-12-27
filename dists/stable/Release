@@ -5,13 +5,13 @@ Codename: stable
 Architectures: amd64
 Components: main
 Description: Agent Quarter — your AI company office, self-hosted
-Date: Sun, 27 Dec 2026 11:34:49 UTC
+Date: Sun, 27 Dec 2026 20:29:07 UTC
 MD5Sum:
- cfe41dd1d05f406b6098c49ad81cee93 1950 main/binary-amd64/Packages
- ef05e03798f3ccf237ee3a36f4001a7f 777 main/binary-amd64/Packages.gz
+ d13ed2ac6f114be64023b66843ecf776 2925 main/binary-amd64/Packages
+ 639312d7af0980e510f22b64f61fadbc 894 main/binary-amd64/Packages.gz
 SHA1:
- 6a3dd94ab5ecf32f28fb4e30d3ea4abab3370c6a 1950 main/binary-amd64/Packages
- 7b3489e4e4c42c9f0c4c50dfe16edd4a29b844b6 777 main/binary-amd64/Packages.gz
+ 069f36dc1a3858dbdc13a0bd955fbe257a56e73c 2925 main/binary-amd64/Packages
+ b8e534b0f1d605f973f1bad55cf5fc83cea85e78 894 main/binary-amd64/Packages.gz
 SHA256:
- 414226a21855367d00e27e5638ba087fe043e4be4a6a2e4acdb563caf524e8d6 1950 main/binary-amd64/Packages
- f91f424cb508694eb2b64ce7005f9dbac9fe91b8c1f37893a3eaf6c7aec44b04 777 main/binary-amd64/Packages.gz
+ 66f3eb9c97883bda5256027c05d7be26a763e7deb03ec81ba83772f573b6baca 2925 main/binary-amd64/Packages
+ ffc325f2190a9297fc6875a10e25e62625f3c66dbf79e0e037dc1566b295f19c 894 main/binary-amd64/Packages.gz
