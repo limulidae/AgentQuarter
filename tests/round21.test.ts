@@ -413,7 +413,7 @@ test('round21: phone-pairing docs state reachability + allowlist honestly', () =
   // Updated when the one-click office web address shipped: the honest
   // requirement is now "fill in your tunnel/VPN address once", and the
   // docs must still never promise the office publishes itself.
-  for (const path of ['README.md', 'README.zh-TW.md', 'SECURITY.md', 'site/index.html']) {
+  for (const path of ['docs/install.md', 'docs/install.zh-TW.md', 'SECURITY.md', 'site/index.html']) {
     const text = read(path);
     assert.ok(
       text.includes('My office web address') || text.includes('我的辦公室網址'),

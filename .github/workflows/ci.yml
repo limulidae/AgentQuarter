@@ -220,3 +220,92 @@ jobs:
           fi
           kill "$pid" 2>/dev/null || true
           wait "$pid" 2>/dev/null || true
+
+  # Install-channel matrix: the exact paths users take, against the
+  # live published release / repositories. AQ_SMOKE launch verifies
+  # /api/health with the bundled runtime and exits. What CI cannot
+  # test: SmartScreen/Gatekeeper interactive warnings and physical
+  # machines (builds are unsigned; see README first-open steps).
+  install-windows:
+    name: Install channel (Windows ${{ matrix.shell }})
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - name: Online install.ps1 full flow (${{ matrix.shell }})
+        shell: ${{ matrix.shell }}
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $script = Join-Path $env:RUNNER_TEMP 'install.ps1'
+          Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'AgentQuarter-CI' } -Uri 'https://limulidae.github.io/agent-quarter/install.ps1' -OutFile $script
+          $installDir = Join-Path $env:RUNNER_TEMP 'aq-online-install'
+          & $script -InstallDir $installDir -NoLaunch -NoShortcut
+          $exe = Join-Path $installDir 'Agent Quarter\Agent Quarter.exe'
+          if (-not (Test-Path $exe)) { throw 'online install.ps1 did not install Agent Quarter.exe' }
+          # Second run = upgrade path.
+          & $script -InstallDir $installDir -NoLaunch -NoShortcut
+          if (-not (Test-Path $exe)) { throw 'online install.ps1 upgrade lost Agent Quarter.exe' }
+          $env:AQ_SMOKE = '1'
+          $env:PORT = '4697'
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'aq-appdata'
+          Push-Location (Join-Path $installDir 'Agent Quarter')
+          & '.\Agent Quarter.exe'
+          if ($LASTEXITCODE -ne 0) { throw "installed exe smoke failed ($LASTEXITCODE)" }
+          Pop-Location
+
+  install-macos:
+    name: Install channel (macOS zip; brew cask in its own workflow)
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Download latest Mac zip and launch smoke
+        run: |
+          set -euo pipefail
+          arch="$(uname -m)"
+          case "$arch" in
+            arm64) asset_arch=arm64 ;;
+            x86_64) asset_arch=x64 ;;
+            *) echo "unknown arch $arch"; exit 1 ;;
+          esac
+          # Resolve the tag without the API (rate-limit proof).
+          tag="$(curl -fsSI https://github.com/limulidae/agent-quarter/releases/latest | tr -d '\r' | awk -F/ '/^[Ll]ocation:/{print $NF}')"
+          version="${tag#v}"
+          echo "latest: $tag ($asset_arch)"
+          curl -fsSL -o aq.zip "https://github.com/limulidae/agent-quarter/releases/download/$tag/AgentQuarter-$version-darwin-$asset_arch.zip"
+          curl -fsSL -o aq.zip.sha256 "https://github.com/limulidae/agent-quarter/releases/download/$tag/AgentQuarter-$version-darwin-$asset_arch.zip.sha256"
+          echo "$(cut -d' ' -f1 aq.zip.sha256)  aq.zip" | shasum -a 256 -c -
+          unzip -q aq.zip
+          test -d "Agent Quarter/Agent Quarter.app"
+          cd "Agent Quarter"
+          AQ_SMOKE=1 PORT=4696 HOME="$RUNNER_TEMP/aq-home" "./Agent Quarter.app/Contents/MacOS/AgentQuarter"
+
+  install-linux:
+    name: Install channel (Linux apt + tar.gz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: apt repository install, upgrade, remove
+        run: |
+          set -euo pipefail
+          curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+          sudo apt-get update
+          sudo apt-get install -y agent-quarter
+          AQ_SMOKE=1 PORT=4695 HOME="$RUNNER_TEMP/aq-home" agent-quarter
+          sudo apt-get install -y --only-upgrade agent-quarter
+          sudo apt-get remove -y agent-quarter
+          if command -v agent-quarter >/dev/null; then echo 'agent-quarter still present after remove'; exit 1; fi
+      - name: tar.gz download and launch smoke
+        run: |
+          set -euo pipefail
+          tag="$(curl -fsSI https://github.com/limulidae/agent-quarter/releases/latest | tr -d '\r' | awk -F/ '/^[Ll]ocation:/{print $NF}')"
+          version="${tag#v}"
+          curl -fsSL -o aq.tar.gz "https://github.com/limulidae/agent-quarter/releases/download/$tag/AgentQuarter-$version-linux-x64.tar.gz"
+          curl -fsSL -o aq.tar.gz.sha256 "https://github.com/limulidae/agent-quarter/releases/download/$tag/AgentQuarter-$version-linux-x64.tar.gz.sha256"
+          echo "$(cut -d' ' -f1 aq.tar.gz.sha256)  aq.tar.gz" | sha256sum -c -
+          tar xzf aq.tar.gz
+          cd "Agent Quarter"
+          AQ_SMOKE=1 PORT=4694 HOME="$RUNNER_TEMP/aq-home2" "./Agent Quarter"

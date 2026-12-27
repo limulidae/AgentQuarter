@@ -236,7 +236,7 @@ test('#102 launcher takes over a 0.1.0 company sitting beside the download', asy
   assert.ok(existsSync(join(dataDir, 'state.json')), 'company copied into the data folder');
   assert.ok(existsSync(join(dataDir, 'config.local.json')), 'settings copied too');
   assert.ok(existsSync(join(old, 'data', 'state.json')), 'old folder left untouched');
-  for (const doc of ['README.md', 'README.zh-TW.md', 'docs/release-notes.md', 'site/index.html']) {
+  for (const doc of ['docs/install.md', 'docs/install.zh-TW.md', 'docs/release-notes.md', 'site/index.html']) {
     assert.ok(read(doc).includes('0.1.0'), `${doc} warns about coming from 0.1.0`);
   }
 });

@@ -36,6 +36,8 @@ jobs:
           mkdir -p "$tap_dir"
           ln -s "$GITHUB_WORKSPACE" "$tap_dir/homebrew-agent-quarter"
           brew tap-info limulidae/agent-quarter
+          # Current Homebrew refuses casks from untrusted third-party taps.
+          brew trust limulidae/agent-quarter
       - name: Style and audit the cask
         run: |
           set -euo pipefail

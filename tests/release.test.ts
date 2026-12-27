@@ -70,7 +70,7 @@ test('changelog ships the package version dated, with Unreleased on top and no d
 
 test('download step points at double-click packages, not source (EN + zh-TW)', () => {
   for (const f of ['README.md', 'README.zh-TW.md']) {
-    const text = read(f);
+    const text = read(f) + read(f === 'README.md' ? 'docs/install.md' : 'docs/install.zh-TW.md');
     assert.match(
       text,
       /https:\/\/github\.com\/limulidae\/agent-quarter\/releases\/latest/,
