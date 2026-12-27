@@ -189,14 +189,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      pages: write
-      id-token: write
-    concurrency:
-      group: pages
-      cancel-in-progress: false
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -226,17 +219,14 @@ jobs:
           git add pool dists
           git commit -m "apt: publish agent-quarter $GITHUB_REF_NAME" || echo 'apt repo unchanged'
           git push origin HEAD:apt-repo
+      # The github-pages environment only allows deploys from
+      # main, so a tag job cannot deploy Pages itself. Dispatch
+      # the homepage workflow on main instead; it folds the
+      # apt-repo branch into site/apt/ before deploying.
       - name: Deploy homepage with the apt repository
-        run: |
-          set -euo pipefail
-          mkdir -p site/apt
-          cp -r apt-repo/pool apt-repo/dists site/apt/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-      - id: deployment
-        uses: actions/deploy-pages@v4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main
       - name: Verify the live apt repository installs
         run: |
           set -euo pipefail
