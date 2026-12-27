@@ -235,8 +235,31 @@ jobs:
       matrix:
         shell: [powershell, pwsh]
     steps:
-      - name: Online install.ps1 full flow (${{ matrix.shell }})
-        shell: ${{ matrix.shell }}
+      - name: Online install.ps1 full flow (powershell)
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: |
+          [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+          $script = Join-Path $env:RUNNER_TEMP 'install.ps1'
+          Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'AgentQuarter-CI' } -Uri 'https://limulidae.github.io/agent-quarter/install.ps1' -OutFile $script
+          $installDir = Join-Path $env:RUNNER_TEMP 'aq-online-install'
+          & $script -InstallDir $installDir -NoLaunch -NoShortcut
+          $exe = Join-Path $installDir 'Agent Quarter\Agent Quarter.exe'
+          if (-not (Test-Path $exe)) { throw 'online install.ps1 did not install Agent Quarter.exe' }
+          # Second run = upgrade path.
+          & $script -InstallDir $installDir -NoLaunch -NoShortcut
+          if (-not (Test-Path $exe)) { throw 'online install.ps1 upgrade lost Agent Quarter.exe' }
+          $env:AQ_SMOKE = '1'
+          $env:PORT = '4697'
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP 'aq-appdata'
+          Push-Location (Join-Path $installDir 'Agent Quarter')
+          & '.\Agent Quarter.exe'
+          if ($LASTEXITCODE -ne 0) { throw "installed exe smoke failed ($LASTEXITCODE)" }
+          Pop-Location
+
+      - name: Online install.ps1 full flow (pwsh)
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
         run: |
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
           $script = Join-Path $env:RUNNER_TEMP 'install.ps1'
