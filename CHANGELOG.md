@@ -27,6 +27,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Confidential tasks stay confidential in the history export**: the
+  download redacted a confidential task's conversation and review
+  notes but still included its title, prompt, draft, result and error
+  in plain text. All of a confidential task's content is now withheld
+  from both the JSON and CSV exports; counts and status remain.
+- **AI architect calls have an owner, a daily cap and a paper trail**:
+  planning calls run a real brain, but any paired phone could make
+  them at 10 a minute indefinitely, collect or reject the boss's
+  pending plan, and leave no record. Calls now count against a daily
+  limit (100 by default, `AQ_ARCHITECT_DAILY_CAP` to change, resets at
+  midnight), only the asker can collect or reject their own preview,
+  every accepted call is written to the audit log, the undo record no
+  longer shows the boss's request text to paired devices, and
+  force-refreshing a service's model list is master-only like
+  connecting or testing one.
 - **Drafts can no longer read credential files by other names**: the
   Claude Code draft-phase denylist named only `.env` itself, so
   `.env.local`, private keys (`*.pem`, `*.key`, `id_rsa*`),

@@ -43,6 +43,7 @@ import {
   writeOfficeAddressToConfigFile,
 } from './officeAddress.js';
 import { isActiveTask } from '../shared/types.js';
+import { localDateKey } from '../shared/budget.js';
 import { clearEmployeeSessions, publicEmployee } from '../shared/session.js';
 import { decodedPathname, isApiPath, validateOriginHost } from './security.js';
 import { internalModelConfigError, modelNameError, moveEmployeeToBrain } from './routing.js';
@@ -376,7 +377,10 @@ function isMasterOnlyRoute(method: string, pathname: string, deviceId: string): 
     method === 'POST' &&
     (pathname === '/api/services/connect' ||
       pathname === '/api/services/disconnect' ||
-      pathname === '/api/services/test')
+      pathname === '/api/services/test' ||
+      // Force-refresh spawns CLI/endpoint probes on a joined service;
+      // same master-only class as connect/test (round 41).
+      pathname === '/api/services/refresh-models')
   )
     return true;
   // Brains carry endpoint + apiKeyEnv: a paired device that could add
@@ -1144,7 +1148,13 @@ app.get('/api/architect/brains', async (req) => {
     brains,
     defaultBrainId:
       brains.find((b) => b.id === preferred && b.usable)?.id ?? brains.find((b) => b.usable)?.id ?? null,
-    undo: undo ? { request: undo.request, at: undo.at } : null,
+    // The undo record carries the boss's raw request text; a paired
+    // device only needs to know an undo exists (round 41).
+    undo: undo
+      ? req.aqCredential?.kind === 'device'
+        ? { request: '', at: undo.at }
+        : { request: undo.request, at: undo.at }
+      : null,
   };
 });
 
@@ -1161,6 +1171,8 @@ const architectAttempts: number[] = [];
  */
 interface ArchitectJob {
   id: string;
+  /** 'master' or the paired device id that asked (round 41). */
+  owner: string;
   status: 'pending' | 'done' | 'error';
   createdAt: number;
   result?: Record<string, unknown>;
@@ -1239,9 +1251,37 @@ app.post('/api/architect/chat', async (req, reply) => {
       error: 'Too many planning calls are already running. Wait for one to finish, then ask again.',
     });
   }
+  // Round 41: architect calls run a real brain, so they get an owner
+  // and a persisted daily cap. Before this, any paired phone could
+  // burn quota at 10 calls/minute indefinitely, reject the boss's
+  // pending plan, and leave no audit trail. The cap counts at
+  // acceptance, like the dispatch budget; AQ_ARCHITECT_DAILY_CAP
+  // overrides it (0 = no cap, the owner's explicit choice).
+  const owner = req.aqCredential?.kind === 'device' ? req.aqCredential.deviceId : 'master';
+  const capEnv = Number(process.env.AQ_ARCHITECT_DAILY_CAP);
+  const dailyCap = Number.isFinite(capEnv) && capEnv >= 0 ? Math.floor(capEnv) : 100;
+  const today = localDateKey(new Date(now));
+  const usage =
+    store.state.architectUsage?.date === today ? store.state.architectUsage : { date: today, count: 0 };
+  if (dailyCap > 0 && usage.count >= dailyCap) {
+    return reply.code(429).send({
+      error: `The AI architect has already planned ${usage.count} times today (daily limit ${dailyCap}). It resets at midnight; ordinary tasks are unaffected. AI 建築師今天已規劃 ${usage.count} 次（每日上限 ${dailyCap} 次），午夜重置；一般任務不受影響。`,
+    });
+  }
+  usage.count += 1;
+  store.state.architectUsage = usage;
+  store.audit(
+    'architect.chat',
+    `Planning call by ${owner === 'master' ? 'the boss on this computer' : `paired device ${owner}`} on ${model.name} (${message.trim().length} chars, ${usage.count} today)`,
+  );
+  store.save();
   architectAttempts.push(now);
 
-  const pending = typeof body.pendingPlanId === 'string' ? getPlan(body.pendingPlanId) : undefined;
+  const pendingRaw = typeof body.pendingPlanId === 'string' ? getPlan(body.pendingPlanId) : undefined;
+  const pending =
+    pendingRaw && (owner === 'master' || !pendingRaw.owner || pendingRaw.owner === owner)
+      ? pendingRaw
+      : undefined;
   const conversation = history
     .slice(-12)
     .map((h) => `${h.role === 'user' ? 'Boss' : 'Architect'}: ${h.content}`)
@@ -1256,7 +1296,7 @@ app.post('/api/architect/chat', async (req, reply) => {
   ].join('\n');
   const request = message.trim();
 
-  const job: ArchitectJob = { id: newId('archjob'), status: 'pending', createdAt: now };
+  const job: ArchitectJob = { id: newId('archjob'), owner, status: 'pending', createdAt: now };
   architectJobs.set(job.id, job);
   // Fire and forget: the job record is the delivery mechanism, so a
   // client that disconnects or reloads can still collect the plan
@@ -1305,6 +1345,7 @@ app.post('/api/architect/chat', async (req, reply) => {
       }
       const plan = {
         id: newId('plan'),
+        owner,
         request,
         brainId,
         brainName: model.name,
@@ -1333,6 +1374,14 @@ app.post('/api/architect/chat', async (req, reply) => {
 app.get('/api/architect/chat/:jobId', async (req, reply) => {
   pruneArchitectJobs(Date.now());
   const job = architectJobs.get((req.params as { jobId: string }).jobId);
+  // Only the asker (or the master) may collect a plan; another paired
+  // device gets the same plain 404 as an expired job (round 41).
+  if (job && req.aqCredential?.kind === 'device' && job.owner !== req.aqCredential.deviceId) {
+    return reply.code(404).send({
+      error:
+        'That planning request is no longer available (it may have expired, or the app restarted). Ask again for a fresh plan.',
+    });
+  }
   if (!job) {
     return reply.code(404).send({
       error:
@@ -1407,7 +1456,21 @@ app.post('/api/architect/apply', async (req, reply) => {
 
 app.post('/api/architect/reject', async (req) => {
   const body = (req.body ?? {}) as Record<string, unknown>;
-  if (typeof body.planId === 'string') dropPlan(body.planId);
+  if (typeof body.planId === 'string') {
+    // A paired device may only reject its own preview, never the
+    // boss's pending plan (round 41). Silent either way: the caller
+    // learns nothing about plans it does not own.
+    const plan = getPlan(body.planId);
+    const deviceId = req.aqCredential?.kind === 'device' ? req.aqCredential.deviceId : null;
+    if (plan && (!deviceId || !plan.owner || plan.owner === deviceId)) {
+      dropPlan(body.planId);
+      store.audit(
+        'architect.rejected',
+        `Plan preview rejected by ${deviceId ? `paired device ${deviceId}` : 'the boss on this computer'}`,
+      );
+      store.save();
+    }
+  }
   return { ok: true };
 });
 

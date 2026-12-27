@@ -86,6 +86,12 @@ export interface PreviewOp {
 
 export interface ArchitectPlan {
   id: string;
+  /**
+   * Who asked for this plan: 'master' or a paired device id (round
+   * 41). Only the owner (or the master) may revise or reject it; a
+   * paired phone must not delete the boss's pending preview.
+   */
+  owner?: string;
   request: string;
   brainId: string;
   brainName: string;

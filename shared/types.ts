@@ -475,6 +475,13 @@ export interface OfficeState {
   };
   /** Today's budget ledger; absent until the first counted dispatch. */
   budget?: BudgetLedger;
+  /**
+   * AI architect planning calls counted today (server-local day).
+   * Architect calls run a real brain but are not employee dispatches,
+   * so they have their own daily cap (round 41) instead of the
+   * dispatch budget. Count only — never message text.
+   */
+  architectUsage?: { date: string; count: number };
   departments: Department[];
   employees: Employee[];
   models: ModelConfig[];

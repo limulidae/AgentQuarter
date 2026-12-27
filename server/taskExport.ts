@@ -92,10 +92,17 @@ function exportTask(
   departments: Map<string, { name: string; confidentialOnlyInternal?: boolean }>,
 ): ExportedTask {
   const department = departments.get(task.departmentId);
+  // Round 41: a confidential task's content is withheld from the
+  // export file as a whole — title/prompt/draft/result/error were
+  // exported verbatim while only thread/verification were redacted,
+  // so filtering on confidential=true still leaked the substance.
+  const confidential = Boolean(task.confidential || department?.confidentialOnlyInternal);
+  const redact = (v: string | null | undefined): string | null =>
+    confidential ? (v ? '[redacted: confidential]' : null) : (v ?? null);
   return {
     id: task.id,
-    title: task.title,
-    prompt: task.prompt,
+    title: confidential ? '[redacted: confidential]' : task.title,
+    prompt: confidential ? '[redacted: confidential]' : task.prompt,
     employeeId: task.employeeId,
     employeeName: employeeNames.get(task.employeeId) ?? null,
     departmentId: task.departmentId,
@@ -109,11 +116,11 @@ function exportTask(
     modelOverrideId: task.modelOverrideId ?? null,
     phase: task.phase,
     executeAttempted: task.executeAttempted === true,
-    draft: task.draft,
+    draft: redact(task.draft),
     draftIsMock: task.draftIsMock,
-    result: task.result,
+    result: redact(task.result),
     resultIsMock: task.resultIsMock,
-    error: task.error,
+    error: redact(task.error),
     source: task.source,
     routineId: task.routineId,
     createdAt: task.createdAt,
