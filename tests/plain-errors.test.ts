@@ -22,7 +22,7 @@ test('missing CLI fails in plain language, not spawn ENOENT', async () => {
 
 test('friendlyCliName maps known commands and strips shims', () => {
   assert.equal(friendlyCliName('claude'), 'Claude Code');
-  assert.equal(friendlyCliName('cursor-agent'), 'Cursor');
+  assert.equal(friendlyCliName('cursor-agent'), 'Grok Build (formerly Cursor)');
   assert.equal(friendlyCliName('agy'), 'Antigravity');
   assert.equal(friendlyCliName('gemini.cmd'), 'Gemini CLI');
   assert.equal(friendlyCliName('C:\\tools\\opencode.exe'), 'OpenCode');

@@ -111,7 +111,6 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         internal: false,
       },
       { id: 'claude-opus', name: 'Claude Opus', adapter: 'claude-code', model: 'opus', internal: false },
-      { id: 'cursor-auto', name: 'Cursor', adapter: 'cursor', model: '', internal: false },
       {
         id: 'muse-spark',
         name: 'Muse Spark',
@@ -121,7 +120,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
       },
       { id: 'codex', name: 'Codex', adapter: 'codex', model: '', internal: false },
       { id: 'copilot', name: 'GitHub Copilot', adapter: 'copilot', model: '', internal: false },
-      { id: 'grok', name: 'Grok Build', adapter: 'grok', model: '', internal: false },
+      { id: 'grok', name: 'Grok Build (formerly Cursor)', adapter: 'grok', model: '', internal: false },
       { id: 'antigravity', name: 'Antigravity', adapter: 'antigravity', model: '', internal: false },
       {
         id: 'gemini-flash',
@@ -256,7 +255,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         'engineering',
         'eng-lead',
         false,
-        'cursor-auto',
+        'grok',
         '#74c69d',
       ),
       emp(
@@ -407,7 +406,7 @@ function emp(
     'mock',
     'claude-sonnet',
     'claude-opus',
-    'cursor-auto',
+    'grok',
     'antigravity',
     'gemini-flash',
     'internal-opencode',

@@ -244,3 +244,47 @@ jobs:
           sudo apt-get install -y agent-quarter
           agent-quarter --version
           HOME="$(mktemp -d)" AQ_SMOKE=1 PORT=4696 agent-quarter --check
+
+  homebrew:
+    name: Update the Homebrew cask
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      # The cask lives on main (this repo is its own tap), so bump
+      # it there after the release assets exist. Pushing the cask
+      # triggers the Homebrew workflow, which taps, audits and
+      # really installs the new version on a macOS runner.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Bump cask version and checksums, push to main
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          arm_sha="$(awk '{print $1}' "packages/AgentQuarter-${version}-darwin-arm64.zip.sha256")"
+          intel_sha="$(awk '{print $1}' "packages/AgentQuarter-${version}-darwin-x64.zip.sha256")"
+          node scripts/update-cask.mjs "$version" "$arm_sha" "$intel_sha"
+          if git diff --quiet -- Casks/agent-quarter.rb; then
+            echo 'Cask already at this version; nothing to push.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add Casks/agent-quarter.rb
+          git commit -m "homebrew: cask agent-quarter $GITHUB_REF_NAME"
+          git push origin HEAD:main
+      # A push made with GITHUB_TOKEN does not trigger other
+      # workflows, so dispatch the cask verification explicitly:
+      # it taps, audits and really installs the new version.
+      - name: Verify the updated cask installs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run homebrew.yml --ref main

@@ -80,7 +80,7 @@ const newsOps = [
     title: 'Reporter',
     departmentId: 'dept-media',
     managerId: 'emp-lead',
-    brainId: 'cursor-auto',
+    brainId: 'grok',
     modelName: 'grok-4.5',
   },
   {
@@ -126,7 +126,7 @@ test('architect: poisoned plans are refused (trust marks, keys, unknown ops, fla
         ref: 'e1',
         name: 'X',
         departmentId: 'news',
-        brainId: 'cursor-auto',
+        brainId: 'grok',
         modelName: '--dangerously-skip-permissions',
       },
     ],

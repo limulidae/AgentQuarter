@@ -62,7 +62,7 @@ the same employee for the next round:
 
 - Same dispatch path as any task (queue, routing, budget, quarterd),
   so a supported CLI session continues the same conversation
-  (Claude Code / Cursor; see [cli-sessions.md](cli-sessions.md)).
+  (Claude Code / Grok Build; see [cli-sessions.md](cli-sessions.md)).
   One-shot brains (API-key, demo, remote host, unsupported CLIs) get
   a context summary in the prompt instead: round x/y, the stated
   next step, and the partial result so far, with "do not redo work

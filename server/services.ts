@@ -427,7 +427,7 @@ const accountInFlight = new Map<string, Promise<{ account?: CliAccountInfo }>>()
 
 /**
  * Ask a CLI who is signed in. Verified commands (from each CLI's --help,
- * 2026-12-25): claude auth status; cursor-agent status/about; agy login
+ * 2026-12-25): claude auth status; agent/cursor-agent status/about (Grok Build legacy commands); agy login
  * --status, agy usage --json; opencode auth list. Gemini CLI has no
  * status command — account stays unknown, never guessed. No prompt is
  * sent, so no quota is spent. Model lists are probed separately below:
@@ -462,7 +462,10 @@ async function probeCliAccountNow(
     if (serviceId === 'claude-code') {
       const r = await runCliProbe(commandPath, ['auth', 'status']);
       result = { account: parseClaudeAuth(r.out) };
-    } else if (serviceId === 'cursor') {
+    } else if (
+      serviceId === 'grok' &&
+      /(^|[/\\])(agent|cursor-agent)(\.(cmd|bat|exe))?$/i.test(commandPath)
+    ) {
       const [status, about] = await Promise.all([
         runCliProbe(commandPath, ['status', '--format', 'json']),
         runCliProbe(commandPath, ['about', '--format', 'json']),
@@ -486,7 +489,7 @@ async function probeCliAccountNow(
       const r = await runCliProbe(commandPath, ['login', 'status']);
       result = { account: parseCodexLoginStatus(r.out, r.code) };
     }
-    // copilot / grok: no documented headless account-status command
+    // copilot / grok (current command): no documented headless account-status command
     // (Copilot shows quota only interactively; Grok's dashboard is a
     // TUI), so sign-in stays honestly unknown until a real task runs.
   } catch {
@@ -649,7 +652,7 @@ async function fetchCliModels(def: ServiceDef, config: AppConfig): Promise<Avail
       ? parseOpencodeModelList(r.out)
       : def.id === 'muse-code'
         ? parseMuseModelList(r.out)
-        : def.id === 'grok'
+        : def.id === 'grok' && !/(agent|cursor-agent)$/i.test(found.replace(/\.(cmd|bat|exe)$/i, ''))
           ? parseGrokModelList(r.out)
           : parseModelList(r.out);
   if (!r.ok || models.length === 0) {
@@ -917,7 +920,11 @@ function legacyServiceId(config: AppConfig): ServiceId | null {
   if (!setup) return null;
   if (setup.provider === 'demo') return 'demo';
   if (setup.provider === 'cli') {
-    return setup.cliKind === 'gemini' ? 'gemini-cli' : ((setup.cliKind ?? null) as ServiceId | null);
+    return setup.cliKind === 'gemini'
+      ? 'gemini-cli'
+      : setup.cliKind === 'cursor'
+        ? 'grok'
+        : ((setup.cliKind ?? null) as ServiceId | null);
   }
   const map: Record<string, ServiceId> = {
     openai: 'openai-api',
@@ -934,7 +941,18 @@ export function defaultBrainModelId(config: AppConfig, state: OfficeState): stri
 }
 
 function cliCommandFor(config: AppConfig, def: ServiceDef): string {
-  return config.adapters[def.adapter]?.command || def.command || '';
+  const configured =
+    config.adapters[def.adapter]?.command ||
+    // Grok Build was Cursor: a command configured under the old
+    // cursor adapter still counts for the merged service.
+    (def.id === 'grok' ? config.adapters.cursor?.command : undefined);
+  if (configured) return configured;
+  // Probe the current command first, then legacy names for the same
+  // product (grok, then agent / cursor-agent).
+  for (const candidate of [def.command, ...(def.alternateCommands ?? [])]) {
+    if (candidate && findOnPath(candidate)) return candidate;
+  }
+  return def.command || '';
 }
 
 export async function serviceStatuses(
@@ -1278,6 +1296,50 @@ export function migrateAssumedInternalMarks(store: Store, config: AppConfig): bo
     'config.migrated',
     `Cleared assumed internal mark (never explicitly chosen) for: ${cleared.join(', ')}`,
   );
+  store.save();
+  return true;
+}
+
+/**
+ * Cursor became Grok Build (2026-11-30) — one product, one entry.
+ * A connection/brain saved under the old cursor service moves to
+ * the merged grok service; employees pointing at svc-cursor follow.
+ * If both were joined, the grok record wins (it is the current
+ * name) and the duplicate cursor brain is removed. Runs once:
+ * afterwards no cursor record remains to migrate.
+ */
+export function migrateCursorServiceToGrok(store: Store, config: AppConfig): boolean {
+  const services = (config.services ?? {}) as Record<string, ServiceConnection | undefined>;
+  const legacy = services.cursor;
+  const hasLegacyBrain = store.state.models.some((m) => m.id === 'svc-cursor');
+  const employeesOnLegacy = store.state.employees.some(
+    (e) =>
+      e.defaultModelId === 'svc-cursor' ||
+      e.allowedModelIds.includes('svc-cursor') ||
+      e.fallbackModelIds.includes('svc-cursor'),
+  );
+  if (!legacy && !hasLegacyBrain && !employeesOnLegacy) return false;
+  if (legacy && !isJoined(services.grok)) {
+    services.grok = { ...legacy, ...services.grok, connectedAt: legacy.connectedAt };
+  }
+  delete services.cursor;
+  config.services = services as AppConfig['services'];
+  const def = serviceDef('grok')!;
+  if (isJoined(services.grok)) ensureBrainEntry(store.state, def, services.grok!);
+  for (const employee of store.state.employees) {
+    if (employee.defaultModelId === 'svc-cursor') moveEmployeeToBrain(employee, 'svc-grok');
+    employee.allowedModelIds = [
+      ...new Set(employee.allowedModelIds.map((m) => (m === 'svc-cursor' ? 'svc-grok' : m))),
+    ];
+    employee.fallbackModelIds = [
+      ...new Set(employee.fallbackModelIds.map((m) => (m === 'svc-cursor' ? 'svc-grok' : m))),
+    ];
+  }
+  if (store.state.defaultModelId === 'svc-cursor') store.state.defaultModelId = 'svc-grok';
+  if (config.defaultBrainModelId === 'svc-cursor') config.defaultBrainModelId = 'svc-grok';
+  store.state.models = store.state.models.filter((m) => m.id !== 'svc-cursor');
+  writeServicesToConfigFile(config);
+  store.audit('config.migrated', 'Cursor service merged into Grok Build (formerly Cursor)');
   store.save();
   return true;
 }

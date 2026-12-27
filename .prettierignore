@@ -7,3 +7,4 @@ site
 
 # Generated winget manifests keep winget-pkgs formatting
 packaging/winget
+Casks/

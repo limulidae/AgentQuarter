@@ -8,6 +8,7 @@ on:
     # still runs everything.
     paths-ignore:
       - 'site/**'
+      - 'Casks/**'
       - 'docs/**'
       - '**/*.md'
       - 'LICENSE'
@@ -15,6 +16,7 @@ on:
   pull_request:
     paths-ignore:
       - 'site/**'
+      - 'Casks/**'
       - 'docs/**'
       - '**/*.md'
       - 'LICENSE'

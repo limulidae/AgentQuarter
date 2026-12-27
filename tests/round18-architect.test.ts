@@ -52,7 +52,7 @@ test('#84 undo clears a specific model the plan set (and routine optionals)', ()
   const emp = store.state.employees.find((e) => e.defaultModelId === 'claude-sonnet' && !e.modelName);
   assert.ok(emp);
   const plan = planFor(store, [
-    { op: 'update_employee', id: emp.id, brainId: 'cursor-auto', modelName: 'grok-4.5' },
+    { op: 'update_employee', id: emp.id, brainId: 'grok', modelName: 'grok-4.5' },
   ]);
   assert.ok('ok' in apply(store, dir, plan));
   assert.equal(store.state.employees.find((e) => e.id === emp.id)?.modelName, 'grok-4.5');

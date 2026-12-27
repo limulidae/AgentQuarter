@@ -2,14 +2,13 @@ import type { AdapterKind } from './types.js';
 
 /**
  * The AI services a user can connect, in plain language. A user may connect
- * as many as they like at once (e.g. Claude Max + Cursor Pro + Antigravity
+ * as many as they like at once (e.g. Claude Max + Grok Build + Antigravity
  * + Gemini) and give different employees different brains. This catalog is
  * shared by the server (detection, connection storage) and the client
  * (subscription cards, wizard checklist, brain picker).
  */
 export type ServiceId =
   | 'claude-code'
-  | 'cursor'
   | 'antigravity'
   | 'gemini-cli'
   | 'opencode'
@@ -88,13 +87,7 @@ export const MODEL_LIST_TTL_MS = 5 * 60_000;
 /** Services whose current model list can be asked for live. */
 export function modelsSupported(def: ServiceDef): boolean {
   if (def.kind === 'api') return true;
-  return (
-    def.id === 'cursor' ||
-    def.id === 'antigravity' ||
-    def.id === 'opencode' ||
-    def.id === 'muse-code' ||
-    def.id === 'grok'
-  );
+  return def.id === 'antigravity' || def.id === 'opencode' || def.id === 'muse-code' || def.id === 'grok';
 }
 
 /**
@@ -136,6 +129,9 @@ export interface ServiceDef {
   adapter: AdapterKind;
   /** CLI executable name probed on PATH (cli kind only). */
   command?: string;
+  /** Legacy executable names for the same product, probed after
+   * `command` (Grok Build was Cursor: agent / cursor-agent). */
+  alternateCommands?: string[];
   /** One-line plain description, both languages. */
   descEn: string;
   descZh: string;
@@ -168,22 +164,6 @@ export const SERVICES: ServiceDef[] = [
     descZh: '你的 Claude 訂閱（Pro / Max），透過這台電腦上的 Claude Code。',
     howEn: 'Install Claude Code and sign in once — then press Add. No key to paste.',
     howZh: '裝好 Claude Code 並登入一次，然後按「加入」就好，不用貼金鑰。',
-  },
-  {
-    id: 'cursor',
-    kind: 'cli',
-    category: 'subscription',
-    aliases: ['cursor', 'composer'],
-    popularRank: 2,
-    name: 'Cursor',
-    icon: 'send',
-    modelId: 'svc-cursor',
-    adapter: 'cursor',
-    command: 'cursor-agent',
-    descEn: 'Your Cursor subscription, through the Cursor agent app on this computer.',
-    descZh: '你的 Cursor 訂閱，透過這台電腦上的 Cursor agent。',
-    howEn: 'Install the Cursor agent and sign in once — then press Add.',
-    howZh: '裝好 Cursor agent 並登入一次，然後按「加入」就好。',
   },
   {
     id: 'antigravity',
@@ -284,20 +264,22 @@ export const SERVICES: ServiceDef[] = [
     id: 'grok',
     kind: 'cli',
     category: 'subscription',
-    aliases: ['grok', 'grok build', 'xai', 'supergrok'],
-    popularRank: 8,
-    name: 'Grok Build',
+    aliases: ['grok', 'grok build', 'xai', 'supergrok', 'cursor', 'composer', 'agent', 'cursor-agent'],
+    popularRank: 2,
+    name: 'Grok Build (formerly Cursor)',
     icon: 'telescope',
     modelId: 'svc-grok',
     adapter: 'grok',
     command: 'grok',
+    alternateCommands: ['agent', 'cursor-agent'],
     descEn:
-      'Your Grok subscription (X Subscription / SuperGrok) through xAI’s Grok Build app on this computer.',
-    descZh: '你的 Grok 訂閱（X Subscription / SuperGrok），透過這台電腦上的 xAI Grok Build 執行。',
+      'Cursor became Grok Build — one product, one subscription (X Subscription). Through the grok app on this computer; the old agent / cursor-agent commands still work.',
+    descZh:
+      'Cursor 已改名 Grok Build——同一個產品、同一份訂閱（X Subscription）。透過這台電腦上的 grok 執行；舊的 agent / cursor-agent 指令也還能用。',
     howEn:
-      'Install Grok Build (curl -fsSL https://x.ai/cli/install.sh | bash; Windows: irm https://x.ai/cli/install.ps1 | iex) and sign in once with grok login — then press Add.',
+      'Install Grok Build (curl -fsSL https://x.ai/cli/unified/install.sh | bash; Windows: irm https://x.ai/cli/unified/install.ps1 | iex) and sign in once — then press Add. Already have the old agent / cursor-agent command? That counts too.',
     howZh:
-      '裝好 Grok Build（curl -fsSL https://x.ai/cli/install.sh | bash；Windows：irm https://x.ai/cli/install.ps1 | iex），用 grok login 登入一次，然後按「加入」。',
+      '裝好 Grok Build（curl -fsSL https://x.ai/cli/unified/install.sh | bash；Windows：irm https://x.ai/cli/unified/install.ps1 | iex）並登入一次，然後按「加入」。已經有 Cursor 的 agent / cursor-agent 也算。',
     outwardNeedsSetup: true,
   },
   {
@@ -477,6 +459,9 @@ export const SERVICES: ServiceDef[] = [
 ];
 
 export function serviceDef(id: string): ServiceDef | undefined {
+  // Cursor became Grok Build (2026-11-30): old clients/configs that
+  // still say "cursor" land on the one merged entry.
+  if (id === 'cursor') id = 'grok';
   return SERVICES.find((s) => s.id === id);
 }
 

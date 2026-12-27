@@ -234,13 +234,13 @@ test('#60 added services probe in parallel, not one slow CLI after another', asy
   // Both already added (as after a restart): first status call probes.
   config.services = {
     'claude-code': { connectedAt: new Date().toISOString() },
-    cursor: { connectedAt: new Date().toISOString() },
+    grok: { connectedAt: new Date().toISOString() },
   };
   const started = Date.now();
   const report = await serviceStatuses(config, store.state);
   const elapsed = Date.now() - started;
   assert.equal(report.services.find((s) => s.id === 'claude-code')!.account?.email, 'a@example.com');
-  assert.equal(report.services.find((s) => s.id === 'cursor')!.account?.email, 'a@example.com');
+  assert.equal(report.services.find((s) => s.id === 'grok')!.account?.email, 'a@example.com');
   // Sequential probing would take ~6s+ (version+account+models per
   // service, one service after the other, plus quarterd start);
   // parallel probing through quarterd stays well under that.

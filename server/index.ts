@@ -96,6 +96,7 @@ import {
   knownModelsForBrain,
   missingSpecificModels,
   migrateAssumedInternalMarks,
+  migrateCursorServiceToGrok,
   migrateLegacySetup,
   refreshServiceModels,
   restoreConnectedServiceBrains,
@@ -212,6 +213,7 @@ remoteHosts.init(
 // every card button works on the record it shows. A migration failure is
 // logged, not fatal: the legacy-aware status/test paths still work.
 try {
+  migrateCursorServiceToGrok(store, config);
   migrateLegacySetup(store, config);
 } catch (err) {
   console.error(`Legacy setup migration failed: ${String(err instanceof Error ? err.message : err)}`);
@@ -1094,7 +1096,6 @@ const SEED_BRAIN_IDS = new Set([
   'mock',
   'claude-sonnet',
   'claude-opus',
-  'cursor-auto',
   'antigravity',
   'gemini-flash',
   'internal-opencode',

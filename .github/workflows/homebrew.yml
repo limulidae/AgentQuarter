@@ -1,0 +1,62 @@
+name: Homebrew cask
+
+# The Mac install channel: this repo is its own Homebrew tap
+# (brew tap limulidae/agent-quarter <repo-url>), so every cask
+# change is verified the way a user hits it — tap, audit, real
+# brew install of the published release zip, launch smoke,
+# uninstall — on a macOS runner. The app is unsigned; CI installs
+# with --no-quarantine so the smoke can run headless, while users
+# get the honest Gatekeeper first-open steps in the caveats (the
+# cask never strips quarantine silently).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Casks/**'
+      - 'scripts/update-cask.mjs'
+      - '.github/workflows/homebrew.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: homebrew-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cask:
+    name: Tap, audit, install, launch, uninstall
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tap this checkout the way users tap the repo
+        run: |
+          set -euo pipefail
+          tap_dir="$(brew --repository)/Library/Taps/limulidae"
+          mkdir -p "$tap_dir"
+          ln -s "$GITHUB_WORKSPACE" "$tap_dir/homebrew-agent-quarter"
+          brew tap-info limulidae/agent-quarter
+      - name: Style and audit the cask
+        run: |
+          set -euo pipefail
+          brew style limulidae/agent-quarter
+          brew audit --cask --online limulidae/agent-quarter/agent-quarter
+      - name: Install from the tap (published release zip)
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/Applications"
+          brew install --cask --no-quarantine --appdir="$HOME/Applications" \
+            limulidae/agent-quarter/agent-quarter
+          test -d "$HOME/Applications/Agent Quarter.app"
+          brew list --cask --versions agent-quarter
+      - name: Launch smoke (bundled runtime, no system Node)
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          env -i HOME="$work/home" PATH=/usr/bin:/bin AQ_SMOKE=1 PORT=4695 \
+            "$HOME/Applications/Agent Quarter.app/Contents/MacOS/AgentQuarter"
+      - name: Uninstall leaves no app behind
+        run: |
+          set -euo pipefail
+          brew uninstall --cask agent-quarter
+          test ! -d "$HOME/Applications/Agent Quarter.app"

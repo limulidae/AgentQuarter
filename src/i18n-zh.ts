@@ -129,7 +129,7 @@ export const zh: Messages = {
   },
   quarterdDaemonTitle: '背景程式（quarterd）',
   quarterdDaemonBody:
-    '辦公室是主程式；quarterd 是這台電腦上的一個小背景程式，負責實際執行你已登入的 AI（Claude Code、Cursor…），並把關誰能用它。關掉這個分頁它還是會繼續跑。如果它停了，這台電腦的 AI 工作就會等——不會偷偷在背後跑。',
+    '辦公室是主程式；quarterd 是這台電腦上的一個小背景程式，負責實際執行你已登入的 AI（Claude Code、Grok Build…），並把關誰能用它。關掉這個分頁它還是會繼續跑。如果它停了，這台電腦的 AI 工作就會等——不會偷偷在背後跑。',
   quarterdDaemonState: {
     running: '執行中。',
     stopped: '已停止。這台電腦的 AI 工作會等到你重新啟動它。',
@@ -207,8 +207,7 @@ export const zh: Messages = {
   sessionActive: (runs) =>
     `進行中 — 這位員工和他的 AI 程式維持同一個延續對話（已做 ${runs} 件工作），會記得之前的工作。`,
   sessionNone: '還沒有 — 第一件工作會開啟一個延續對話，之後這位員工會記得之前的工作。',
-  sessionUnsupported:
-    '這個大腦不支援 — 每件工作各自獨立，不記得之前的工作。（延續對話支援 Claude Code 和 Cursor。）',
+  sessionUnsupported: '這個大腦不支援 — 每件工作各自獨立，不記得之前的工作。（延續對話支援 Claude Code。）',
   sessionConfidential: '機密工作有自己獨立的對話，不和一般工作共用。',
   sessionReset: '重置對話',
   sessionResetConfirm: '要重置這位員工的延續對話嗎？下一件工作會從全新對話開始，不記得之前的工作。',
@@ -309,7 +308,7 @@ export const zh: Messages = {
   approveDraft: '批准草稿並執行',
   approveMockDraft: '批准——先寫一份真的草稿',
   approveMockAddService: '先加入一個 AI 服務',
-  approveMockBlocked: '這個服務的草稿被擋下——先加入 Claude Code 或 Cursor',
+  approveMockBlocked: '這個服務的草稿被擋下——先加入 Claude Code',
   approveAgain: '重新批准',
   cancelTask: '取消任務',
   dispatchAgain: '重新派發',
@@ -535,7 +534,7 @@ export const zh: Messages = {
   wizCliPick: '這台電腦裝了哪個？',
   wizCliOutwardTag: '對外任務需額外設定',
   wizCliOutwardNote:
-    'Antigravity、Gemini CLI 和 OpenCode 可以直接做一般任務，但對外任務（寄信、留言、合併）需先做額外設定，因為它們的草稿階段預設被擋下。Claude Code 和 Cursor 則可直接用於對外任務。',
+    'Antigravity、Gemini CLI 和 OpenCode 可以直接做一般任務，但對外任務（寄信、留言、合併）需先做額外設定，因為它們的草稿階段預設被擋下。Claude Code 則可直接用於對外任務。',
   wizDemoBody: '先逛逛看。在你加入真的 AI 之前，員工的回答是假裝的。',
   wizCompanyTitle: '幫公司取個名字',
   wizCompanyLabel: '公司名稱',
@@ -565,7 +564,7 @@ export const zh: Messages = {
   provGemini: 'Google Gemini',
   provOpenrouter: 'OpenRouter（一把金鑰用很多 AI）',
   provCustom: '我自己的 AI 服務',
-  provCli: '我用 Claude Code / Cursor',
+  provCli: '我用 Claude Code / Grok Build',
   provDemo: '先看看 — 示範模式',
   tplSolo: '個人創作者',
   tplSoloDesc: '一位助理、一位寫手、一位研究員。',
@@ -754,7 +753,7 @@ export const zh: Messages = {
   orgHiddenReports: (n) => `下面還有 ${n} 人`,
   subsTitle: '你的 AI 訂閱',
   subsHint:
-    '把你已經付費的 AI 全部接上來——Claude、Cursor、Antigravity、Gemini、API 金鑰、公司自己的服務。它們同時上班，每個員工可以用不同的大腦。個人在本機使用，金鑰不離開這台電腦。',
+    '把你已經付費的 AI 全部接上來——Claude、Grok Build（原 Cursor）、Antigravity、Gemini、API 金鑰、公司自己的服務。它們同時上班，每個員工可以用不同的大腦。個人在本機使用，金鑰不離開這台電腦。',
   subsStep1: '選一個你有的服務',
   subsStep2: '按「加入」（只有 API 服務需要貼金鑰）',
   subsStep3: '在組織設定幫員工選大腦——或在下面設預設大腦',
@@ -901,13 +900,13 @@ export const zh: Messages = {
   archSend: '送出',
   archThinking: '思考中…（一次規劃呼叫）',
   archBrain: '規劃用的大腦',
-  archEx1: '建一個新聞部：主管用 Claude、兩個記者用 Cursor，平日早上 9 點巡邏新聞',
+  archEx1: '建一個新聞部：主管用 Claude、兩個記者用 Grok Build，平日早上 9 點巡邏新聞',
   archEx2: '辦公室改成霓虹夜城，屋頂招牌換我的名字',
   archEx3: '把我的一位員工移到另一個部門，順便換大腦',
   archEx4: '現在每個部門有誰？',
   archDemo:
     '示範模式開著，我沒辦法做真的計畫——示範回答是假裝的。先接上真的 AI 服務（或關掉示範模式），再告訴我想改什麼。',
-  archNoBrain: '還沒有可用的 AI 大腦。先接上 Claude Code、Cursor 或 API 服務，然後用講的告訴我想改什麼。',
+  archNoBrain: '還沒有可用的 AI 大腦。先接上 Claude Code、Grok Build 或 API 服務，然後用講的告訴我想改什麼。',
   archOpenServices: '打開 AI 服務',
   archPlanTimeout: '規劃大腦太久沒回答，我先不等了。什麼都沒改——再問一次，或換一個規劃大腦試試。',
   archPreviewTitle: (n: number) => `提案變更（${n} 項）——還沒套用`,

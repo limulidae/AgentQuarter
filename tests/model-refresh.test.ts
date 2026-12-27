@@ -75,7 +75,7 @@ test('model list cache: TTL serves cached, expiry and force re-probe the account
   const fake = fakeCursor(join(dir, 'bin'), config);
   fake.setModels('grok-4.5 - Grok 4.5\ncodex-5 - Codex 5\n');
 
-  const first = await refreshServiceModels(config, 'cursor', { force: true });
+  const first = await refreshServiceModels(config, 'grok', { force: true });
   assert.equal(first.ok, true);
   assert.deepEqual(
     first.models.map((m) => m.id),
@@ -87,7 +87,7 @@ test('model list cache: TTL serves cached, expiry and force re-probe the account
 
   // The lineup changes under the account; within the TTL we serve cache.
   fake.setModels('grok-4.7 - Grok 4.7\n');
-  const cached = await refreshServiceModels(config, 'cursor', { now: Date.now() + 60_000 });
+  const cached = await refreshServiceModels(config, 'grok', { now: Date.now() + 60_000 });
   assert.deepEqual(
     cached.models.map((m) => m.id),
     ['grok-4.5', 'codex-5'],
@@ -95,7 +95,7 @@ test('model list cache: TTL serves cached, expiry and force re-probe the account
   assert.equal(fake.calls(), 1);
 
   // Past the TTL the picker-open path re-probes and sees the new lineup.
-  const expired = await refreshServiceModels(config, 'cursor', {
+  const expired = await refreshServiceModels(config, 'grok', {
     now: Date.now() + MODEL_LIST_TTL_MS + 1000,
   });
   assert.deepEqual(
@@ -106,7 +106,7 @@ test('model list cache: TTL serves cached, expiry and force re-probe the account
 
   // Refresh button: force re-probes even inside the TTL.
   fake.setModels('grok-4.8 - Grok 4.8\n');
-  const forced = await refreshServiceModels(config, 'cursor', { force: true });
+  const forced = await refreshServiceModels(config, 'grok', { force: true });
   assert.deepEqual(
     forced.models.map((m) => m.id),
     ['grok-4.8'],
@@ -118,10 +118,10 @@ test('failed refresh keeps the stale list, labeled, with the reason', async () =
   const { config, dir } = makeWorld();
   const fake = fakeCursor(join(dir, 'bin'), config);
   fake.setModels('grok-4.5 - Grok 4.5\n');
-  await refreshServiceModels(config, 'cursor', { force: true });
+  await refreshServiceModels(config, 'grok', { force: true });
 
   writeFileSync(join(dir, 'bin', 'models-fail'), '1');
-  const failed = await refreshServiceModels(config, 'cursor', { force: true });
+  const failed = await refreshServiceModels(config, 'grok', { force: true });
   assert.equal(failed.ok, false);
   assert.equal(failed.stale, true);
   assert.match(failed.error ?? '', /did not return a model list/);
@@ -137,18 +137,18 @@ test('removed model: employee setting kept, warning with suggestions', async () 
   const { store, config, dir } = makeWorld();
   const fake = fakeCursor(join(dir, 'bin'), config);
   fake.setModels('grok-4.5 - Grok 4.5\ngrok-4.7 - Grok 4.7\ncodex-5 - Codex 5\n');
-  await connectService(store, config, { id: 'cursor' });
-  await awaitModelRefresh('cursor');
+  await connectService(store, config, { id: 'grok' });
+  await awaitModelRefresh('grok');
 
   const employee = store.state.employees[0];
-  employee.defaultModelId = 'svc-cursor';
+  employee.defaultModelId = 'svc-grok';
   employee.modelName = 'grok-4.5';
 
   // Grok 4.5 disappears from the account lineup.
   fake.setModels('grok-4.7 - Grok 4.7\ncodex-5 - Codex 5\n');
-  await refreshServiceModels(config, 'cursor', { force: true });
+  await refreshServiceModels(config, 'grok', { force: true });
   const report = await serviceStatuses(config, store.state);
-  const cursor = report.services.find((s) => s.id === 'cursor')!;
+  const cursor = report.services.find((s) => s.id === 'grok')!;
   assert.equal(cursor.missingEmployeeModels?.length, 1);
   assert.equal(cursor.missingEmployeeModels?.[0].modelName, 'grok-4.5');
   assert.equal(cursor.missingEmployeeModels?.[0].employeeName, employee.name);

@@ -80,7 +80,7 @@ test('status honesty: installed CLI is not "connected" until user connects it', 
   assert.equal(claude.account, undefined);
   assert.equal(report.verifiedCount, 0);
   assert.equal(report.joinedCount, 0);
-  const cursor = report.services.find((s) => s.id === 'cursor')!;
+  const cursor = report.services.find((s) => s.id === 'grok')!;
   assert.equal(cursor.status, 'not-installed');
 
   report = await connectService(store, config, { id: 'claude-code' });
@@ -103,8 +103,8 @@ test('status honesty: installed CLI is not "connected" until user connects it', 
 test('connecting a CLI that is not installed fails plainly, connects nothing', async () => {
   const { store, config } = makeWorld();
   config.adapters = { cursor: { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 } };
-  await assert.rejects(connectService(store, config, { id: 'cursor' }), /not found on this computer/);
-  assert.equal(config.services?.cursor, undefined);
+  await assert.rejects(connectService(store, config, { id: 'grok' }), /not found on this computer/);
+  assert.equal(config.services?.grok, undefined);
 });
 
 test('many services at once: two subscriptions + API key coexist; key only in local config', async () => {
@@ -115,7 +115,7 @@ test('many services at once: two subscriptions + API key coexist; key only in lo
     antigravity: { command: fakeCli(binDir, 'agy'), args: [], timeoutMs: 1000 },
   };
   await connectService(store, config, { id: 'claude-code' });
-  await connectService(store, config, { id: 'cursor' });
+  await connectService(store, config, { id: 'grok' });
   await connectService(store, config, { id: 'antigravity' });
   const report = await connectService(store, config, { id: 'openai-api', apiKey: FAKE_KEY });
   assert.equal(report.joinedCount, 4);
@@ -183,7 +183,7 @@ test('test button: CLI test spends no quota and says sign-in is unverified', asy
   assert.match(ok.message, /spent no quota/);
   assert.match(ok.message, /sign-in is only proven by a real task/);
   config.adapters = { cursor: { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 } };
-  const missing = await testService(config, { id: 'cursor' });
+  const missing = await testService(config, { id: 'grok' });
   assert.equal(missing.ok, false);
   assert.match(missing.message, /not found/);
 });
@@ -289,7 +289,7 @@ test('first real service becomes default brain, demo employees move onto it', as
   assert.ok(store.state.employees.every((e) => e.defaultModelId !== 'mock'));
   // A second service does not steal the default.
   config.adapters.cursor = { command: fakeCli(binDir, 'cursor-agent'), args: [], timeoutMs: 1000 };
-  const next = await connectService(store, config, { id: 'cursor' });
+  const next = await connectService(store, config, { id: 'grok' });
   assert.equal(next.defaultBrainModelId, 'svc-claude-code');
 });
 

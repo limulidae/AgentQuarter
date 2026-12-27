@@ -46,7 +46,7 @@ test('real catalog: popular first, aliases find services, 3 suggestions', () => 
   );
   assert.ok(filterCatalog(SERVICES, 'ollama', 'all').some((s) => s.id === 'custom'));
   assert.ok(filterCatalog(SERVICES, '公司', 'own').some((s) => s.id === 'custom'));
-  assert.equal(filterCatalog(SERVICES, '', 'subscription').length, 9);
+  assert.equal(filterCatalog(SERVICES, '', 'subscription').length, 8);
   assert.equal(filterCatalog(SERVICES, '', 'api').length, 6);
   const suggestions = popularSuggestions(SERVICES);
   assert.equal(suggestions.length, 3);

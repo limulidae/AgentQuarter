@@ -357,13 +357,13 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
       task.error = `Heads-up: ${routingError ?? 'No usable model'}. Fix the setup before this outward task can draft or execute.`;
     } else if (toolCapable.length === 0) {
       task.error = candidates.every((m) => m.adapter === 'mock')
-        ? `Heads-up: ${employee.name} only has Mock (demo), so this outward action cannot be executed yet and the draft will be pretend. Give the employee a CLI runtime (Claude Code or Cursor), then approve \u2014 a real draft will be written first.`
-        : `Heads-up: ${employee.name} runs on a chat-only AI service with no tools, so this outward action cannot be executed yet. The draft will wait until the employee gets a CLI runtime (Claude Code or Cursor).`;
+        ? `Heads-up: ${employee.name} only has Mock (demo), so this outward action cannot be executed yet and the draft will be pretend. Give the employee a CLI runtime (Claude Code or Grok Build), then approve \u2014 a real draft will be written first.`
+        : `Heads-up: ${employee.name} runs on a chat-only AI service with no tools, so this outward action cannot be executed yet. The draft will wait until the employee gets a CLI runtime (Claude Code or Grok Build).`;
     } else if (realDraftCapable.length === 0) {
       task.error =
         `Heads-up: ${employee.name}'s only tool-capable runtime(s) (${blockedDraftNames(config, candidates)}) ` +
         'have drafts blocked by default, because their draft tool restriction cannot be guaranteed, so this outward task cannot write a real draft yet. ' +
-        'Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give the employee Claude Code or Cursor.';
+        'Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give the employee Claude Code.';
     }
   }
   store.state.tasks.unshift(task);
@@ -1510,7 +1510,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
       const blocked = blockedDraftNames(config, candidates);
       returnToApproval(
         blocked
-          ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give this employee Claude Code or Cursor, then approve again \u2014 a real draft will be written first for your approval.`
+          ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give this employee Claude Code, then approve again \u2014 a real draft will be written first for your approval.`
           : `Demo mode: ${MOCK_DRAFT_WAITING}`,
         `"${task.title}" cannot execute a pretend demo draft yet; awaiting a fresh approval to write a real draft first`,
       );
@@ -1540,7 +1540,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
           ? realDraft
             ? 'This approved draft was written by a real AI, but only demo mode is available now, so nothing was sent. Your draft is preserved: reconnect your AI service, then approve again.'
             : `Demo mode: ${MOCK_DRAFT_WAITING}`
-          : `"${first?.name ?? 'This AI service'}" is a chat-only AI service with no tools, so it cannot actually send, comment, merge, or print. Nothing was performed. Give this employee a CLI runtime (Claude Code or Cursor), then approve again.`,
+          : `"${first?.name ?? 'This AI service'}" is a chat-only AI service with no tools, so it cannot actually send, comment, merge, or print. Nothing was performed. Give this employee a CLI runtime (Claude Code or Grok Build), then approve again.`,
         `"${task.title}" cannot execute yet (no tool-capable runtime); draft preserved, awaiting a fresh approval`,
       );
       return;
@@ -2438,7 +2438,7 @@ export function decideApproval(
     task.status = 'awaiting_approval';
     const blocked = blockedDraftNames(config, candidates);
     const waitingError = blocked
-      ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give this employee Claude Code or Cursor, then approve again \u2014 a real draft will be written first for your approval.`
+      ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give this employee Claude Code, then approve again \u2014 a real draft will be written first for your approval.`
       : routingError
         ? `Nothing was sent. This draft is pretend (demo), so it will never be executed as written. Fix the setup first (${routingError}), then approve again \u2014 a real draft will be written first for your approval.`
         : `Demo mode: ${MOCK_DRAFT_WAITING}`;

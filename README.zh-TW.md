@@ -44,36 +44,32 @@ Docker，下載的包裹裡什麼都有了。
    `~/.local/share/agent-quarter`，永遠不動：
 
    ```bash
-
+   curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+   echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+   sudo apt update && sudo apt install agent-quarter
    ```
-
-curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
-sudo apt update && sudo apt install agent-quarter
-
-````
 
 裝好後執行 `agent-quarter`（或在應用程式裡開 Agent Quarter）。
 想開機自動啟動：`systemctl --user enable --now agent-quarter`
 （unit 預設停用，安裝不會自動啟動任何東西）。
 
 3. **把你的 AI 訂閱全部接上來——有幾個接幾個。** 精靈把所有服務列成
-勾選清單：Claude Code、Cursor、Antigravity、Gemini CLI、Muse Code、Codex、GitHub Copilot、Grok Build、OpenCode、
-API 金鑰（OpenAI、Anthropic、Gemini、Meta Model API、Llama API、OpenRouter）、公司自己的 AI
-server，或先選 **示範模式** 逛逛。把你已經付費的全部勾起來；訂閱制
-按一下就連接（不用貼金鑰），API 服務才需要貼金鑰。接著選新員工的
-**預設大腦**。之後「AI 服務」分頁有同一組卡片，誠實顯示狀態
-（已驗證可用／已加入但未驗證／測試失敗／已安裝尚未加入／找不到
-程式——沒有證明就不會寫已連接）、測試按鈕、哪些員工在用，隨時可
-加入或移除，也能在組織設定幫不同員工選不同的大腦。訂閱的 model
-名單隨時在變，所以清單是即時向你的帳號查的（Cursor／
-Antigravity／OpenCode CLI，API 服務用 `GET /models`），快取五分鐘，
-隨時可按服務卡片或員工 model 選擇器裡的「更新 model 清單」重新查；
-選擇器開啟時若清單過期也會自動重查。員工選的 model 若從名單消失，
-會跳警告並給最接近的替代選項——設定絕不會被偷偷換掉。
+   勾選清單：Claude Code、Grok Build（原 Cursor）、Antigravity、Gemini CLI、Muse Code、Codex、GitHub Copilot、OpenCode、
+   API 金鑰（OpenAI、Anthropic、Gemini、Meta Model API、Llama API、OpenRouter）、公司自己的 AI
+   server，或先選 **示範模式** 逛逛。把你已經付費的全部勾起來；訂閱制
+   按一下就連接（不用貼金鑰），API 服務才需要貼金鑰。接著選新員工的
+   **預設大腦**。之後「AI 服務」分頁有同一組卡片，誠實顯示狀態
+   （已驗證可用／已加入但未驗證／測試失敗／已安裝尚未加入／找不到
+   程式——沒有證明就不會寫已連接）、測試按鈕、哪些員工在用，隨時可
+   加入或移除，也能在組織設定幫不同員工選不同的大腦。訂閱的 model
+   名單隨時在變，所以清單是即時向你的帳號查的（Grok Build／
+   Antigravity／OpenCode CLI，API 服務用 `GET /models`），快取五分鐘，
+   隨時可按服務卡片或員工 model 選擇器裡的「更新 model 清單」重新查；
+   選擇器開啟時若清單過期也會自動重查。員工選的 model 若從名單消失，
+   會跳警告並給最接近的替代選項——設定絕不會被偷偷換掉。
 4. **建立你的公司。** 選一個起步團隊（個人、小公司、新聞部、軟體團隊
-或空白），取好公司名字，就進到你的 3D 辦公室了。改名字、加部門、
-開樓層，然後派第一件工作。
+   或空白），取好公司名字，就進到你的 3D 辦公室了。改名字、加部門、
+   開樓層，然後派第一件工作。
 
 **第一次設定在本機，遠端登入在之後。** 你的辦公室住在自己的
 電腦裡，不在雲端，所以第一次設定必須在那台電腦完成：AI 訂閱
@@ -150,7 +146,7 @@ _正式版實機截圖，非示意圖。整間公司在一棟娃娃屋大樓裡�
 
 ## 給工程師
 
-Agent Quarter 把一群 AI agent 組成一間公司：漂亮的 3D 辦公室（多樓層、部門隔間、員工狀態）、完整組織圖（老闆 → 幕僚長 → 部門主管 → 員工），每個員工可以接不同 model——商用 CLI（Claude Code、Cursor、Antigravity、Gemini CLI、Muse Code、Codex、GitHub Copilot、Grok Build）、OpenCode，或公司內部的 OpenAI 相容 endpoint。員工會主動巡邏（收信、GitHub issues、bug system、code review、新聞），對外動作（寄信、留言、合併、列印）先進批准佇列。
+Agent Quarter 把一群 AI agent 組成一間公司：漂亮的 3D 辦公室（多樓層、部門隔間、員工狀態）、完整組織圖（老闆 → 幕僚長 → 部門主管 → 員工），每個員工可以接不同 model——商用 CLI（Claude Code、Grok Build（原 Cursor）、Antigravity、Gemini CLI、Muse Code、Codex、GitHub Copilot）、OpenCode，或公司內部的 OpenAI 相容 endpoint。員工會主動巡邏（收信、GitHub issues、bug system、code review、新聞），對外動作（寄信、留言、合併、列印）先進批准佇列。
 
 設計前提：**在本機跑，不需要 Docker / VM**，只要 Node ≥ 20 和你想用的 agent CLI。Server 只綁 `127.0.0.1`。
 
@@ -161,7 +157,7 @@ npm install
 npm run build
 npm start
 # 打開 http://127.0.0.1:4600
-````
+```
 
 `start.bat`／`start.command`／`start.sh` 做的就是這件事（檢查 Node ≥ 20、
 相依套件自上次安裝後有變更就重新安裝、原始碼自上次建置後有變更就重新建置），
@@ -209,19 +205,18 @@ OpenAI 用 `https://api.openai.com/v1`，OpenRouter 用 `https://openrouter.ai/a
 
 Adapter 是轉接頭：**一種 runtime 一個 adapter**，不是一個 model 一個。員工綁的是 model 目錄裡的一筆設定（adapter + model 名稱），可以隨時換：
 
-| Adapter             | 怎麼跑                                     | 備註                                                               |
-| ------------------- | ------------------------------------------ | ------------------------------------------------------------------ |
-| `mock`              | 內建假回報                                 | 開箱即用，驗證流程                                                 |
-| `claude-code`       | `claude -p {prompt} --model {model}`       | 需安裝並登入 Claude Code                                           |
-| `cursor`            | `cursor-agent -p {prompt} --model {model}` | 指令可在本機設定改                                                 |
-| `antigravity`       | `agy -p {prompt} --model {model}`          | 指令可在本機設定改                                                 |
-| `gemini`            | `gemini -p {prompt} --model {model}`       | 需安裝並登入 Gemini CLI                                            |
-| `opencode`          | `opencode run {prompt} --model {model}`    | 接公司內部 model 的主要路徑                                        |
-| `muse-code`         | `muse exec {prompt} --model {model}`       | Meta Muse Code 訂閱；執行時關閉 Contributor mode（內容不拿去訓練） |
-| `codex`             | `codex exec {prompt} --model {model}`      | ChatGPT 訂閱（Codex）；workspace-write 沙盒，草稿用 read-only 沙盒 |
-| `copilot`           | `copilot -p {prompt} --model {model}`      | GitHub Copilot 訂閱；model 名稱手動填（沒有可自動讀的清單）        |
-| `grok`              | `grok -p {prompt} --model {model}`         | Grok 訂閱（xAI Grok Build）                                        |
-| `openai-compatible` | `POST {endpoint}/chat/completions`         | endpoint 與金鑰只存本機                                            |
+| Adapter             | 怎麼跑                                  | 備註                                                                                      |
+| ------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `mock`              | 內建假回報                              | 開箱即用，驗證流程                                                                        |
+| `claude-code`       | `claude -p {prompt} --model {model}`    | 需安裝並登入 Claude Code                                                                  |
+| `antigravity`       | `agy -p {prompt} --model {model}`       | 指令可在本機設定改                                                                        |
+| `gemini`            | `gemini -p {prompt} --model {model}`    | 需安裝並登入 Gemini CLI                                                                   |
+| `opencode`          | `opencode run {prompt} --model {model}` | 接公司內部 model 的主要路徑                                                               |
+| `muse-code`         | `muse exec {prompt} --model {model}`    | Meta Muse Code 訂閱；執行時關閉 Contributor mode（內容不拿去訓練）                        |
+| `codex`             | `codex exec {prompt} --model {model}`   | ChatGPT 訂閱（Codex）；workspace-write 沙盒，草稿用 read-only 沙盒                        |
+| `copilot`           | `copilot -p {prompt} --model {model}`   | GitHub Copilot 訂閱；model 名稱手動填（沒有可自動讀的清單）                               |
+| `grok`              | `grok -p {prompt} --model {model}`      | Grok Build（原 Cursor）訂閱（X Subscription）；舊 `agent` / `cursor-agent` 指令也偵測得到 |
+| `openai-compatible` | `POST {endpoint}/chat/completions`      | endpoint 與金鑰只存本機                                                                   |
 
 **Model 路由**（server 端強制）：派工可指定 model，不指定用員工預設；主力失敗自動切備援清單。員工的允許清單、部門的 runtime 限制、機密任務只准內部 model，都在 server 端檢查，違規的指定會直接報錯，不會偷偷換掉。
 
@@ -245,10 +240,10 @@ Adapter 是轉接頭：**一種 runtime 一個 adapter**，不是一個 model �
 
 - **Routines**：排程自動派工（收信摘要、GitHub issues、code review、新聞巡邏已內建，預設停用）。「主動巡邏」分頁用看得懂的時間（「平日 9:00」）和視覺選擇器（頻率、時間、星期），原始 cron 只放在進階。時間以**伺服器時區**為準（頁面上會標示；「下次執行」由伺服器計算），因為巡邏就是在那個時間跑。永遠不會跑的排程（反向範圍、2 月 30 日）存檔時就會被拒絕；星期欄位 7 代表星期日。用開關啟用，或在卡片上立刻跑。員工實際能做什麼，取決於他的 runtime 工具（例如 Claude Code 的 MCP 連接器）。
 - **批准佇列（兩階段）**：對外動作（寄信、留言、合併、列印）先跑**草稿階段**，員工寫出確切草稿；佇列完整顯示草稿，你批准後才跑**執行階段**，拒絕則結束任務。絕不盲批。每階段都寫 audit log。
-- **草稿階段工具限制**（由 runtime 強制，不只靠提示詞）：mock 與 OpenAI 相容呼叫本身沒有工具。Claude Code 草稿唯讀執行：`--tools Read,Grep,Glob,Bash`、`--allowedTools` 只放唯讀工具與唯讀 `gh` 指令（`gh pr view/diff/list/checks`、`gh issue view/list`），讓 code review 草稿看得到 PR，另加 `--disallowedTools Edit Write NotebookEdit WebFetch WebSearch`、`--strict-mcp-config`、`--setting-sources ''`（不載入 user/project/local settings，allow 規則、hooks、plugins 無法放寬草稿）與 `--permission-mode dontAsk`（allowlist 以外一律拒絕；plan mode 對 Bash 不是唯讀，Claude Code 的 classifier 可能放行指令）——allowlist 可用本機設定 `draftReadOnlyTools` 覆寫。副作用：Claude 草稿不再自動載入 `CLAUDE.md`，只存在 Claude `settings.json` 的 API key 草稿也看不到（請改放 `adapters.claude-code.env`；一般的 `claude` 登入仍會讀）。Cursor 草稿用 `--mode ask --sandbox enabled`。Antigravity、Gemini 與 OpenCode 無法保證工具限制（Antigravity 的 allow 規則在每個模式都優先，plan 也不例外，且沒有已驗證可忽略使用者 settings 的方式；Gemini plan mode 是 preview；OpenCode 權限優先序與 MCP 覆蓋未文件化保證），所以它們的草稿階段**預設擋下**——在 `config.local.json` 設定唯讀的 `draftAdapters.<kind>` 指令，或明確把該 kind 列入 `acknowledgeDraftRisk` 接受風險。幫只有這類 runtime 的員工建立對外任務時會立刻警告，設定精靈也在 Antigravity、Gemini CLI 與 OpenCode 旁註明對外任務需這些額外設定（Claude Code 與 Cursor 可直接用）。草稿預設在員工工作目錄跑（有 allowlist 檢查），唯讀工具才有 repo context；設 `draftUseEmployeeWorkspace: false` 可改到 `data/draft-workspaces/` 隔離目錄。
+- **草稿階段工具限制**（由 runtime 強制，不只靠提示詞）：mock 與 OpenAI 相容呼叫本身沒有工具。Claude Code 草稿唯讀執行：`--tools Read,Grep,Glob,Bash`、`--allowedTools` 只放唯讀工具與唯讀 `gh` 指令（`gh pr view/diff/list/checks`、`gh issue view/list`），讓 code review 草稿看得到 PR，另加 `--disallowedTools Edit Write NotebookEdit WebFetch WebSearch`、`--strict-mcp-config`、`--setting-sources ''`（不載入 user/project/local settings，allow 規則、hooks、plugins 無法放寬草稿）與 `--permission-mode dontAsk`（allowlist 以外一律拒絕；plan mode 對 Bash 不是唯讀，Claude Code 的 classifier 可能放行指令）——allowlist 可用本機設定 `draftReadOnlyTools` 覆寫。副作用：Claude 草稿不再自動載入 `CLAUDE.md`，只存在 Claude `settings.json` 的 API key 草稿也看不到（請改放 `adapters.claude-code.env`；一般的 `claude` 登入仍會讀）。舊 Cursor 指令草稿用 `--mode ask --sandbox enabled`；合併後的 Grok Build 服務在唯讀姿態驗證前，草稿預設擋下。Antigravity、Gemini 與 OpenCode 無法保證工具限制（Antigravity 的 allow 規則在每個模式都優先，plan 也不例外，且沒有已驗證可忽略使用者 settings 的方式；Gemini plan mode 是 preview；OpenCode 權限優先序與 MCP 覆蓋未文件化保證），所以它們的草稿階段**預設擋下**——在 `config.local.json` 設定唯讀的 `draftAdapters.<kind>` 指令，或明確把該 kind 列入 `acknowledgeDraftRisk` 接受風險。幫只有這類 runtime 的員工建立對外任務時會立刻警告，設定精靈也在 Antigravity、Gemini CLI 與 OpenCode 旁註明對外任務需這些額外設定（Claude Code 可直接用）。草稿預設在員工工作目錄跑（有 allowlist 檢查），唯讀工具才有 repo context；設 `draftUseEmployeeWorkspace: false` 可改到 `data/draft-workspaces/` 隔離目錄。
 - **執行階段必須證明**：exit code 0 不是對外動作已發生的證據。執行提示詞要求最後一行 `AQ_RESULT: {"performed": true, "evidence": "<連結/id>"}`；沒有 `performed: true`，任務以 `needs_verification` 結束（永遠不標 `done`，也不自動換備援 model 重試，避免動作做兩次）。這是 agent 自報，不是獨立證明——請檢查 evidence，再到批准分頁選「已經發生了 — 標記完成」、「不做了 — 直接關閉」，或（只有確定沒發生時）「重新批准」同一份保留的草稿。示範模式的假草稿永遠不會被照樣執行：接上真的 AI 後批准它，會先寫一份真草稿讓你批准。執行階段中伺服器重啟也會以 `needs_verification` 結束（先確認）；已批准但還在排隊的任務則回到等待批准，因為什麼都還沒開始。如果根本沒有 runtime 能執行（純聊天 API 或示範模式），什麼都不會被嘗試：無工具的候選會被跳過、改用 CLI 備援；否則任務會回到等待批准並產生新的批准，讓你修好設定後重新批准。要讓員工真的能執行，在本機設定放行特定工具，例如 Claude Code：`"args": ["-p", "{prompt}", "--model", "{model}", "--allowedTools", "Bash(gh pr comment *)"]`。
 - **每日預算上限**：每位員工、每個部門都能設每日任務上限（組織設定 → 編輯員工／部門；0 = 不限；AI 建築師也能設）。計數是**估計派發次數**，不是 token 計費——服務商不回報每個任務的 token 成本——每個任務、每次交接、對外草稿／執行、每次備援嘗試各算一個，本地午夜重置。用量顯示在員工／部門卡片上，80% 提醒；到上限後新派發（包含巡邏，會跳過並在卡片上寫明原因；批准執行階段則維持待批准）會停下，直到調高上限、允許一次超限，或等明天。管控在主程式、派工給任何 runtime（本機 CLI/API 或經 quarterd／遠端執行的大腦）之前執行，遠端執行同樣計數與受限。上限會跟著匯出／匯入走，今日用量不會。
-- **延續 CLI 對話**：一位員工對應一個和他 AI 程式的延續對話，前提是該程式確實支援接續（Claude Code 與 Cursor，已用各自的 `--help` 查證；Antigravity／Gemini／OpenCode、Demo／API key 與遠端主機大腦則誠實地一件工作一個對話，員工卡片上會標明）。機密工作有自己獨立的對話，交接用接手員工自己的對話，換大腦、換部門或換工作資料夾都會重新開始。卡片顯示進行中／還沒有／不支援，並提供「重置對話」（限主鑰匙）；對話 id 永遠不離開這台電腦。詳見 [docs/cli-sessions.md](docs/cli-sessions.md)。
+- **延續 CLI 對話**：一位員工對應一個和他 AI 程式的延續對話，前提是該程式確實支援接續（Claude Code，已用它的 `--help` 查證；Antigravity／Gemini／OpenCode、Demo／API key 與遠端主機大腦則誠實地一件工作一個對話，員工卡片上會標明）。機密工作有自己獨立的對話，交接用接手員工自己的對話，換大腦、換部門或換工作資料夾都會重新開始。卡片顯示進行中／還沒有／不支援，並提供「重置對話」（限主鑰匙）；對話 id 永遠不離開這台電腦。詳見 [docs/cli-sessions.md](docs/cli-sessions.md)。
 - **同一員工一次一件**：派給同一員工的任務（手動、routine、批准執行階段）以 FIFO 排隊，狀態顯示 `queued`，不會同時共用一個資料夾跑兩件。不同員工仍平行。
 - **即時更新**：狀態變化經 WebSocket（`/api/ws`，遵守 `AQ_TOKEN`）推送；斷線自動重連，僅在斷線時以 15 秒輪詢備援。更新不會重置 3D 視角或洗掉表單草稿。
 
@@ -297,10 +292,10 @@ note。每位同事在上一位做完後接手，prompt 裡帶著之前的完整
 
 點 **用 AI 改公司**（或按 Cmd/Ctrl+J），直接講你想改什麼：
 
-- 「建一個新聞部：主管用 Claude、兩個記者用 Cursor，平日早上 9 點巡邏新聞」
+- 「建一個新聞部：主管用 Claude、兩個記者用 Grok Build，平日早上 9 點巡邏新聞」
 - 「辦公室改成霓虹夜城，屋頂招牌換我的名字」
 - 「改成星球的樣子」/「變成城堡」/「我要海盜船辦公室」
-- 「把 Kevin 移到工程部，大腦換成 Cursor」
+- 「把 Kevin 移到工程部，大腦換成 Grok Build」
 - 「現在工程部有誰？」
 
 AI 會先提案，在聊天裡顯示預覽差異——新部門、新增員工、主管關係、大腦/model、

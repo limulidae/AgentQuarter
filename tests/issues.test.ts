@@ -29,7 +29,7 @@ function makeWorld(setup: AppConfig['setup'] = null): { store: Store; config: Ap
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {
       'claude-code': { command: 'aq-nonexistent-binary-xyz', args: ['-p', '{prompt}'], timeoutMs: 5000 },
-      cursor: {
+      grok: {
         command: process.execPath,
         args: ['-e', 'console.log("second model ran")'],
         timeoutMs: 5000,
@@ -72,7 +72,7 @@ test('#7 outward execute failure does not fall back to another model', async () 
   task.draftIsMock = false;
   employee.defaultModelId = 'claude-sonnet';
   employee.allowedModelIds = store.state.models.map((m) => m.id);
-  employee.fallbackModelIds = ['cursor-auto'];
+  employee.fallbackModelIds = ['grok'];
   decideApproval(store, config, task.id, true);
   await waitFor(task, ['needs_verification', 'done', 'failed']);
   assert.equal(task.status, 'needs_verification');
@@ -249,10 +249,10 @@ test('#20 chat-only default with CLI fallback executes via the CLI (nothing atte
   apiModel.internal = false;
   employee.defaultModelId = apiModel.id;
   employee.allowedModelIds = store.state.models.map((m) => m.id);
-  // Cursor adapter in makeWorld prints "second model ran" (exit 0, no
+  // Grok adapter in makeWorld prints "second model ran" (exit 0, no
   // AQ_RESULT marker) — reaching it proves the tool-less default was
   // skipped before anything ran.
-  employee.fallbackModelIds = ['cursor-auto'];
+  employee.fallbackModelIds = ['grok'];
   decideApproval(store, config, task.id, true);
   await waitFor(task, ['needs_verification', 'done', 'failed', 'awaiting_approval']);
   assert.equal(task.status, 'needs_verification');
@@ -700,7 +700,7 @@ test('#29 outward task warns at creation when only draft-blocked runtimes exist'
   // Warning is present immediately at creation, before the draft fails.
   assert.ok(String(task.error).includes('drafts blocked by default'), String(task.error));
   assert.ok(String(task.error).includes('Antigravity'));
-  assert.ok(String(task.error).includes('Claude Code or Cursor'));
+  assert.ok(String(task.error).includes('give the employee Claude Code'));
   await waitFor(task, ['failed', 'awaiting_approval']);
   assert.equal(task.status, 'failed');
   assert.ok(String(task.error).includes('Draft phase blocked for antigravity'));
@@ -722,15 +722,15 @@ test('#29 chat-only warning no longer suggests Antigravity; CLI fallback clears 
     employeeId: employee.id,
     outward: true,
   });
-  assert.ok(String(chatTask.error).includes('Claude Code or Cursor'), String(chatTask.error));
+  assert.ok(String(chatTask.error).includes('Claude Code or Grok Build'), String(chatTask.error));
   assert.ok(!String(chatTask.error).includes('Antigravity'));
   await waitFor(chatTask, ['failed', 'awaiting_approval']);
-  // Antigravity default with a Cursor fallback can draft via Cursor, so
+  // Antigravity default with a Grok Build fallback + configured draft adapter, so
   // no blocked warning at creation.
   employee.defaultModelId = 'antigravity';
-  employee.fallbackModelIds = ['cursor-auto'];
+  employee.fallbackModelIds = ['grok'];
   config.draftAdapters = {
-    cursor: { command: process.execPath, args: ['-e', 'console.log("REAL DRAFT")'], timeoutMs: 5000 },
+    grok: { command: process.execPath, args: ['-e', 'console.log("REAL DRAFT")'], timeoutMs: 5000 },
   };
   const okTask = createTask(store, config, {
     title: 'comment on PR',

@@ -2,6 +2,8 @@ import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
 // cross-spawn resolves .cmd/.bat shims (npm-installed CLIs like gemini.cmd on
 // Windows) and quotes arguments safely; on POSIX it behaves like spawn.
 import { spawn } from 'cross-spawn';
+import { accessSync, constants } from 'node:fs';
+import { delimiter, join } from 'node:path';
 
 /**
  * quarterd's CLI runner — the ONLY place subscription CLIs are spawned.
@@ -56,7 +58,9 @@ export const DEFAULT_CLI_TEMPLATES: Record<string, CliTemplate> = {
     timeoutMs: 300_000,
     passEnv: ['COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'],
   },
-  // Grok Build (xAI): headless `-p`. --always-approve auto-approves
+  // Grok Build (formerly Cursor): headless `-p`. The unified CLI
+  // is `grok`; legacy `agent` / `cursor-agent` commands still work
+  // and are resolved at run time when `grok` is not on PATH. --always-approve auto-approves
   // tool executions (explicit deny rules still apply); without it a
   // headless run can stall on an approval nobody can answer.
   // --no-auto-update keeps automation from phoning home mid-task.
@@ -154,15 +158,16 @@ export function friendlyCliName(command: string): string {
       ?.replace(/\.(cmd|bat|exe)$/i, '') ?? command;
   const names: Record<string, string> = {
     claude: 'Claude Code',
-    'cursor-agent': 'Cursor',
-    cursor: 'Cursor',
+    'cursor-agent': 'Grok Build (formerly Cursor)',
+    cursor: 'Grok Build (formerly Cursor)',
+    agent: 'Grok Build (formerly Cursor)',
     agy: 'Antigravity',
     gemini: 'Gemini CLI',
     opencode: 'OpenCode',
     muse: 'Muse Code',
     codex: 'Codex',
     copilot: 'GitHub Copilot',
-    grok: 'Grok Build',
+    grok: 'Grok Build (formerly Cursor)',
   };
   return names[base] ?? base;
 }
@@ -486,6 +491,42 @@ export function classifyCliFailure(text: string): FailureKind | undefined {
   return undefined;
 }
 
+/**
+ * Grok Build was Cursor: the unified CLI is `grok`, but installs
+ * from before the rename only have `agent` / `cursor-agent`. When
+ * the template command is the default `grok` and it is not on
+ * PATH, fall back to a legacy name that is. A configured custom
+ * command is never rewritten.
+ */
+export function resolveGrokCommand(
+  command: string,
+  pathEnv: string = process.env.PATH ?? '',
+  platform: string = process.platform,
+): string {
+  if (command !== 'grok') return command;
+  const onPath = (name: string): boolean => {
+    const exts = platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : [''];
+    return pathEnv
+      .split(delimiter)
+      .filter(Boolean)
+      .some((dir) =>
+        exts.some((ext) => {
+          try {
+            accessSync(join(dir, name + ext), constants.X_OK);
+            return true;
+          } catch {
+            return false;
+          }
+        }),
+      );
+  };
+  if (onPath('grok')) return 'grok';
+  for (const legacy of ['agent', 'cursor-agent']) {
+    if (onPath(legacy)) return legacy;
+  }
+  return 'grok';
+}
+
 export function runCli(
   template: CliTemplate,
   vars: { prompt: string; model: string; cwd: string; employee: string; taskKey?: string },
@@ -503,7 +544,9 @@ export function runCli(
   const effectiveVars = promptViaStdin
     ? { ...vars, prompt: 'Read the full task instructions from stdin and follow them exactly.' }
     : vars;
-  const { command, args } = buildCommand(template, effectiveVars);
+  const built = buildCommand(template, effectiveVars);
+  const command = resolveGrokCommand(built.command);
+  const args = built.args;
   return new Promise((resolvePromise) => {
     let stdout = '';
     let stderr = '';
@@ -635,6 +678,7 @@ export const KNOWN_CLI_PROGRAMS = new Set([
   'claude',
   'cursor-agent',
   'cursor',
+  'agent',
   'agy',
   'gemini',
   'opencode',

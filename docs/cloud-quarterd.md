@@ -86,7 +86,7 @@ two modes:
 
 ## The idea in plain words
 
-Your AI subscriptions (Claude Code, Cursor, Antigravity…) are signed
+Your AI subscriptions (Claude Code, Grok Build (formerly Cursor), Antigravity…) are signed
 in on your own computer, and that login cannot move to a cloud
 server. So the remote office borrows them the cloudflared way:
 
@@ -94,7 +94,7 @@ server. So the remote office borrows them the cloudflared way:
 ┌─────────────────────────────┐         ┌──────────────────────────────┐
 │ Your computer (host)        │  dials  │ Remote office (server)       │
 │  quarterd ──────────────────┼── OUT ─►│  org chart, tasks, approvals │
-│  Claude Code / Cursor / …   │◄─ tasks │  dispatches work down tunnel │
+│  Claude Code / Grok Build / …   │◄─ tasks │  dispatches work down tunnel │
 │  (signed in, stays here)    │ results►│                              │
 └─────────────────────────────┘         └──────────────────────────────┘
 ```
@@ -274,7 +274,7 @@ draft 限制、continuation 機制（標記解析、輪數計數、取消）、h
 雲端版的作法：訂閱登入綁在你自己的電腦，搬不上雲端，所以在 host
 電腦跑 quarterd，像 cloudflared 一樣主動往外連到遠端辦公室（不用開
 port、不用 port forwarding）。遠端派工下來，quarterd 用本機已登入的
-Claude Code / Cursor 等 CLI 執行，結果傳回去；登入資訊永遠不離開
+Claude Code / Grok Build 等 CLI 執行，結果傳回去；登入資訊永遠不離開
 你的電腦。
 
 遠端 server 那一側也完成了：辦公室的連接畫面「在這裡用另一台電腦的

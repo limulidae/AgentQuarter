@@ -169,7 +169,7 @@ const en = {
   } as Record<string, string>,
   quarterdDaemonTitle: 'Background program (quarterd)',
   quarterdDaemonBody:
-    'The office is the main program; quarterd is a small background program on this computer that actually runs your signed-in AI (Claude Code, Cursor…) and guards who may use it. It keeps running when you close this tab. If it is stopped, AI work on this computer waits — nothing runs behind your back.',
+    'The office is the main program; quarterd is a small background program on this computer that actually runs your signed-in AI (Claude Code, Grok Build…) and guards who may use it. It keeps running when you close this tab. If it is stopped, AI work on this computer waits — nothing runs behind your back.',
   quarterdDaemonState: {
     running: 'Running.',
     stopped: 'Stopped. AI work on this computer will wait until you start it.',
@@ -251,7 +251,7 @@ const en = {
   sessionNone:
     'None yet — the first task starts one continuing conversation, so this employee remembers earlier work.',
   sessionUnsupported:
-    'Not available for this brain — each task runs on its own, with no memory of earlier tasks. (Continuing sessions work with Claude Code and Cursor.)',
+    'Not available for this brain — each task runs on its own, with no memory of earlier tasks. (Continuing sessions work with Claude Code.)',
   sessionConfidential: 'Confidential work keeps its own separate session.',
   sessionReset: 'Reset session',
   sessionResetConfirm:
@@ -358,7 +358,7 @@ const en = {
   approveDraft: 'Approve draft & execute',
   approveMockDraft: 'Approve — write a real draft first',
   approveMockAddService: 'Add an AI service first',
-  approveMockBlocked: 'Drafts are blocked for this service — add Claude Code or Cursor',
+  approveMockBlocked: 'Drafts are blocked for this service — add Claude Code',
   approveAgain: 'Approve again',
   cancelTask: 'Cancel task',
   dispatchAgain: 'Dispatch again',
@@ -674,7 +674,7 @@ const en = {
   wizCliPick: 'Which app is installed?',
   wizCliOutwardTag: 'outward tasks need extra settings',
   wizCliOutwardNote:
-    'Antigravity, Gemini CLI and OpenCode can do ordinary tasks right away, but outward tasks (send mail, comment, merge) need extra settings first, because their draft phase is blocked by default. Claude Code and Cursor work for outward tasks out of the box.',
+    'Antigravity, Gemini CLI and OpenCode can do ordinary tasks right away, but outward tasks (send mail, comment, merge) need extra settings first, because their draft phase is blocked by default. Claude Code works for outward tasks out of the box.',
   wizDemoBody: 'Look around first. Employees give pretend answers until you add a real AI.',
   wizCompanyTitle: 'Name your company',
   wizCompanyLabel: 'Company name',
@@ -704,7 +704,7 @@ const en = {
   provGemini: 'Google Gemini',
   provOpenrouter: 'OpenRouter (many AIs, one key)',
   provCustom: 'My own AI service',
-  provCli: 'I use Claude Code / Cursor',
+  provCli: 'I use Claude Code / Grok Build',
   provDemo: 'Just looking — demo mode',
   tplSolo: 'Solo creator',
   tplSoloDesc: 'An assistant, a writer, and a researcher.',
@@ -816,7 +816,7 @@ const en = {
   // AI subscriptions: many at once, plain language.
   subsTitle: 'Your AI subscriptions',
   subsHint:
-    'Connect every AI you already pay for — Claude, Cursor, Antigravity, Gemini, API keys, your own service. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys never leave it.',
+    'Connect every AI you already pay for — Claude, Grok Build (formerly Cursor), Antigravity, Gemini, API keys, your own service. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys never leave it.',
   subsStep1: 'Pick a service you have',
   subsStep2: 'Press Add (paste a key only for API services)',
   subsStep3: 'Give employees brains in Organization — or set a default below',
@@ -969,14 +969,14 @@ const en = {
   archSend: 'Send',
   archThinking: 'Thinking… (one planning call)',
   archBrain: 'Planning brain',
-  archEx1: 'Build a news department: a lead on Claude, two reporters on Cursor, weekday 9am news patrol',
+  archEx1: 'Build a news department: a lead on Claude, two reporters on Grok Build, weekday 9am news patrol',
   archEx2: 'Make the office night-neon and put my name on the roof sign',
   archEx3: 'Move one of my people to another department and switch their brain',
   archEx4: 'Who is in each department right now?',
   archDemo:
     'Demo mode is on, so I cannot make a real plan — demo answers are pretend. Connect a real AI service (or turn demo off), then tell me what to change.',
   archNoBrain:
-    'No usable AI brain yet. Connect Claude Code, Cursor, or an API service first — then just tell me what to change.',
+    'No usable AI brain yet. Connect Claude Code, Grok Build, or an API service first — then just tell me what to change.',
   archOpenServices: 'Open AI service',
   archPlanTimeout:
     'The planning brain took too long to answer, so I stopped waiting. Nothing was changed — ask again, or pick a different planning brain.',

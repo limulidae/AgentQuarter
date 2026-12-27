@@ -53,14 +53,10 @@ The download bundles everything it needs.
    `~/.local/share/agent-quarter` is never touched:
 
    ```bash
-
+   curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+   echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+   sudo apt update && sudo apt install agent-quarter
    ```
-
-curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
-sudo apt update && sudo apt install agent-quarter
-
-````
 
 Then run `agent-quarter` (or launch Agent Quarter from your
 apps). To start it at login instead:
@@ -68,34 +64,34 @@ apps). To start it at login instead:
 disabled; installing never auto-starts anything).
 
 3. **Connect your AI subscriptions — as many as you have.** The wizard
-shows every service as a checklist: Claude Code, Cursor, Antigravity,
-Gemini CLI, Muse Code, Codex, GitHub Copilot, Grok Build, OpenCode,
-API keys (OpenAI, Anthropic, Gemini,
-Meta Model API, Llama API, OpenRouter),
-your own company's AI server, or **demo mode** to look around first.
-Search or tick everything you already pay for; subscriptions connect with one
-press (no key to paste), API services ask for a pasted key. Then pick
-the **default brain** new employees start with. Later, the **AI
-service** tab shows only the services you joined — press
-**+ Add AI service** to search the full catalog by name or category
-(built to stay findable at 100+ connectors) — with honest status (verified
-working / added but not verified yet / test failed / installed but not
-added / program not found — nothing calls itself connected without
-proof), a Test button, and which employees use each service — add or
-remove any time,
-and give different employees different brains in Organization.
-Subscription model lineups change constantly, so model lists are
-probed live from your account (Cursor/Antigravity/OpenCode CLIs, or
-`GET /models` for API services), cached for five minutes, and can be
-refreshed any time with **Refresh models** on the service card or in
-the employee model picker; the picker also re-checks automatically
-when it opens on a stale list. If a model an employee uses disappears
-from the lineup, you get a warning with the closest alternatives —
-the setting is never swapped behind your back.
+   shows every service as a checklist: Claude Code, Grok Build (formerly Cursor), Antigravity,
+   Gemini CLI, Muse Code, Codex, GitHub Copilot, OpenCode,
+   API keys (OpenAI, Anthropic, Gemini,
+   Meta Model API, Llama API, OpenRouter),
+   your own company's AI server, or **demo mode** to look around first.
+   Search or tick everything you already pay for; subscriptions connect with one
+   press (no key to paste), API services ask for a pasted key. Then pick
+   the **default brain** new employees start with. Later, the **AI
+   service** tab shows only the services you joined — press
+   **+ Add AI service** to search the full catalog by name or category
+   (built to stay findable at 100+ connectors) — with honest status (verified
+   working / added but not verified yet / test failed / installed but not
+   added / program not found — nothing calls itself connected without
+   proof), a Test button, and which employees use each service — add or
+   remove any time,
+   and give different employees different brains in Organization.
+   Subscription model lineups change constantly, so model lists are
+   probed live from your account (Grok Build/Antigravity/OpenCode CLIs, or
+   `GET /models` for API services), cached for five minutes, and can be
+   refreshed any time with **Refresh models** on the service card or in
+   the employee model picker; the picker also re-checks automatically
+   when it opens on a stale list. If a model an employee uses disappears
+   from the lineup, you get a warning with the closest alternatives —
+   the setting is never swapped behind your back.
 4. **Build your company.** Pick a starter team (solo, small business,
-newsroom, software team, or blank), name your company, and you land in
-your 3D office. Rename people, add departments and floors, and dispatch
-your first task.
+   newsroom, software team, or blank), name your company, and you land in
+   your 3D office. Rename people, add departments and floors, and dispatch
+   your first task.
 
 **First setup is local; remote sign-in comes after.** Your office
 lives on your own computer, not in the cloud, so the first setup
@@ -198,7 +194,7 @@ palette included._
 
 ## For developers
 
-Agent Quarter turns a group of AI agents into a company: a polished 3D office (multiple floors, department pods, live employee status), a complete org chart (you → chief of staff → department leads → staff), and per-employee model assignment — commercial CLIs (Claude Code, Cursor, Antigravity, Gemini CLI, Muse Code, Codex, GitHub Copilot, Grok Build), OpenCode, or your company's internal OpenAI-compatible endpoint. Employees proactively patrol (email, GitHub issues, bug systems, code review, news), and outward actions (sending mail, commenting, merging, printing) wait in an approval queue.
+Agent Quarter turns a group of AI agents into a company: a polished 3D office (multiple floors, department pods, live employee status), a complete org chart (you → chief of staff → department leads → staff), and per-employee model assignment — commercial CLIs (Claude Code, Grok Build (formerly Cursor), Antigravity, Gemini CLI, Muse Code, Codex, GitHub Copilot), OpenCode, or your company's internal OpenAI-compatible endpoint. Employees proactively patrol (email, GitHub issues, bug systems, code review, news), and outward actions (sending mail, commenting, merging, printing) wait in an approval queue.
 
 Design premise: **runs locally, no Docker / VM required** — just Node ≥ 20 and the agent CLIs you want to use. The server binds to `127.0.0.1` only.
 
@@ -209,7 +205,7 @@ npm install
 npm run build
 npm start
 # open http://127.0.0.1:4600
-````
+```
 
 The `start.bat` / `start.command` / `start.sh` scripts do exactly this
 (check Node ≥ 20, install when dependencies changed since the last
@@ -258,19 +254,18 @@ Everything is configured in the web UI's **Organization** tab — no JSON editin
 
 An adapter is a connector: **one adapter per runtime kind**, not one per model. An employee is bound to a model-catalog entry (adapter + model name) and can be switched at any time:
 
-| Adapter             | How it runs                                | Notes                                                                                       |
-| ------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `mock`              | Built-in fake reports                      | Works out of the box, for validating the flow                                               |
-| `claude-code`       | `claude -p {prompt} --model {model}`       | Requires Claude Code installed and signed in                                                |
-| `cursor`            | `cursor-agent -p {prompt} --model {model}` | Command configurable in local config                                                        |
-| `antigravity`       | `agy -p {prompt} --model {model}`          | Command configurable in local config                                                        |
-| `gemini`            | `gemini -p {prompt} --model {model}`       | Requires Gemini CLI installed and signed in                                                 |
-| `opencode`          | `opencode run {prompt} --model {model}`    | Main path to a company-internal model                                                       |
-| `muse-code`         | `muse exec {prompt} --model {model}`       | Meta Muse Code subscription; runs with Contributor mode off (content not used for training) |
-| `codex`             | `codex exec {prompt} --model {model}`      | ChatGPT subscription via Codex; workspace-write sandbox, read-only sandbox for drafts       |
-| `copilot`           | `copilot -p {prompt} --model {model}`      | GitHub Copilot subscription; model name typed by hand (no headless list)                    |
-| `grok`              | `grok -p {prompt} --model {model}`         | Grok subscription via Grok Build (xAI)                                                      |
-| `openai-compatible` | `POST {endpoint}/chat/completions`         | Endpoint and key stay on your machine                                                       |
+| Adapter             | How it runs                             | Notes                                                                                                             |
+| ------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `mock`              | Built-in fake reports                   | Works out of the box, for validating the flow                                                                     |
+| `claude-code`       | `claude -p {prompt} --model {model}`    | Requires Claude Code installed and signed in                                                                      |
+| `antigravity`       | `agy -p {prompt} --model {model}`       | Command configurable in local config                                                                              |
+| `gemini`            | `gemini -p {prompt} --model {model}`    | Requires Gemini CLI installed and signed in                                                                       |
+| `opencode`          | `opencode run {prompt} --model {model}` | Main path to a company-internal model                                                                             |
+| `muse-code`         | `muse exec {prompt} --model {model}`    | Meta Muse Code subscription; runs with Contributor mode off (content not used for training)                       |
+| `codex`             | `codex exec {prompt} --model {model}`   | ChatGPT subscription via Codex; workspace-write sandbox, read-only sandbox for drafts                             |
+| `copilot`           | `copilot -p {prompt} --model {model}`   | GitHub Copilot subscription; model name typed by hand (no headless list)                                          |
+| `grok`              | `grok -p {prompt} --model {model}`      | Grok Build (formerly Cursor) subscription (X Subscription); legacy `agent` / `cursor-agent` commands detected too |
+| `openai-compatible` | `POST {endpoint}/chat/completions`      | Endpoint and key stay on your machine                                                                             |
 
 **Model routing** (enforced server-side): dispatch can specify a model, otherwise the employee's default is used; if the primary fails, the fallback list is tried automatically. Employee allowlists, department runtime restrictions, and "confidential tasks use internal models only" are all checked on the server — a violating assignment errors out instead of being silently swapped.
 
@@ -298,10 +293,10 @@ still works for ordinary tasks.
 
 - **Routines**: scheduled automatic dispatch (email digest, GitHub issues, code review, and news patrol are built in, disabled by default). The Routines tab shows human schedules ("Weekdays 9:00") with a visual picker — frequency, time, weekday chips; raw cron lives only under Advanced. Times are in the **server's time zone** (labelled on the page; "next run" is computed by the server), because that is when routines fire. Schedules that never run (reversed ranges, 30 February) are refused at save time; day-of-week 7 means Sunday. Enable with the switch or run now from the card. What an employee can actually do depends on their runtime's tools (e.g. Claude Code MCP connectors).
 - **Approval queue (two-phase)**: outward actions (sending mail, commenting, merging, printing) first run in **draft phase** — the agent produces the exact draft/plan; the queue shows it verbatim; approving runs the **execute phase** with the approved draft, rejecting ends the task. You never approve blind. Every phase is written to the audit log.
-- **Draft-phase tool restriction** (enforced by the runtime, not just the prompt): mock and OpenAI-compatible calls have no tools at all. Claude Code drafts run read-only with `--tools Read,Grep,Glob,Bash`, an `--allowedTools` list of the read tools plus read-only `gh` commands (`gh pr view/diff/list/checks`, `gh issue view/list`) so a code-review draft can see the PR, `--disallowedTools Edit Write NotebookEdit WebFetch WebSearch`, `--strict-mcp-config`, `--setting-sources ''` (no user/project/local settings are loaded, so allow rules, hooks, and plugins cannot widen the draft) and `--permission-mode dontAsk` (anything outside the allowlist is denied; plan mode is not read-only for Bash, since Claude Code's classifier can approve commands there) — allowlist overridable via `draftReadOnlyTools` in local config. Side effects: Claude drafts no longer auto-load `CLAUDE.md`, and an API key that exists only in Claude's `settings.json` is not seen by drafts (put it in `adapters.claude-code.env`; a normal `claude` login is still read). Cursor drafts use `--mode ask --sandbox enabled`. For Antigravity, Gemini and OpenCode, tool restriction cannot be guaranteed (Antigravity allow rules take precedence in every mode, plan included, with no verified way to ignore user settings; Gemini plan mode is preview; OpenCode permission precedence and MCP coverage are not documented as enforceable), so their draft phase is **blocked by default** — configure a read-only `draftAdapters.<kind>` command in `config.local.json`, or explicitly list the kind in `acknowledgeDraftRisk` there to accept the risk. Creating an outward task for an employee with only such runtimes warns immediately, and the setup wizard notes beside Antigravity, Gemini CLI and OpenCode that outward tasks need these extra settings (Claude Code and Cursor work out of the box). Drafts run in the employee workspace (allowlist-checked) so read-only tools have repo context; set `draftUseEmployeeWorkspace: false` to isolate drafts in `data/draft-workspaces/` instead.
+- **Draft-phase tool restriction** (enforced by the runtime, not just the prompt): mock and OpenAI-compatible calls have no tools at all. Claude Code drafts run read-only with `--tools Read,Grep,Glob,Bash`, an `--allowedTools` list of the read tools plus read-only `gh` commands (`gh pr view/diff/list/checks`, `gh issue view/list`) so a code-review draft can see the PR, `--disallowedTools Edit Write NotebookEdit WebFetch WebSearch`, `--strict-mcp-config`, `--setting-sources ''` (no user/project/local settings are loaded, so allow rules, hooks, and plugins cannot widen the draft) and `--permission-mode dontAsk` (anything outside the allowlist is denied; plan mode is not read-only for Bash, since Claude Code's classifier can approve commands there) — allowlist overridable via `draftReadOnlyTools` in local config. Side effects: Claude drafts no longer auto-load `CLAUDE.md`, and an API key that exists only in Claude's `settings.json` is not seen by drafts (put it in `adapters.claude-code.env`; a normal `claude` login is still read). Legacy Cursor-command drafts used `--mode ask --sandbox enabled`; the merged Grok Build service blocks drafts by default until its read-only posture is verified. For Antigravity, Gemini and OpenCode, tool restriction cannot be guaranteed (Antigravity allow rules take precedence in every mode, plan included, with no verified way to ignore user settings; Gemini plan mode is preview; OpenCode permission precedence and MCP coverage are not documented as enforceable), so their draft phase is **blocked by default** — configure a read-only `draftAdapters.<kind>` command in `config.local.json`, or explicitly list the kind in `acknowledgeDraftRisk` there to accept the risk. Creating an outward task for an employee with only such runtimes warns immediately, and the setup wizard notes beside Antigravity, Gemini CLI and OpenCode that outward tasks need these extra settings (Claude Code works out of the box). Drafts run in the employee workspace (allowlist-checked) so read-only tools have repo context; set `draftUseEmployeeWorkspace: false` to isolate drafts in `data/draft-workspaces/` instead.
 - **Execute phase must prove it**: exit code 0 is not proof an outward action happened. The execute prompt requires a final `AQ_RESULT: {"performed": true, "evidence": "<link/id>"}` line; without `performed: true` the task ends as `needs_verification` (never `done`, and never auto-retried on a fallback model, which could act twice). This is the agent's self-report, not independent proof — check the evidence, then in the Approvals tab choose **It already happened — mark as done**, **Close without doing it**, or **Approve again** (only if it did not happen) to re-approve the same preserved draft. A pretend demo draft is never executed as written: approving it after connecting a real service writes a real draft first for your approval. A server restart during the execute phase also ends as `needs_verification` (check first); an approved task that was only queued returns to awaiting approval, since nothing had started. If no runtime can execute at all (chat-only API or demo mode), nothing is attempted: tool-less candidates are skipped in favor of a CLI fallback, and otherwise the task returns to awaiting approval with a fresh approval so you can fix the setup and approve again. To let an employee actually perform actions, allow the specific tools in local config, e.g. Claude Code: `"args": ["-p", "{prompt}", "--model", "{model}", "--allowedTools", "Bash(gh pr comment *)"]`.
 - **Daily budget guardrails**: each employee and each department can have a daily task limit (Organization → edit employee/department; 0 = unlimited; the AI architect can set them too). The counter is **estimated task dispatches**, not token billing — providers do not report per-task token cost — and counts each task, each hand-off hop, each outward draft/execute phase, and each fallback attempt, resetting at local midnight. Usage shows on employee/department cards, with a warning at 80%; at the limit, new dispatches (including routine firings, which skip with the reason on their card, and approval execute phases, which stay pending) stop until you raise the limit, allow one dispatch over it, or tomorrow comes. Enforcement sits in the main program before work is handed to any runtime — local CLI/API or a brain executing through quarterd/remote — so remote execution is counted and capped the same way. Caps travel in config export/import; today's usage counts do not.
-- **Continuing CLI sessions**: one employee = one continuing conversation with their AI program, where that program verifiably supports resuming one (Claude Code and Cursor, checked against each CLI's own `--help`; Antigravity/Gemini/OpenCode, demo/API-key and remote-host brains honestly run one task at a time, labeled on the employee card). Confidential work keeps its own separate session, a handoff runs in the receiving employee's own session, and switching brain, department, or workspace starts fresh. The card shows active / none yet / not available and offers Reset session (master key only); session ids never leave this computer. Details: [docs/cli-sessions.md](docs/cli-sessions.md).
+- **Continuing CLI sessions**: one employee = one continuing conversation with their AI program, where that program verifiably supports resuming one (Claude Code, checked against its `--help`; Antigravity/Gemini/OpenCode, demo/API-key and remote-host brains honestly run one task at a time, labeled on the employee card). Confidential work keeps its own separate session, a handoff runs in the receiving employee's own session, and switching brain, department, or workspace starts fresh. The card shows active / none yet / not available and offers Reset session (master key only); session ids never leave this computer. Details: [docs/cli-sessions.md](docs/cli-sessions.md).
 - **One task per employee**: dispatches to the same employee (manual, routine, or approval execute phase) queue FIFO with visible `queued` status instead of running concurrently in one workspace. Different employees run in parallel.
 - **Live updates**: state changes are pushed over WebSocket (`/api/ws`, respecting `AQ_TOKEN`). The client reconnects with backoff and falls back to 15-second polling only while disconnected. Updates never reset the 3D camera or wipe form drafts.
 
@@ -386,10 +381,10 @@ is not a live terminal.
 
 Tap **Ask AI to redesign** (or press Cmd/Ctrl+J) and just say what you want:
 
-- "Build a news department: a lead on Claude, two reporters on Cursor, weekday 9am news patrol"
+- "Build a news department: a lead on Claude, two reporters on Grok Build, weekday 9am news patrol"
 - "Make the office night-neon and put my name on the roof sign"
 - "Turn the office into a planet" / "Make it a castle" / "Pirate ship office, please"
-- "Move Kevin to Engineering and switch his brain to Cursor"
+- "Move Kevin to Engineering and switch his brain to Grok Build"
 - "Who is in Engineering right now?"
 
 The AI proposes a structured plan and shows a preview diff in the chat — new
