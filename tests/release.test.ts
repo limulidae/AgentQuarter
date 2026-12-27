@@ -15,7 +15,9 @@ const read = (f: string) => readFileSync(join(root, f), 'utf8');
 test('#30: CI runs start.bat on Windows and start.command on macOS with a health + second-run check', () => {
   const ci = read('.github/workflows/ci.yml');
   assert.match(ci, /runs-on:\s*windows-latest/);
-  assert.match(ci, /runs-on:\s*macos-latest/);
+  // Pinned: macos-latest queues starved the job past its timeout
+  // (2026-12-27); macos-15 runners actually pick it up.
+  assert.match(ci, /runs-on:\s*macos-15/);
   assert.match(ci, /start\.bat/);
   assert.match(ci, /start\.command/);
   // Both jobs wait for the health endpoint and assert the second run is a
