@@ -112,6 +112,16 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
       },
       { id: 'claude-opus', name: 'Claude Opus', adapter: 'claude-code', model: 'opus', internal: false },
       { id: 'cursor-auto', name: 'Cursor', adapter: 'cursor', model: '', internal: false },
+      {
+        id: 'muse-spark',
+        name: 'Muse Spark',
+        adapter: 'muse-code',
+        model: 'muse-spark-1.3',
+        internal: false,
+      },
+      { id: 'codex', name: 'Codex', adapter: 'codex', model: '', internal: false },
+      { id: 'copilot', name: 'GitHub Copilot', adapter: 'copilot', model: '', internal: false },
+      { id: 'grok', name: 'Grok Build', adapter: 'grok', model: '', internal: false },
       { id: 'antigravity', name: 'Antigravity', adapter: 'antigravity', model: '', internal: false },
       {
         id: 'gemini-flash',

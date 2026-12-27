@@ -68,13 +68,27 @@ export const PROVIDER_LABELS: Record<SetupProvider, string> = {
   demo: 'Demo',
 };
 
-const CLI_KINDS: AdapterCliKind[] = ['claude-code', 'cursor', 'antigravity', 'gemini', 'opencode'];
+const CLI_KINDS: AdapterCliKind[] = [
+  'claude-code',
+  'cursor',
+  'antigravity',
+  'gemini',
+  'opencode',
+  'muse-code',
+  'codex',
+  'copilot',
+  'grok',
+];
 const CLI_LABELS: Record<AdapterCliKind, string> = {
   'claude-code': 'Claude Code',
   cursor: 'Cursor',
   antigravity: 'Antigravity',
   gemini: 'Gemini CLI',
   opencode: 'OpenCode',
+  'muse-code': 'Muse Code',
+  codex: 'Codex',
+  copilot: 'GitHub Copilot',
+  grok: 'Grok Build',
 };
 
 const API_PROVIDERS: SetupProvider[] = ['openai', 'anthropic', 'gemini', 'openrouter', 'custom'];
@@ -138,7 +152,18 @@ export function setupStatus(config: AppConfig, state: OfficeState): SetupStatus 
     companyCreated: hasExistingData(state),
     existingInstall: hasExistingData(state),
     draftCapableAdapters: (
-      ['claude-code', 'cursor', 'antigravity', 'gemini', 'opencode', 'openai-compatible'] as AdapterKind[]
+      [
+        'claude-code',
+        'cursor',
+        'antigravity',
+        'gemini',
+        'opencode',
+        'muse-code',
+        'codex',
+        'copilot',
+        'grok',
+        'openai-compatible',
+      ] as AdapterKind[]
     ).filter((adapter) => resolveDraftPlan(config, { adapter }).kind !== 'blocked'),
   };
   if (setup) {
@@ -201,7 +226,7 @@ export function resolveSetupInput(input: SetupInput, existing: SetupConfig | nul
     const cliKind = input.cliKind as AdapterCliKind | undefined;
     if (!cliKind || !CLI_KINDS.includes(cliKind)) {
       throw new Error(
-        'Please choose which installed CLI to use (Claude Code, Cursor, Antigravity, Gemini CLI, or OpenCode).',
+        'Please choose which installed CLI to use (Claude Code, Cursor, Antigravity, Gemini CLI, Muse Code, or OpenCode).',
       );
     }
     const cliModel = input.model?.trim() || undefined;

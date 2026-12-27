@@ -6,10 +6,10 @@ workflow uses this file as the GitHub Release body. -->
 
 Pick the file for your computer, unzip it, and double-click:
 
-- **Windows:** `AgentQuarter-0.3.2-win-x64.zip` → double-click `Agent Quarter.exe`
-- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.3.2-darwin-arm64.zip` → double-click `Agent Quarter.app`
-- **Mac (Intel):** `AgentQuarter-0.3.2-darwin-x64.zip` → double-click `Agent Quarter.app`
-- **Linux:** `AgentQuarter-0.3.2-linux-x64.tar.gz` → double-click `Agent Quarter`
+- **Windows:** `AgentQuarter-0.3.3-win-x64.zip` → double-click `Agent Quarter.exe`
+- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.3.3-darwin-arm64.zip` → double-click `Agent Quarter.app`
+- **Mac (Intel):** `AgentQuarter-0.3.3-darwin-x64.zip` → double-click `Agent Quarter.app`
+- **Linux:** `AgentQuarter-0.3.3-linux-x64.tar.gz` → double-click `Agent Quarter`
 
 Debian/Ubuntu (amd64) users can install with apt instead —
 our own signed repository, upgrades via `apt upgrade`:
@@ -66,9 +66,11 @@ beside it are named instead of guessed; copy the one you want
 folder yourself. Delete the old folder only once the office
 opens with your company.
 
-## What's new in 0.3.2
+## What's new in 0.3.3
 
-- **apt install for Debian/Ubuntu**: signed repository,
-  `agent-quarter` command, desktop entry, opt-in login
-  service. Company data stays in
-  `~/.local/share/agent-quarter`, untouched by apt.
+- **More AI services in the catalog**: Muse Code and the Meta
+  Model API, Codex (ChatGPT subscription), GitHub Copilot,
+  Grok Build (xAI), and the Llama API. Muse Code runs with
+  Contributor mode off, so your content is not used to train
+  Meta models. New services show as unverified until a real
+  task proves them on your computer.

@@ -13,6 +13,12 @@ export type ServiceId =
   | 'antigravity'
   | 'gemini-cli'
   | 'opencode'
+  | 'muse-code'
+  | 'codex'
+  | 'copilot'
+  | 'grok'
+  | 'meta-model-api'
+  | 'llama-api'
   | 'openai-api'
   | 'anthropic-api'
   | 'gemini-api'
@@ -82,7 +88,13 @@ export const MODEL_LIST_TTL_MS = 5 * 60_000;
 /** Services whose current model list can be asked for live. */
 export function modelsSupported(def: ServiceDef): boolean {
   if (def.kind === 'api') return true;
-  return def.id === 'cursor' || def.id === 'antigravity' || def.id === 'opencode';
+  return (
+    def.id === 'cursor' ||
+    def.id === 'antigravity' ||
+    def.id === 'opencode' ||
+    def.id === 'muse-code' ||
+    def.id === 'grok'
+  );
 }
 
 /**
@@ -208,11 +220,92 @@ export const SERVICES: ServiceDef[] = [
     outwardNeedsSetup: true,
   },
   {
+    id: 'muse-code',
+    kind: 'cli',
+    category: 'subscription',
+    aliases: ['muse', 'meta', 'muse spark', 'muse wonder', 'muse ember'],
+    popularRank: 5,
+    name: 'Muse Code',
+    icon: 'orbit',
+    modelId: 'svc-muse-code',
+    adapter: 'muse-code',
+    command: 'muse',
+    descEn:
+      'Your Muse Code subscription from Meta (Muse Spark / Wonder / Ember), through the muse app on this computer. Agent Quarter runs it with Contributor mode off, so your content is not used to train Meta models.',
+    descZh:
+      '你的 Meta Muse Code 訂閱（Muse Spark / Wonder / Ember），透過這台電腦上的 muse。Agent Quarter 執行時會關閉 Contributor mode，你的內容不會被拿去訓練 Meta 的 model。',
+    howEn:
+      'Install Muse Code (curl -fsSL https://dev.meta.ai/install.sh | bash; Windows: irm https://dev.meta.ai/install.ps1 | iex) and sign in once — then press Add. Note: Muse Code subscriptions default to Contributor mode (Meta may train on your content in exchange for more usage); Agent Quarter passes --contributor-mode off on every run, and you can also turn it off for good in muse /settings.',
+    howZh:
+      '裝好 Muse Code（curl -fsSL https://dev.meta.ai/install.sh | bash；Windows：irm https://dev.meta.ai/install.ps1 | iex）並登入一次，然後按「加入」。注意：Muse Code 訂閱預設開啟 Contributor mode（Meta 可用你的內容訓練 model，換取更多用量）；Agent Quarter 每次執行都會加上 --contributor-mode off，你也可以在 muse 的 /settings 裡永久關閉。',
+    outwardNeedsSetup: true,
+  },
+  {
+    id: 'codex',
+    kind: 'cli',
+    category: 'subscription',
+    aliases: ['codex', 'openai codex', 'chatgpt'],
+    popularRank: 6,
+    name: 'Codex',
+    icon: 'code',
+    modelId: 'svc-codex',
+    adapter: 'codex',
+    command: 'codex',
+    descEn:
+      'Your ChatGPT subscription through OpenAI’s Codex app on this computer. Runs sandboxed to the employee’s workspace.',
+    descZh: '你的 ChatGPT 訂閱，透過這台電腦上的 OpenAI Codex 執行，沙盒限制在員工的工作目錄內。',
+    howEn:
+      'Install Codex (npm install -g @openai/codex) and sign in once with codex login — then press Add. Leave the model empty to use Codex’s own default; ChatGPT sign-in and API-key sign-in allow different model names.',
+    howZh:
+      '裝好 Codex（npm install -g @openai/codex），用 codex login 登入一次，然後按「加入」。model 留空就用 Codex 自己的預設；ChatGPT 登入和 API key 登入能用的 model 名稱不一樣。',
+    outwardNeedsSetup: true,
+  },
+  {
+    id: 'copilot',
+    kind: 'cli',
+    category: 'subscription',
+    aliases: ['copilot', 'github copilot', 'github'],
+    popularRank: 7,
+    name: 'GitHub Copilot',
+    icon: 'cloud',
+    modelId: 'svc-copilot',
+    adapter: 'copilot',
+    command: 'copilot',
+    descEn:
+      'Your GitHub Copilot subscription through the copilot app on this computer, with access to several providers’ models.',
+    descZh: '你的 GitHub Copilot 訂閱，透過這台電腦上的 copilot 執行，可以用多家公司的 model。',
+    howEn:
+      'Install Copilot (npm install -g @github/copilot) and sign in once with copilot login — then press Add. Leave the model empty for Copilot’s default, or type a model name from /model inside copilot; there is no headless model list to read automatically.',
+    howZh:
+      '裝好 Copilot（npm install -g @github/copilot），用 copilot login 登入一次，然後按「加入」。model 留空用 Copilot 預設，或填 copilot 裡 /model 看到的名稱；它沒有可以自動讀取的 model 清單。',
+    outwardNeedsSetup: true,
+  },
+  {
+    id: 'grok',
+    kind: 'cli',
+    category: 'subscription',
+    aliases: ['grok', 'grok build', 'xai', 'supergrok'],
+    popularRank: 8,
+    name: 'Grok Build',
+    icon: 'telescope',
+    modelId: 'svc-grok',
+    adapter: 'grok',
+    command: 'grok',
+    descEn:
+      'Your Grok subscription (X Subscription / SuperGrok) through xAI’s Grok Build app on this computer.',
+    descZh: '你的 Grok 訂閱（X Subscription / SuperGrok），透過這台電腦上的 xAI Grok Build 執行。',
+    howEn:
+      'Install Grok Build (curl -fsSL https://x.ai/cli/install.sh | bash; Windows: irm https://x.ai/cli/install.ps1 | iex) and sign in once with grok login — then press Add.',
+    howZh:
+      '裝好 Grok Build（curl -fsSL https://x.ai/cli/install.sh | bash；Windows：irm https://x.ai/cli/install.ps1 | iex），用 grok login 登入一次，然後按「加入」。',
+    outwardNeedsSetup: true,
+  },
+  {
     id: 'opencode',
     kind: 'cli',
     category: 'subscription',
     aliases: ['opencode', 'open code', 'internal', '公司'],
-    popularRank: 8,
+    popularRank: 12,
     name: 'OpenCode',
     icon: 'code',
     modelId: 'svc-opencode',
@@ -229,7 +322,7 @@ export const SERVICES: ServiceDef[] = [
     kind: 'api',
     category: 'api',
     aliases: ['openai', 'chatgpt', 'gpt'],
-    popularRank: 5,
+    popularRank: 9,
     name: 'OpenAI API',
     icon: 'brain',
     modelId: 'svc-openai-api',
@@ -248,7 +341,7 @@ export const SERVICES: ServiceDef[] = [
     kind: 'api',
     category: 'api',
     aliases: ['anthropic', 'claude', 'api'],
-    popularRank: 6,
+    popularRank: 10,
     name: 'Anthropic API',
     icon: 'sparkle',
     modelId: 'svc-anthropic-api',
@@ -267,7 +360,7 @@ export const SERVICES: ServiceDef[] = [
     kind: 'api',
     category: 'api',
     aliases: ['gemini', 'google', 'ai studio'],
-    popularRank: 7,
+    popularRank: 11,
     name: 'Google Gemini API',
     icon: 'star',
     modelId: 'svc-gemini-api',
@@ -286,7 +379,7 @@ export const SERVICES: ServiceDef[] = [
     kind: 'api',
     category: 'api',
     aliases: ['openrouter', 'router', 'many models'],
-    popularRank: 9,
+    popularRank: 13,
     name: 'OpenRouter',
     icon: 'swap',
     modelId: 'svc-openrouter',
@@ -301,11 +394,58 @@ export const SERVICES: ServiceDef[] = [
     modelSuggestions: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4.5', 'google/gemini-2.5-flash'],
   },
   {
+    id: 'meta-model-api',
+    kind: 'api',
+    category: 'api',
+    aliases: ['meta', 'muse', 'model api', 'muse spark', 'muse wonder', 'muse ember'],
+    popularRank: 14,
+    name: 'Meta Model API',
+    icon: 'brain',
+    modelId: 'svc-meta-model-api',
+    adapter: 'openai-compatible',
+    descEn:
+      'Meta Muse models by API key, pay-per-use: Muse Spark 1.3 ($1.25/$4.25 per 1M tokens), Muse Wonder 1.0 ($4/$20), Muse Ember 1.1 ($0.07/$0.35). Separate from a Muse Code subscription.',
+    descZh:
+      '用 API 金鑰使用 Meta Muse model，按用量付費：Muse Spark 1.3（每 1M tokens $1.25/$4.25）、Muse Wonder 1.0（$4/$20）、Muse Ember 1.1（$0.07/$0.35）。跟 Muse Code 訂閱是分開的。',
+    howEn: 'Paste your Model API key (the MODEL_API_KEY from dev.meta.ai). It stays on this computer.',
+    howZh: '貼上你的 Model API 金鑰（dev.meta.ai 的 MODEL_API_KEY），只存在這台電腦。',
+    keyUrl: 'https://dev.meta.ai',
+    baseUrl: 'https://api.meta.ai/v1',
+    defaultModel: 'muse-spark-1.3',
+    modelSuggestions: ['muse-spark-1.3', 'muse-wonder-1.0', 'muse-ember-1.1'],
+  },
+  {
+    id: 'llama-api',
+    kind: 'api',
+    category: 'api',
+    aliases: ['llama', 'llama api', 'meta llama', 'maverick', 'scout'],
+    popularRank: 15,
+    name: 'Llama API',
+    icon: 'sprout',
+    modelId: 'svc-llama-api',
+    adapter: 'openai-compatible',
+    descEn:
+      'Meta’s open-weight Llama models by API key, pay-per-use: Llama 4 Maverick and Scout, Llama 3.3 70B and 8B. Separate from Muse and from a Muse Code subscription.',
+    descZh:
+      '用 API 金鑰使用 Meta 開源權重的 Llama model，按用量付費：Llama 4 Maverick、Scout、Llama 3.3 70B 與 8B。跟 Muse、Muse Code 訂閱是分開的。',
+    howEn: 'Paste your Llama API key (the LLAMA_API_KEY from llama.com). It stays on this computer.',
+    howZh: '貼上你的 Llama API 金鑰（llama.com 的 LLAMA_API_KEY），只存在這台電腦。',
+    keyUrl: 'https://www.llama.com',
+    baseUrl: 'https://api.llama.com/compat/v1',
+    defaultModel: 'Llama-4-Maverick-17B-128E-Instruct-FP8',
+    modelSuggestions: [
+      'Llama-4-Maverick-17B-128E-Instruct-FP8',
+      'Llama-4-Scout-17B-16E-Instruct-FP8',
+      'Llama-3.3-70B-Instruct',
+      'Llama-3.3-8B-Instruct',
+    ],
+  },
+  {
     id: 'custom',
     kind: 'api',
     category: 'own',
     aliases: ['custom', 'ollama', 'local', 'internal', 'company', '公司', '內部', '自己的'],
-    popularRank: 10,
+    popularRank: 16,
     name: 'My own AI service',
     nameZh: '我自己的 AI 服務',
     icon: 'home',
@@ -323,7 +463,7 @@ export const SERVICES: ServiceDef[] = [
     kind: 'demo',
     category: 'demo',
     aliases: ['demo', 'pretend', '示範', '假裝'],
-    popularRank: 11,
+    popularRank: 17,
     name: 'Demo',
     nameZh: '示範模式',
     icon: 'mask',

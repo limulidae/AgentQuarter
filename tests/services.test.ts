@@ -211,6 +211,10 @@ test('fresh seed: zero joined, zero verified — seed brains are not connections
     antigravity: { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 },
     gemini: { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 },
     opencode: { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 },
+    'muse-code': { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 },
+    codex: { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 },
+    copilot: { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 },
+    grok: { command: 'definitely-not-installed-xyz', args: [], timeoutMs: 1000 },
   };
   const report = await serviceStatuses(config, store.state);
   assert.equal(report.verifiedCount, 0);

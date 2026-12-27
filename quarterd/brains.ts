@@ -26,6 +26,10 @@ export const CLI_ADAPTER_KINDS: AdapterKind[] = [
   'antigravity',
   'gemini',
   'opencode',
+  'muse-code',
+  'codex',
+  'copilot',
+  'grok',
 ];
 
 export interface BrainRegistryInput extends DraftConfig {

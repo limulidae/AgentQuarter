@@ -265,6 +265,119 @@ export function parseOpencodeAuth(out: string): CliAccountInfo | undefined {
   return { signedIn: n > 0, providers: providers.length ? providers : undefined };
 }
 
+/**
+ * `muse usage --json` (Muse Code 1.4.13+): subscription allowance
+ * without a model turn. The exact schema is not documented in the
+ * CLI help available when this was written, so parsing is defensive:
+ * plan name, email, and 5-hour/weekly windows are read only when
+ * they appear in recognizable shapes; anything else stays unknown
+ * rather than guessed. A pay-as-you-go account reports no
+ * subscription — that is signed-in evidence, not a fake 0% bar.
+ */
+export function parseMuseUsage(out: string, code: number | null): CliAccountInfo | undefined {
+  const d = parseJsonLoose(out);
+  if (!d) {
+    if (/not (logged|signed) in|sign in|login required/i.test(out)) return { signedIn: false };
+    return undefined;
+  }
+  const plan = str(d.plan) ?? str(d.planName) ?? str(d.subs_tier_name) ?? str(d.tier) ?? str(d.subscription);
+  const email = str(d.email) ?? out.match(EMAIL_RE)?.[0];
+  const quota: NonNullable<CliAccountInfo['quota']> = [];
+  const windows = (d.windows ?? d.usage ?? d.limits) as unknown;
+  const rows: Record<string, unknown>[] = Array.isArray(windows)
+    ? (windows as Record<string, unknown>[])
+    : windows && typeof windows === 'object'
+      ? Object.entries(windows as Record<string, unknown>).map(([name, v]) => ({
+          name,
+          ...(v && typeof v === 'object' ? (v as Record<string, unknown>) : {}),
+        }))
+      : [];
+  for (const row of rows) {
+    const label = str(row.name) ?? str(row.label) ?? str(row.window);
+    if (!label) continue;
+    let remainingPercent: number | undefined;
+    if (typeof row.remainingPercent === 'number') remainingPercent = Math.round(row.remainingPercent);
+    else if (typeof row.remaining_fraction === 'number')
+      remainingPercent = Math.round(row.remaining_fraction * 100);
+    else if (typeof row.usedPercent === 'number') remainingPercent = 100 - Math.round(row.usedPercent);
+    else if (typeof row.used === 'number' && typeof row.limit === 'number' && row.limit > 0)
+      remainingPercent = Math.round((1 - row.used / row.limit) * 100);
+    quota.push({
+      label,
+      remainingPercent,
+      resetsAt: str(row.resetsAt) ?? str(row.resets_at) ?? str(row.reset_time),
+    });
+  }
+  const signedIn =
+    typeof d.signedIn === 'boolean'
+      ? d.signedIn
+      : typeof d.loggedIn === 'boolean'
+        ? d.loggedIn
+        : code === 0 && Boolean(plan || email || quota.length)
+          ? true
+          : undefined;
+  if (signedIn === undefined) return undefined;
+  if (!signedIn) return { signedIn: false };
+  return { signedIn: true, email, plan, quota: quota.length ? quota : undefined };
+}
+
+/**
+ * `muse exec --list-models`: model ids, one per line or "id - Label"
+ * (output shape not verified against a real CLI yet — accept both,
+ * and only ids in the muse-* family shape the catalog uses).
+ */
+export function parseMuseModelList(out: string): AvailableModel[] {
+  const models: AvailableModel[] = [];
+  for (const line of out.split('\n')) {
+    const m =
+      line.trim().match(/^(muse-[\w.-]+)(?:\s+-\s+|\t|\s{2,})(.+)$/) ?? line.trim().match(/^(muse-[\w.-]+)$/);
+    if (!m) continue;
+    if (!models.some((x) => x.id === m[1])) {
+      models.push({ id: m[1], label: (m[2] ?? m[1]).replace(/\s*\(current.*$/i, '').trim() });
+    }
+  }
+  return models;
+}
+
+/**
+ * `codex login status` (verified against codex-cli 0.164.0 on the
+ * dev box, signed out): prints "Not logged in" and exits 1; signed
+ * in it prints "Logged in using ChatGPT" or "Logged in using an API
+ * key - sk-***". No quota/plan is reported by this command, so none
+ * is shown. The masked key fragment is never surfaced.
+ */
+export function parseCodexLoginStatus(out: string, code: number | null): CliAccountInfo | undefined {
+  if (/not logged in/i.test(out)) return { signedIn: false };
+  const m = out.match(/logged in using (.+)/i);
+  if (m) {
+    const how = m[1].trim();
+    return {
+      signedIn: true,
+      plan: /chatgpt/i.test(how) ? 'ChatGPT' : /api key/i.test(how) ? 'API key' : undefined,
+    };
+  }
+  if (code === 0 && /logged in/i.test(out)) return { signedIn: true };
+  return undefined;
+}
+
+/**
+ * `grok models`: models the account can use. Output shape not
+ * verified against a real CLI yet — accept "id - Label", tab, or a
+ * bare grok-* id per line, nothing else.
+ */
+export function parseGrokModelList(out: string): AvailableModel[] {
+  const models: AvailableModel[] = [];
+  for (const line of out.split('\n')) {
+    const t = line.trim().replace(/^[*-]\s+/, '');
+    const m = t.match(/^(grok[\w.-]*)(?:\s+-\s+|\t|\s{2,})(.+)$/) ?? t.match(/^(grok[\w.-]*)$/);
+    if (!m) continue;
+    if (!models.some((x) => x.id === m[1])) {
+      models.push({ id: m[1], label: (m[2] ?? m[1]).replace(/\s*\(current.*$/i, '').trim() });
+    }
+  }
+  return models;
+}
+
 /** Model list lines: cursor "id - Label", agy "id\tLabel". */
 export function parseModelList(out: string): AvailableModel[] {
   const models: AvailableModel[] = [];
@@ -366,7 +479,16 @@ async function probeCliAccountNow(
     } else if (serviceId === 'opencode') {
       const r = await runCliProbe(commandPath, ['auth', 'list']);
       result = { account: parseOpencodeAuth(r.out) };
+    } else if (serviceId === 'muse-code') {
+      const r = await runCliProbe(commandPath, ['usage', '--json'], 15000);
+      result = { account: parseMuseUsage(r.out, r.code) };
+    } else if (serviceId === 'codex') {
+      const r = await runCliProbe(commandPath, ['login', 'status']);
+      result = { account: parseCodexLoginStatus(r.out, r.code) };
     }
+    // copilot / grok: no documented headless account-status command
+    // (Copilot shows quota only interactively; Grok's dashboard is a
+    // TUI), so sign-in stays honestly unknown until a real task runs.
   } catch {
     result = {};
   }
@@ -521,8 +643,15 @@ function cachedResult(def: ServiceDef, entry: ModelCacheEntry | undefined, now: 
 async function fetchCliModels(def: ServiceDef, config: AppConfig): Promise<AvailableModel[]> {
   const found = findOnPath(cliCommandFor(config, def));
   if (!found) throw new Error(`${def.name} was not found on this computer.`);
-  const r = await runCliProbe(found, ['models'], 15000);
-  const models = def.id === 'opencode' ? parseOpencodeModelList(r.out) : parseModelList(r.out);
+  const r = await runCliProbe(found, def.id === 'muse-code' ? ['exec', '--list-models'] : ['models'], 15000);
+  const models =
+    def.id === 'opencode'
+      ? parseOpencodeModelList(r.out)
+      : def.id === 'muse-code'
+        ? parseMuseModelList(r.out)
+        : def.id === 'grok'
+          ? parseGrokModelList(r.out)
+          : parseModelList(r.out);
   if (!r.ok || models.length === 0) {
     throw new Error(`${def.name} did not return a model list. Check it is signed in, then refresh again.`);
   }

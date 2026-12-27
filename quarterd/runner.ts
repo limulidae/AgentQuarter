@@ -22,6 +22,51 @@ export const DEFAULT_CLI_TEMPLATES: Record<string, CliTemplate> = {
   antigravity: { command: 'agy', args: ['-p', '{prompt}', '--model', '{model}'], timeoutMs: 300_000 },
   gemini: { command: 'gemini', args: ['-p', '{prompt}', '--model', '{model}'], timeoutMs: 300_000 },
   opencode: { command: 'opencode', args: ['run', '{prompt}', '--model', '{model}'], timeoutMs: 300_000 },
+  // Muse Code (Meta): headless `muse exec`. --disable-approval keeps
+  // the OS sandbox on but never waits for a prompt nobody can answer;
+  // --contributor-mode off means subscription content is not used to
+  // train Meta models (the subscription default is on). META_API_KEY
+  // is handed to this program only, for pay-as-you-go sign-in.
+  'muse-code': {
+    command: 'muse',
+    args: ['exec', '{prompt}', '--model', '{model}', '--disable-approval', '--contributor-mode', 'off'],
+    timeoutMs: 300_000,
+    passEnv: ['META_API_KEY'],
+  },
+  // Codex (OpenAI): headless `codex exec`. workspace-write sandbox
+  // confines writes to the employee workspace; --skip-git-repo-check
+  // because employee workspaces are not always git repositories.
+  // Empty {model} drops the flag, taking Codex's configured default
+  // (ChatGPT sign-in and API-key sign-in allow different model names).
+  // Flags verified against codex-cli 0.164.0 --help; a real signed-in
+  // dispatch is untested here (no ChatGPT subscription on the dev box).
+  codex: {
+    command: 'codex',
+    args: ['exec', '{prompt}', '--model', '{model}', '--sandbox', 'workspace-write', '--skip-git-repo-check'],
+    timeoutMs: 300_000,
+    passEnv: ['OPENAI_API_KEY'],
+  },
+  // GitHub Copilot CLI: non-interactive `-p`. --allow-all-tools is
+  // required for prompt mode (per copilot --help); the narrower
+  // --allow-all (paths/URLs too) is deliberately not used. -s prints
+  // only the agent response. Untested with a real subscription here.
+  copilot: {
+    command: 'copilot',
+    args: ['-p', '{prompt}', '--model', '{model}', '--allow-all-tools', '-s'],
+    timeoutMs: 300_000,
+    passEnv: ['COPILOT_GITHUB_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'],
+  },
+  // Grok Build (xAI): headless `-p`. --always-approve auto-approves
+  // tool executions (explicit deny rules still apply); without it a
+  // headless run can stall on an approval nobody can answer.
+  // --no-auto-update keeps automation from phoning home mid-task.
+  // Untested with a real subscription here.
+  grok: {
+    command: 'grok',
+    args: ['-p', '{prompt}', '--model', '{model}', '--always-approve', '--no-auto-update'],
+    timeoutMs: 300_000,
+    passEnv: ['XAI_API_KEY'],
+  },
 };
 
 /**
@@ -114,6 +159,10 @@ export function friendlyCliName(command: string): string {
     agy: 'Antigravity',
     gemini: 'Gemini CLI',
     opencode: 'OpenCode',
+    muse: 'Muse Code',
+    codex: 'Codex',
+    copilot: 'GitHub Copilot',
+    grok: 'Grok Build',
   };
   return names[base] ?? base;
 }
@@ -589,7 +638,10 @@ export const KNOWN_CLI_PROGRAMS = new Set([
   'agy',
   'gemini',
   'opencode',
+  'muse',
   'codex',
+  'copilot',
+  'grok',
 ]);
 
 export function cliProgramName(command: string): string {

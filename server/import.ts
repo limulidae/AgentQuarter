@@ -35,6 +35,10 @@ export const ADAPTER_KINDS: AdapterKind[] = [
   'antigravity',
   'gemini',
   'opencode',
+  'muse-code',
+  'codex',
+  'copilot',
+  'grok',
   'openai-compatible',
   'remote-host',
 ];

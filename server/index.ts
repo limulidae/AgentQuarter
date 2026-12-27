@@ -1099,6 +1099,10 @@ const SEED_BRAIN_IDS = new Set([
   'gemini-flash',
   'internal-opencode',
   'internal-openai',
+  'muse-spark',
+  'codex',
+  'copilot',
+  'grok',
 ]);
 
 function architectBrains() {

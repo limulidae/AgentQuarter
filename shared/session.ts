@@ -19,6 +19,21 @@ import type { AdapterKind, CliSessionRecord, Employee, EmployeeSessionState, Mod
  *   --output-format json schema is not documented in --help), and
  *   picking "the latest conversation" could steal a colleague's.
  *   Honestly one-shot until that changes.
+ * - Muse Code: docs say `muse exec --session-id <uuid>` continues a
+ *   session, but no verified way to learn a new session's id from
+ *   headless output was available when this was written (the CLI was
+ *   not installed on the checking machine). Honestly one-shot until
+ *   that is verified against the real CLI.
+ * - Codex (codex-cli 0.164.0 --help, checked 2026-12-27): `codex
+ *   exec resume <id>` continues a thread, and `--json` events carry
+ *   the thread_id — but AQ runs the plain-text template so the
+ *   AQ_RESULT marker stays readable, and no signed-in dispatch was
+ *   available to verify id capture end to end. Honestly one-shot
+ *   until that is verified with a real subscription.
+ * - GitHub Copilot / Grok Build: docs describe --resume / -r, but
+ *   neither CLI was installed on the checking machine and no
+ *   verified way to learn a new session's id from headless output
+ *   was available. Honestly one-shot.
  * - Gemini CLI / OpenCode: not installed on the checking machine, so
  *   no flag could be verified. Honestly one-shot; do not add resume
  *   flags from memory — re-check --help on a machine that has them.

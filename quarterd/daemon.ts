@@ -187,7 +187,17 @@ export function standaloneFromConfigFile(
   const ack = local.acknowledgeDraftRisk;
   const draftRiskAcknowledged = (
     ack === true
-      ? ['claude-code', 'cursor', 'antigravity', 'gemini', 'opencode']
+      ? [
+          'claude-code',
+          'cursor',
+          'antigravity',
+          'gemini',
+          'opencode',
+          'muse-code',
+          'codex',
+          'copilot',
+          'grok',
+        ]
       : Array.isArray(ack)
         ? ack.filter((a): a is string => typeof a === 'string')
         : []

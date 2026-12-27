@@ -32,7 +32,16 @@ import type { CliTemplate } from './runner.js';
  *   read).
  * - cursor: `--mode ask` is read-only Q&A, plus `--sandbox enabled`.
  *   (Verified against `cursor-agent --help`.)
- * - antigravity / gemini / opencode: restriction cannot be guaranteed.
+ * - codex: `codex exec -s read-only` sandbox (verified against
+ *   codex-cli 0.164.0 --help on the dev box; a signed-in draft run is
+ *   untested there).
+ * - antigravity / gemini / opencode / muse-code / copilot / grok:
+ *   restriction cannot be guaranteed. Copilot prompt mode requires
+ *   --allow-all-tools, so no read-only draft posture exists. Grok
+ *   documents `--sandbox read-only`, unverified against its --help
+ *   here, so drafts stay blocked by default.
+ *   Muse Code's read-only posture (--disable-write) is not verified
+ *   against its --help here, so drafts stay blocked by default.
  *   Antigravity's explicit allow rules take precedence in every execution
  *   mode, plan included, and there is no verified way to make a draft
  *   ignore the user's settings; Gemini plan mode is preview and can exit
@@ -43,7 +52,7 @@ import type { CliTemplate } from './runner.js';
  *   kind in `acknowledgeDraftRisk`.
  */
 export const DRAFT_SAFE_ADAPTERS: AdapterKind[] = ['mock', 'openai-compatible'];
-export const DRAFT_RESTRICTED_ADAPTERS: AdapterKind[] = ['claude-code', 'cursor'];
+export const DRAFT_RESTRICTED_ADAPTERS: AdapterKind[] = ['claude-code', 'cursor', 'codex'];
 
 export const DEFAULT_DRAFT_READ_ONLY_TOOLS = [
   'Read',
@@ -137,6 +146,7 @@ function claudeDraftArgs(readOnlyTools: string[]): string[] {
 
 const BUILTIN_DRAFT_ARGS: Partial<Record<AdapterKind, string[]>> = {
   cursor: ['-p', '{prompt}', '--model', '{model}', '--mode', 'ask', '--sandbox', 'enabled'],
+  codex: ['exec', '{prompt}', '--model', '{model}', '-s', 'read-only', '--skip-git-repo-check'],
   // No antigravity template: its allow rules override plan mode and there
   // is no verified settings-ignore flag, so drafts are blocked by default
   // (see the draft-restriction comment above).
@@ -148,6 +158,10 @@ const DEFAULT_COMMANDS: Partial<Record<AdapterKind, string>> = {
   antigravity: 'agy',
   gemini: 'gemini',
   opencode: 'opencode',
+  'muse-code': 'muse',
+  codex: 'codex',
+  copilot: 'copilot',
+  grok: 'grok',
 };
 
 export type DraftPlan =

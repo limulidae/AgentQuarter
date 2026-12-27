@@ -69,7 +69,9 @@ disabled; installing never auto-starts anything).
 
 3. **Connect your AI subscriptions — as many as you have.** The wizard
 shows every service as a checklist: Claude Code, Cursor, Antigravity,
-Gemini CLI, OpenCode, API keys (OpenAI, Anthropic, Gemini, OpenRouter),
+Gemini CLI, Muse Code, Codex, GitHub Copilot, Grok Build, OpenCode,
+API keys (OpenAI, Anthropic, Gemini,
+Meta Model API, Llama API, OpenRouter),
 your own company's AI server, or **demo mode** to look around first.
 Search or tick everything you already pay for; subscriptions connect with one
 press (no key to paste), API services ask for a pasted key. Then pick
@@ -196,7 +198,7 @@ palette included._
 
 ## For developers
 
-Agent Quarter turns a group of AI agents into a company: a polished 3D office (multiple floors, department pods, live employee status), a complete org chart (you → chief of staff → department leads → staff), and per-employee model assignment — commercial CLIs (Claude Code, Cursor, Antigravity, Gemini CLI), OpenCode, or your company's internal OpenAI-compatible endpoint. Employees proactively patrol (email, GitHub issues, bug systems, code review, news), and outward actions (sending mail, commenting, merging, printing) wait in an approval queue.
+Agent Quarter turns a group of AI agents into a company: a polished 3D office (multiple floors, department pods, live employee status), a complete org chart (you → chief of staff → department leads → staff), and per-employee model assignment — commercial CLIs (Claude Code, Cursor, Antigravity, Gemini CLI, Muse Code, Codex, GitHub Copilot, Grok Build), OpenCode, or your company's internal OpenAI-compatible endpoint. Employees proactively patrol (email, GitHub issues, bug systems, code review, news), and outward actions (sending mail, commenting, merging, printing) wait in an approval queue.
 
 Design premise: **runs locally, no Docker / VM required** — just Node ≥ 20 and the agent CLIs you want to use. The server binds to `127.0.0.1` only.
 
@@ -256,15 +258,19 @@ Everything is configured in the web UI's **Organization** tab — no JSON editin
 
 An adapter is a connector: **one adapter per runtime kind**, not one per model. An employee is bound to a model-catalog entry (adapter + model name) and can be switched at any time:
 
-| Adapter             | How it runs                                | Notes                                         |
-| ------------------- | ------------------------------------------ | --------------------------------------------- |
-| `mock`              | Built-in fake reports                      | Works out of the box, for validating the flow |
-| `claude-code`       | `claude -p {prompt} --model {model}`       | Requires Claude Code installed and signed in  |
-| `cursor`            | `cursor-agent -p {prompt} --model {model}` | Command configurable in local config          |
-| `antigravity`       | `agy -p {prompt} --model {model}`          | Command configurable in local config          |
-| `gemini`            | `gemini -p {prompt} --model {model}`       | Requires Gemini CLI installed and signed in   |
-| `opencode`          | `opencode run {prompt} --model {model}`    | Main path to a company-internal model         |
-| `openai-compatible` | `POST {endpoint}/chat/completions`         | Endpoint and key stay on your machine         |
+| Adapter             | How it runs                                | Notes                                                                                       |
+| ------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `mock`              | Built-in fake reports                      | Works out of the box, for validating the flow                                               |
+| `claude-code`       | `claude -p {prompt} --model {model}`       | Requires Claude Code installed and signed in                                                |
+| `cursor`            | `cursor-agent -p {prompt} --model {model}` | Command configurable in local config                                                        |
+| `antigravity`       | `agy -p {prompt} --model {model}`          | Command configurable in local config                                                        |
+| `gemini`            | `gemini -p {prompt} --model {model}`       | Requires Gemini CLI installed and signed in                                                 |
+| `opencode`          | `opencode run {prompt} --model {model}`    | Main path to a company-internal model                                                       |
+| `muse-code`         | `muse exec {prompt} --model {model}`       | Meta Muse Code subscription; runs with Contributor mode off (content not used for training) |
+| `codex`             | `codex exec {prompt} --model {model}`      | ChatGPT subscription via Codex; workspace-write sandbox, read-only sandbox for drafts       |
+| `copilot`           | `copilot -p {prompt} --model {model}`      | GitHub Copilot subscription; model name typed by hand (no headless list)                    |
+| `grok`              | `grok -p {prompt} --model {model}`         | Grok subscription via Grok Build (xAI)                                                      |
+| `openai-compatible` | `POST {endpoint}/chat/completions`         | Endpoint and key stay on your machine                                                       |
 
 **Model routing** (enforced server-side): dispatch can specify a model, otherwise the employee's default is used; if the primary fails, the fallback list is tried automatically. Employee allowlists, department runtime restrictions, and "confidential tasks use internal models only" are all checked on the server — a violating assignment errors out instead of being silently swapped.
 

@@ -10,6 +10,24 @@
       "command": "claude",
       "timeoutMs": 300000
     },
+    "codex": {
+      "args": [
+        "exec",
+        "{prompt}",
+        "--model",
+        "{model}",
+        "--sandbox",
+        "workspace-write",
+        "--skip-git-repo-check"
+      ],
+      "command": "codex",
+      "timeoutMs": 300000
+    },
+    "copilot": {
+      "args": ["-p", "{prompt}", "--model", "{model}", "--allow-all-tools", "-s"],
+      "command": "copilot",
+      "timeoutMs": 300000
+    },
     "cursor": {
       "args": ["-p", "{prompt}", "--model", "{model}"],
       "command": "cursor-agent",
@@ -18,6 +36,16 @@
     "gemini": {
       "args": ["-p", "{prompt}", "--model", "{model}"],
       "command": "gemini",
+      "timeoutMs": 300000
+    },
+    "grok": {
+      "args": ["-p", "{prompt}", "--model", "{model}", "--always-approve", "--no-auto-update"],
+      "command": "grok",
+      "timeoutMs": 300000
+    },
+    "muse-code": {
+      "args": ["exec", "{prompt}", "--model", "{model}", "--disable-approval", "--contributor-mode", "off"],
+      "command": "muse",
       "timeoutMs": 300000
     },
     "opencode": {

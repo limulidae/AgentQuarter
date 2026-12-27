@@ -58,8 +58,8 @@ sudo apt update && sudo apt install agent-quarter
 （unit 預設停用，安裝不會自動啟動任何東西）。
 
 3. **把你的 AI 訂閱全部接上來——有幾個接幾個。** 精靈把所有服務列成
-勾選清單：Claude Code、Cursor、Antigravity、Gemini CLI、OpenCode、
-API 金鑰（OpenAI、Anthropic、Gemini、OpenRouter）、公司自己的 AI
+勾選清單：Claude Code、Cursor、Antigravity、Gemini CLI、Muse Code、Codex、GitHub Copilot、Grok Build、OpenCode、
+API 金鑰（OpenAI、Anthropic、Gemini、Meta Model API、Llama API、OpenRouter）、公司自己的 AI
 server，或先選 **示範模式** 逛逛。把你已經付費的全部勾起來；訂閱制
 按一下就連接（不用貼金鑰），API 服務才需要貼金鑰。接著選新員工的
 **預設大腦**。之後「AI 服務」分頁有同一組卡片，誠實顯示狀態
@@ -150,7 +150,7 @@ _正式版實機截圖，非示意圖。整間公司在一棟娃娃屋大樓裡�
 
 ## 給工程師
 
-Agent Quarter 把一群 AI agent 組成一間公司：漂亮的 3D 辦公室（多樓層、部門隔間、員工狀態）、完整組織圖（老闆 → 幕僚長 → 部門主管 → 員工），每個員工可以接不同 model——商用 CLI（Claude Code、Cursor、Antigravity、Gemini CLI）、OpenCode，或公司內部的 OpenAI 相容 endpoint。員工會主動巡邏（收信、GitHub issues、bug system、code review、新聞），對外動作（寄信、留言、合併、列印）先進批准佇列。
+Agent Quarter 把一群 AI agent 組成一間公司：漂亮的 3D 辦公室（多樓層、部門隔間、員工狀態）、完整組織圖（老闆 → 幕僚長 → 部門主管 → 員工），每個員工可以接不同 model——商用 CLI（Claude Code、Cursor、Antigravity、Gemini CLI、Muse Code、Codex、GitHub Copilot、Grok Build）、OpenCode，或公司內部的 OpenAI 相容 endpoint。員工會主動巡邏（收信、GitHub issues、bug system、code review、新聞），對外動作（寄信、留言、合併、列印）先進批准佇列。
 
 設計前提：**在本機跑，不需要 Docker / VM**，只要 Node ≥ 20 和你想用的 agent CLI。Server 只綁 `127.0.0.1`。
 
@@ -209,15 +209,19 @@ OpenAI 用 `https://api.openai.com/v1`，OpenRouter 用 `https://openrouter.ai/a
 
 Adapter 是轉接頭：**一種 runtime 一個 adapter**，不是一個 model 一個。員工綁的是 model 目錄裡的一筆設定（adapter + model 名稱），可以隨時換：
 
-| Adapter             | 怎麼跑                                     | 備註                        |
-| ------------------- | ------------------------------------------ | --------------------------- |
-| `mock`              | 內建假回報                                 | 開箱即用，驗證流程          |
-| `claude-code`       | `claude -p {prompt} --model {model}`       | 需安裝並登入 Claude Code    |
-| `cursor`            | `cursor-agent -p {prompt} --model {model}` | 指令可在本機設定改          |
-| `antigravity`       | `agy -p {prompt} --model {model}`          | 指令可在本機設定改          |
-| `gemini`            | `gemini -p {prompt} --model {model}`       | 需安裝並登入 Gemini CLI     |
-| `opencode`          | `opencode run {prompt} --model {model}`    | 接公司內部 model 的主要路徑 |
-| `openai-compatible` | `POST {endpoint}/chat/completions`         | endpoint 與金鑰只存本機     |
+| Adapter             | 怎麼跑                                     | 備註                                                               |
+| ------------------- | ------------------------------------------ | ------------------------------------------------------------------ |
+| `mock`              | 內建假回報                                 | 開箱即用，驗證流程                                                 |
+| `claude-code`       | `claude -p {prompt} --model {model}`       | 需安裝並登入 Claude Code                                           |
+| `cursor`            | `cursor-agent -p {prompt} --model {model}` | 指令可在本機設定改                                                 |
+| `antigravity`       | `agy -p {prompt} --model {model}`          | 指令可在本機設定改                                                 |
+| `gemini`            | `gemini -p {prompt} --model {model}`       | 需安裝並登入 Gemini CLI                                            |
+| `opencode`          | `opencode run {prompt} --model {model}`    | 接公司內部 model 的主要路徑                                        |
+| `muse-code`         | `muse exec {prompt} --model {model}`       | Meta Muse Code 訂閱；執行時關閉 Contributor mode（內容不拿去訓練） |
+| `codex`             | `codex exec {prompt} --model {model}`      | ChatGPT 訂閱（Codex）；workspace-write 沙盒，草稿用 read-only 沙盒 |
+| `copilot`           | `copilot -p {prompt} --model {model}`      | GitHub Copilot 訂閱；model 名稱手動填（沒有可自動讀的清單）        |
+| `grok`              | `grok -p {prompt} --model {model}`         | Grok 訂閱（xAI Grok Build）                                        |
+| `openai-compatible` | `POST {endpoint}/chat/completions`         | endpoint 與金鑰只存本機                                            |
 
 **Model 路由**（server 端強制）：派工可指定 model，不指定用員工預設；主力失敗自動切備援清單。員工的允許清單、部門的 runtime 限制、機密任務只准內部 model，都在 server 端檢查，違規的指定會直接報錯，不會偷偷換掉。
 

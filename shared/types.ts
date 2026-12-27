@@ -5,6 +5,10 @@ export type AdapterKind =
   | 'antigravity'
   | 'gemini'
   | 'opencode'
+  | 'muse-code'
+  | 'codex'
+  | 'copilot'
+  | 'grok'
   | 'openai-compatible'
   /** Brain on a registered remote host, run by that host's quarterd
    *  over the tunnel (see docs/cloud-quarterd.md). Created only by

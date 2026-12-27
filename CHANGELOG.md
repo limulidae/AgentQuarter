@@ -6,6 +6,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-27
+
+### Added
+
+- **Muse Code + Meta Model API**: connect a Muse Code
+  subscription through the official `muse` CLI, or Muse
+  Spark / Wonder / Ember by API key
+  (`https://api.meta.ai/v1`). Muse Code runs with
+  Contributor mode off (`--contributor-mode off`), so
+  subscription content is not used to train Meta models;
+  the setup copy explains the subscription default.
+- **Codex, GitHub Copilot, Grok Build**: subscription CLIs
+  in the catalog. Codex runs sandboxed to the employee
+  workspace (read-only sandbox for outward drafts) and
+  reports sign-in via `codex login status`; Copilot model
+  names are typed by hand (no headless list exists); Grok
+  model lists refresh from `grok models`.
+- **Llama API preset**: Llama 4 Maverick / Scout and
+  Llama 3.3 by API key (`https://api.llama.com/compat/v1`).
+- All six are honestly unverified until a real task runs
+  through them on your computer; sessions are one-shot
+  (continuation still applies) until resume is verified
+  against each real CLI.
+
 ## [0.3.2] - 2026-12-27
 
 ### Added

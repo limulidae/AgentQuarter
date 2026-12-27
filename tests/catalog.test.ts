@@ -42,12 +42,12 @@ test('real catalog: popular first, aliases find services, 3 suggestions', () => 
   assert.equal(filterCatalog(SERVICES, '', 'all')[0].id, 'claude-code');
   assert.deepEqual(
     filterCatalog(SERVICES, 'gpt', 'all').map((s) => s.id),
-    ['openai-api'],
+    ['codex', 'openai-api'],
   );
   assert.ok(filterCatalog(SERVICES, 'ollama', 'all').some((s) => s.id === 'custom'));
   assert.ok(filterCatalog(SERVICES, '公司', 'own').some((s) => s.id === 'custom'));
-  assert.equal(filterCatalog(SERVICES, '', 'subscription').length, 5);
-  assert.equal(filterCatalog(SERVICES, '', 'api').length, 4);
+  assert.equal(filterCatalog(SERVICES, '', 'subscription').length, 9);
+  assert.equal(filterCatalog(SERVICES, '', 'api').length, 6);
   const suggestions = popularSuggestions(SERVICES);
   assert.equal(suggestions.length, 3);
   assert.ok(suggestions.every((s) => s.category !== 'demo'));

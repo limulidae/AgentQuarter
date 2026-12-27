@@ -486,7 +486,17 @@ export function loadConfig(): AppConfig {
   }
   const draftRiskAcknowledged: AdapterKind[] =
     local.acknowledgeDraftRisk === true
-      ? ['claude-code', 'cursor', 'antigravity', 'gemini', 'opencode']
+      ? [
+          'claude-code',
+          'cursor',
+          'antigravity',
+          'gemini',
+          'opencode',
+          'muse-code',
+          'codex',
+          'copilot',
+          'grok',
+        ]
       : Array.isArray(local.acknowledgeDraftRisk)
         ? (local.acknowledgeDraftRisk as AdapterKind[])
         : [];
