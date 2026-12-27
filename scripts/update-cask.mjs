@@ -29,8 +29,8 @@ function replaceOnce(pattern, replacement, label) {
 }
 
 replaceOnce(/version "[^"]+"/, `version "${version}"`, 'version');
-replaceOnce(/(on_arm do\s*\n\s*sha256 ")[0-9a-f]{64}(")/, `$1${armSha}$2`, 'on_arm sha256');
-replaceOnce(/(on_intel do\s*\n\s*sha256 ")[0-9a-f]{64}(")/, `$1${intelSha}$2`, 'on_intel sha256');
+replaceOnce(/(sha256 arm:\s+")[0-9a-f]{64}(")/, `$1${armSha}$2`, 'arm sha256');
+replaceOnce(/(intel:\s+")[0-9a-f]{64}(")/, `$1${intelSha}$2`, 'intel sha256');
 
 writeFileSync(path, cask);
 console.log(

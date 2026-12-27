@@ -3,12 +3,8 @@ cask "agent-quarter" do
 
   version "0.3.3"
 
-  on_arm do
-    sha256 "5f336b4c2be893e00d583c219b32161e40167869ae22a8ba9f59c450554ef9db"
-  end
-  on_intel do
-    sha256 "e253982ef937d9605c8d6a2a01087620a3d1403f6f5088b8be67e551da324af7"
-  end
+  sha256 arm:   "5f336b4c2be893e00d583c219b32161e40167869ae22a8ba9f59c450554ef9db",
+         intel: "e253982ef937d9605c8d6a2a01087620a3d1403f6f5088b8be67e551da324af7"
 
   url "https://github.com/limulidae/agent-quarter/releases/download/v#{version}/AgentQuarter-#{version}-darwin-#{arch}.zip",
       verified: "github.com/limulidae/agent-quarter/"
@@ -21,7 +17,7 @@ cask "agent-quarter" do
     strategy :github_latest
   end
 
-  depends_on macos: :big_sur
+  depends_on :macos
 
   app "Agent Quarter/Agent Quarter.app"
 

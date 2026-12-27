@@ -18,8 +18,8 @@ test('cask is arch-conditional with real hashes and honest caveats', () => {
   const cask = read('Casks/agent-quarter.rb');
   assert.match(cask, /cask "agent-quarter" do/);
   assert.match(cask, /arch arm: "arm64", intel: "x64"/);
-  assert.match(cask, /on_arm do\s*\n\s*sha256 "[0-9a-f]{64}"/);
-  assert.match(cask, /on_intel do\s*\n\s*sha256 "[0-9a-f]{64}"/);
+  assert.match(cask, /sha256 arm:\s+"[0-9a-f]{64}"/);
+  assert.match(cask, /intel:\s+"[0-9a-f]{64}"/);
   assert.match(cask, /releases\/download\/v#\{version\}\/AgentQuarter-#\{version\}-darwin-#\{arch\}\.zip/);
   assert.match(cask, /strategy :github_latest/);
   assert.match(cask, /app "Agent Quarter\/Agent Quarter\.app"/);
@@ -48,8 +48,8 @@ test('update-cask bumps version and both hashes, refuses garbage', () => {
   execFileSync('node', ['scripts/update-cask.mjs', '9.9.9', arm, intel], { cwd: dir });
   const cask = readFileSync(join(dir, 'Casks/agent-quarter.rb'), 'utf8');
   assert.match(cask, /version "9\.9\.9"/);
-  assert.match(cask, new RegExp(`on_arm do\\s*\\n\\s*sha256 "${arm}"`));
-  assert.match(cask, new RegExp(`on_intel do\\s*\\n\\s*sha256 "${intel}"`));
+  assert.match(cask, new RegExp(`sha256 arm:\\s+"${arm}"`));
+  assert.match(cask, new RegExp(`intel:\\s+"${intel}"`));
   assert.throws(() =>
     execFileSync('node', ['scripts/update-cask.mjs', '9.9.9', 'nope', intel], {
       cwd: dir,

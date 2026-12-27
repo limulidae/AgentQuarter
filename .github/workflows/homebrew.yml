@@ -39,7 +39,7 @@ jobs:
       - name: Style and audit the cask
         run: |
           set -euo pipefail
-          brew style limulidae/agent-quarter
+          brew style limulidae/agent-quarter/agent-quarter
           brew audit --cask --online limulidae/agent-quarter/agent-quarter
       - name: Install from the tap (published release zip)
         run: |
