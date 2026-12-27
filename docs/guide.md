@@ -192,3 +192,5 @@ The org chart is a focused view (boss or anyone you click, two levels
 below, breadcrumb + up-one-level) so it stays readable at any company
 size; the Tasks tab is a status board, Approvals a grouped queue, and
 the model catalog a searchable grid under AI service → Advanced.
+
+> Service logos are shown only to identify compatible services and do not imply endorsement. All trademarks and logos belong to their respective owners.

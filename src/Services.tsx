@@ -5,6 +5,7 @@ import {
   SERVICES,
   filterCatalog,
   popularSuggestions,
+  sortServicesByStatus,
   serviceDef,
   type ServiceCategory,
   type ServiceDef,
@@ -22,6 +23,7 @@ import {
 } from './servicesLite';
 import type { Locale, Messages } from './i18n';
 import { Icon } from './Icon';
+import { ServiceBadge } from './ServiceBadge';
 
 /**
  * "Your AI subscriptions" — every service the user has, as cards they can
@@ -264,7 +266,7 @@ function ServiceCard({ def, info, state, t, locale, onReport, onChanged, hasReal
       <div className="row">
         <h3>
           <span className="svc-icon" aria-hidden>
-            <Icon name={def.icon} size={20} />
+            <ServiceBadge def={def} />
           </span>{' '}
           {locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name}
         </h3>
@@ -503,7 +505,7 @@ function PickerRow({
     >
       <div className="svc-row-main">
         <span className="svc-icon" aria-hidden>
-          <Icon name={def.icon} size={20} />
+          <ServiceBadge def={def} />
         </span>
         <div className="svc-row-text">
           <strong>
@@ -651,9 +653,21 @@ export function ServicePicker({
     return Math.max(CATALOG_PAGE_SIZE, idx + 1);
   });
   const [expandedId, setExpandedId] = useState<string | null>(initialId ?? null);
+  const [showAllSvc, setShowAllSvc] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const byId = new Map((report?.services ?? []).map((s) => [s.id, s]));
-  const results = useMemo(() => filterCatalog(SERVICES, query, category), [query, category]);
+  const allResults = useMemo(
+    () => sortServicesByStatus(filterCatalog(SERVICES, query, category), (id) => byId.get(id)?.status),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [query, category, report],
+  );
+  // Default view: installed/connected first and not-installed
+  // collapsed away; searching or picking a category explores all.
+  const exploring = showAllSvc || query.trim() !== '' || category !== 'all' || initialId != null;
+  const results = exploring
+    ? allResults
+    : allResults.filter((def) => byId.get(def.id)?.status !== 'not-installed');
+  const hiddenCount = allResults.length - results.length;
 
   // Focus the search box only when the picker opens (#51): the page
   // re-renders on every live update, and refocusing would steal the
@@ -751,6 +765,11 @@ export function ServicePicker({
             </button>
           )}
         </div>
+        {!query.trim() && category === 'all' && (hiddenCount > 0 || showAllSvc) && (
+          <button type="button" className="link" onClick={() => setShowAllSvc((v) => !v)}>
+            {showAllSvc ? t.svcShowInstalledOnly : t.svcShowAll(hiddenCount)}
+          </button>
+        )}
         <p className="hint svc-showing">{t.svcShowing(Math.min(visible, results.length), results.length)}</p>
       </div>
     </div>,
@@ -782,8 +801,9 @@ export function SubscriptionsPanel({
   const byId = new Map((report?.services ?? []).map((s) => [s.id, s]));
   const verifiedCount = report?.verifiedCount ?? 0;
   const joinedCount = report?.joinedCount ?? 0;
-  const joinedDefs = SERVICES.filter(
-    (def) => isJoinedStatus(byId.get(def.id)?.status) || byId.get(def.id)?.status === 'demo',
+  const joinedDefs = sortServicesByStatus(
+    SERVICES.filter((def) => isJoinedStatus(byId.get(def.id)?.status) || byId.get(def.id)?.status === 'demo'),
+    (id) => byId.get(id)?.status,
   );
   const anyJoined = joinedDefs.length > 0;
   const shownJoined = joinedDefs.length > 6 ? filterCatalog(joinedDefs, joinedQuery, 'all') : joinedDefs;
@@ -797,18 +817,21 @@ export function SubscriptionsPanel({
   };
   const suggestions = (
     <div className="svc-suggestions">
-      {popularSuggestions(SERVICES).map((def) => (
-        <button key={def.id} type="button" className="svc-suggestion" onClick={() => openPicker(def.id)}>
-          <span className="svc-icon" aria-hidden>
-            <Icon name={def.icon} size={20} />
-          </span>
-          <span className="svc-suggestion-text">
-            <strong>{locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name}</strong>
-            <span>{locale === 'zh-TW' ? def.descZh : def.descEn}</span>
-          </span>
-          <span className="svc-suggestion-add">{t.svcConnect} →</span>
-        </button>
-      ))}
+      {sortServicesByStatus(popularSuggestions(SERVICES, 16), (id) => byId.get(id)?.status)
+        .filter((def) => !isJoinedStatus(byId.get(def.id)?.status))
+        .slice(0, 3)
+        .map((def) => (
+          <button key={def.id} type="button" className="svc-suggestion" onClick={() => openPicker(def.id)}>
+            <span className="svc-icon" aria-hidden>
+              <ServiceBadge def={def} />
+            </span>
+            <span className="svc-suggestion-text">
+              <strong>{locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name}</strong>
+              <span>{locale === 'zh-TW' ? def.descZh : def.descEn}</span>
+            </span>
+            <span className="svc-suggestion-add">{t.svcConnect} →</span>
+          </button>
+        ))}
     </div>
   );
   const closePicker = useCallback(() => setPickerOpen(false), []);

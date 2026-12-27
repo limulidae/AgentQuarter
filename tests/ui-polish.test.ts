@@ -7,12 +7,12 @@ import { zh } from '../src/i18n-zh.js';
 
 const MESSAGES = { en: enMessages, 'zh-TW': zh };
 
-test('service icons are inline SVG names, never emoji/glyphs', () => {
-  const iconSource = readFileSync(new URL('../src/Icon.tsx', import.meta.url), 'utf8');
-  const names = new Set([...iconSource.matchAll(/^ {2}([a-z]+): \(/gm)].map((m) => m[1]));
-  assert.ok(names.size > 10, 'icon set parsed');
+test('service badges are unique monograms, never emoji/glyphs', () => {
+  const seen = new Set<string>();
   for (const def of SERVICES) {
-    assert.ok(names.has(def.icon), `${def.id} icon "${def.icon}" is not an SVG icon name`);
+    assert.match(def.monogram, /^[A-Za-z][A-Za-z+]$/, `${def.id} monogram`);
+    assert.ok(!seen.has(def.monogram), `${def.id} monogram duplicates another service`);
+    seen.add(def.monogram);
   }
 });
 

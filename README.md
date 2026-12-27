@@ -1,5 +1,7 @@
 # Agent Quarter
 
+**English** | [繁體中文](README.zh-TW.md)
+
 [![CI](https://github.com/limulidae/agent-quarter/actions/workflows/ci.yml/badge.svg)](https://github.com/limulidae/agent-quarter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 

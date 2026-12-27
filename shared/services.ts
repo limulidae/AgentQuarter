@@ -122,8 +122,11 @@ export interface ServiceDef {
   /** Display name; brand names stay the same in every language. */
   name: string;
   nameZh?: string;
-  /** Inline SVG icon name (src/Icon.tsx) — never an emoji glyph. */
-  icon: string;
+  /** Letter monogram badge + brand-ish color (src/ServiceBadge.tsx).
+   * Self-drawn letters, no trademarked logos; unique per service so
+   * the catalog never shows two services with the same generic icon. */
+  monogram: string;
+  color: string;
   /** Model-catalog entry created when this service is connected. */
   modelId: string;
   adapter: AdapterKind;
@@ -156,7 +159,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['claude', 'anthropic', 'max', 'pro', '克勞德'],
     popularRank: 1,
     name: 'Claude Code',
-    icon: 'sparkle',
+    monogram: 'Cl',
+    color: '#C15F3C',
     modelId: 'svc-claude-code',
     adapter: 'claude-code',
     command: 'claude',
@@ -172,7 +176,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['antigravity', 'agy', 'google'],
     popularRank: 3,
     name: 'Antigravity',
-    icon: 'orbit',
+    monogram: 'Ag',
+    color: '#4285F4',
     modelId: 'svc-antigravity',
     adapter: 'antigravity',
     command: 'agy',
@@ -189,7 +194,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['gemini', 'google', 'ai pro'],
     popularRank: 4,
     name: 'Gemini CLI',
-    icon: 'star',
+    monogram: 'Ge',
+    color: '#8E75B2',
     modelId: 'svc-gemini-cli',
     adapter: 'gemini',
     command: 'gemini',
@@ -206,7 +212,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['muse', 'meta', 'muse spark', 'muse wonder', 'muse ember'],
     popularRank: 5,
     name: 'Muse Code',
-    icon: 'orbit',
+    monogram: 'Mu',
+    color: '#0082FB',
     modelId: 'svc-muse-code',
     adapter: 'muse-code',
     command: 'muse',
@@ -227,15 +234,16 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['codex', 'openai codex', 'chatgpt'],
     popularRank: 6,
     name: 'Codex',
-    icon: 'code',
+    monogram: 'Cx',
+    color: '#0F766E',
     modelId: 'svc-codex',
     adapter: 'codex',
     command: 'codex',
     descEn:
-      'Your ChatGPT subscription through OpenAI’s Codex app on this computer. Runs sandboxed to the employee’s workspace.',
+      "Your ChatGPT subscription through OpenAI's Codex app on this computer. Runs sandboxed to the employee's workspace.",
     descZh: '你的 ChatGPT 訂閱，透過這台電腦上的 OpenAI Codex 執行，沙盒限制在員工的工作目錄內。',
     howEn:
-      'Install Codex (npm install -g @openai/codex) and sign in once with codex login — then press Add. Leave the model empty to use Codex’s own default; ChatGPT sign-in and API-key sign-in allow different model names.',
+      "Install Codex (npm install -g @openai/codex) and sign in once with codex login — then press Add. Leave the model empty to use Codex's own default; ChatGPT sign-in and API-key sign-in allow different model names.",
     howZh:
       '裝好 Codex（npm install -g @openai/codex），用 codex login 登入一次，然後按「加入」。model 留空就用 Codex 自己的預設；ChatGPT 登入和 API key 登入能用的 model 名稱不一樣。',
     outwardNeedsSetup: true,
@@ -247,15 +255,16 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['copilot', 'github copilot', 'github'],
     popularRank: 7,
     name: 'GitHub Copilot',
-    icon: 'cloud',
+    monogram: 'Co',
+    color: '#24292F',
     modelId: 'svc-copilot',
     adapter: 'copilot',
     command: 'copilot',
     descEn:
-      'Your GitHub Copilot subscription through the copilot app on this computer, with access to several providers’ models.',
+      "Your GitHub Copilot subscription through the copilot app on this computer, with access to several providers' models.",
     descZh: '你的 GitHub Copilot 訂閱，透過這台電腦上的 copilot 執行，可以用多家公司的 model。',
     howEn:
-      'Install Copilot (npm install -g @github/copilot) and sign in once with copilot login — then press Add. Leave the model empty for Copilot’s default, or type a model name from /model inside copilot; there is no headless model list to read automatically.',
+      "Install Copilot (npm install -g @github/copilot) and sign in once with copilot login — then press Add. Leave the model empty for Copilot's default, or type a model name from /model inside copilot; there is no headless model list to read automatically.",
     howZh:
       '裝好 Copilot（npm install -g @github/copilot），用 copilot login 登入一次，然後按「加入」。model 留空用 Copilot 預設，或填 copilot 裡 /model 看到的名稱；它沒有可以自動讀取的 model 清單。',
     outwardNeedsSetup: true,
@@ -267,7 +276,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['grok', 'grok build', 'xai', 'supergrok', 'cursor', 'composer', 'agent', 'cursor-agent'],
     popularRank: 2,
     name: 'Grok Build (formerly Cursor)',
-    icon: 'telescope',
+    monogram: 'Gr',
+    color: '#111111',
     modelId: 'svc-grok',
     adapter: 'grok',
     command: 'grok',
@@ -289,11 +299,12 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['opencode', 'open code', 'internal', '公司'],
     popularRank: 12,
     name: 'OpenCode',
-    icon: 'code',
+    monogram: 'Oc',
+    color: '#E85D26',
     modelId: 'svc-opencode',
     adapter: 'opencode',
     command: 'opencode',
-    descEn: 'OpenCode on this computer — can point at your company’s own AI.',
+    descEn: "OpenCode on this computer — can point at your company's own AI.",
     descZh: '這台電腦上的 OpenCode，可以接公司自己的 AI。',
     howEn: 'Install OpenCode and set it up once — then press Add.',
     howZh: '裝好 OpenCode 並設定一次，然後按「加入」就好。',
@@ -306,10 +317,11 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['openai', 'chatgpt', 'gpt'],
     popularRank: 9,
     name: 'OpenAI API',
-    icon: 'brain',
+    monogram: 'OA',
+    color: '#10A37F',
     modelId: 'svc-openai-api',
     adapter: 'openai-compatible',
-    descEn: 'ChatGPT’s company, pay-per-use with an API key (separate from a ChatGPT subscription).',
+    descEn: "ChatGPT's company, pay-per-use with an API key (separate from a ChatGPT subscription).",
     descZh: 'ChatGPT 的公司，用 API 金鑰按用量付費（跟 ChatGPT 訂閱是分開的）。',
     howEn: 'Paste your OpenAI API key. It stays on this computer.',
     howZh: '貼上你的 OpenAI API 金鑰，只存在這台電腦。',
@@ -325,7 +337,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['anthropic', 'claude', 'api'],
     popularRank: 10,
     name: 'Anthropic API',
-    icon: 'sparkle',
+    monogram: 'An',
+    color: '#191919',
     modelId: 'svc-anthropic-api',
     adapter: 'openai-compatible',
     descEn: 'Claude by API key, pay-per-use (separate from a Claude subscription).',
@@ -344,7 +357,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['gemini', 'google', 'ai studio'],
     popularRank: 11,
     name: 'Google Gemini API',
-    icon: 'star',
+    monogram: 'G+',
+    color: '#4796E3',
     modelId: 'svc-gemini-api',
     adapter: 'openai-compatible',
     descEn: 'Gemini by API key from Google AI Studio.',
@@ -363,7 +377,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['openrouter', 'router', 'many models'],
     popularRank: 13,
     name: 'OpenRouter',
-    icon: 'swap',
+    monogram: 'OR',
+    color: '#6467F2',
     modelId: 'svc-openrouter',
     adapter: 'openai-compatible',
     descEn: 'Many AIs through one key — handy for trying different brains.',
@@ -382,7 +397,8 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['meta', 'muse', 'model api', 'muse spark', 'muse wonder', 'muse ember'],
     popularRank: 14,
     name: 'Meta Model API',
-    icon: 'brain',
+    monogram: 'Me',
+    color: '#0064E0',
     modelId: 'svc-meta-model-api',
     adapter: 'openai-compatible',
     descEn:
@@ -403,11 +419,12 @@ export const SERVICES: ServiceDef[] = [
     aliases: ['llama', 'llama api', 'meta llama', 'maverick', 'scout'],
     popularRank: 15,
     name: 'Llama API',
-    icon: 'sprout',
+    monogram: 'Ll',
+    color: '#7C3AED',
     modelId: 'svc-llama-api',
     adapter: 'openai-compatible',
     descEn:
-      'Meta’s open-weight Llama models by API key, pay-per-use: Llama 4 Maverick and Scout, Llama 3.3 70B and 8B. Separate from Muse and from a Muse Code subscription.',
+      "Meta's open-weight Llama models by API key, pay-per-use: Llama 4 Maverick and Scout, Llama 3.3 70B and 8B. Separate from Muse and from a Muse Code subscription.",
     descZh:
       '用 API 金鑰使用 Meta 開源權重的 Llama model，按用量付費：Llama 4 Maverick、Scout、Llama 3.3 70B 與 8B。跟 Muse、Muse Code 訂閱是分開的。',
     howEn: 'Paste your Llama API key (the LLAMA_API_KEY from llama.com). It stays on this computer.',
@@ -430,10 +447,11 @@ export const SERVICES: ServiceDef[] = [
     popularRank: 16,
     name: 'My own AI service',
     nameZh: '我自己的 AI 服務',
-    icon: 'home',
+    monogram: 'My',
+    color: '#5B8C3E',
     modelId: 'svc-custom',
     adapter: 'openai-compatible',
-    descEn: 'Your company’s own AI, or a local one like Ollama — anything with a web address.',
+    descEn: "Your company's own AI, or a local one like Ollama — anything with a web address.",
     descZh: '公司自己的 AI，或 Ollama 這種本機 AI——只要有網址就能接。',
     howEn: 'Paste the service address and model name. Key only if it asks for one.',
     howZh: '貼上服務網址和 model 名稱，有金鑰才需要填。',
@@ -448,7 +466,8 @@ export const SERVICES: ServiceDef[] = [
     popularRank: 17,
     name: 'Demo',
     nameZh: '示範模式',
-    icon: 'mask',
+    monogram: 'De',
+    color: '#B8860B',
     modelId: 'mock',
     adapter: 'mock',
     descEn: 'Pretend answers for looking around. No account, no cost, nothing real happens.',
@@ -529,4 +548,38 @@ export function popularSuggestions<T extends CatalogEntry>(entries: readonly T[]
   return filterCatalog(entries, '', 'all')
     .filter((entry) => entry.category !== 'demo')
     .slice(0, count);
+}
+
+/**
+ * Status-first ordering for service lists: connected/installed
+ * services first, not-installed last; popular rank breaks ties.
+ * Users asked for exactly this ("installed ones in front").
+ */
+export function serviceStatusRank(status: string | undefined): number {
+  switch (status) {
+    case 'verified':
+      return 0;
+    case 'joined-unverified':
+    case 'test-failed':
+    case 'demo':
+      return 1;
+    case 'installed':
+      return 2;
+    case 'not-installed':
+      return 4;
+    default:
+      return 3;
+  }
+}
+
+export function sortServicesByStatus<T extends CatalogEntry>(
+  entries: readonly T[],
+  statusOf: (id: string) => string | undefined,
+): T[] {
+  return [...entries].sort((a, b) => {
+    const rank = serviceStatusRank(statusOf(a.id)) - serviceStatusRank(statusOf(b.id));
+    if (rank !== 0) return rank;
+    const popular = (a.popularRank ?? 999) - (b.popularRank ?? 999);
+    return popular !== 0 ? popular : a.name.localeCompare(b.name);
+  });
 }

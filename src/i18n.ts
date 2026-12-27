@@ -67,7 +67,7 @@ const en = {
   firstSteps: [
     'On your computer, download Agent Quarter and unzip it.',
     'Double-click Agent Quarter (Agent Quarter.bat on Windows, Agent Quarter.app on Mac). Your browser opens the setup wizard and signs you in automatically.',
-    'Follow the wizard: name your company, connect your AI subscriptions or keys, pick your team’s brain. About a minute.',
+    "Follow the wizard: name your company, connect your AI subscriptions or keys, pick your team's brain. About a minute.",
     'Then come back here: in the office, tap “Connect phone” and scan the QR code. This device must be able to reach the office address (same network, VPN, or your reverse proxy, then fill that address in under “Connect phone” on the computer) — pairing alone does not put the office on the internet.',
   ],
   firstWhyTitle: 'Why a key at all?',
@@ -127,7 +127,7 @@ const en = {
     unreachable:
       'That address did not answer as your office. Check the spelling, and that your tunnel/VPN is running and points at this computer.',
   } as Record<string, string>,
-  quarterdTitle: 'Who can use this computer’s AI?',
+  quarterdTitle: "Who can use this computer's AI?",
   quarterdBody:
     'Your AI subscriptions are signed in on this computer, and the sign-in never leaves it. You choose who may use them:',
   quarterdLocalTitle: 'This computer only',
@@ -150,15 +150,15 @@ const en = {
   quarterdPairingPlaceholder: 'Paste the pairing code',
   quarterdRegister: 'Register this computer',
   quarterdRegistered: (name: string) =>
-    `Registered to “${name}”. Only that server can use this computer’s AI now.`,
+    `Registered to “${name}”. Only that server can use this computer's AI now.`,
   quarterdDisconnect: 'Disconnect — back to this computer only',
   quarterdDisconnectConfirm:
-    'Disconnect the remote server? It will immediately lose access to this computer’s AI, and the stored pairing is erased.',
-  quarterdDisconnected: 'Disconnected. This computer’s AI is for this computer only again.',
+    "Disconnect the remote server? It will immediately lose access to this computer's AI, and the stored pairing is erased.",
+  quarterdDisconnected: "Disconnected. This computer's AI is for this computer only again.",
   quarterdTerms:
-    'For your own use: lending your subscription quota to other people breaks the providers’ terms. A shared cloud means each person registers their own computer, or uses API keys.',
+    "For your own use: lending your subscription quota to other people breaks the providers' terms. A shared cloud means each person registers their own computer, or uses API keys.",
   quarterdMasterOnly:
-    'Changing who can use this computer’s AI needs the master key on the computer where Agent Quarter runs.',
+    "Changing who can use this computer's AI needs the master key on the computer where Agent Quarter runs.",
   quarterdErrors: {
     empty: 'Paste the pairing code your remote server gave you first.',
     invalid:
@@ -272,7 +272,7 @@ const en = {
   fallback: 'Fallback',
   fullSettings: 'Full settings are in Organization.',
   dispatch: 'Give a task',
-  taskPlaceholder: 'Task, e.g. summarize today’s news',
+  taskPlaceholder: "Task, e.g. summarize today's news",
   employee: 'Employee',
   modelOverride: 'AI brain (leave blank for their usual one)',
   outward: 'Send it out for me (show me a draft first)',
@@ -303,7 +303,7 @@ const en = {
   tierImportant: 'Important',
   tierCritical: 'Critical',
   tierHint:
-    'Important and critical work is not done on the employee’s word alone: the result must show evidence and a reviewer employee must approve it (rules in Organization settings).',
+    "Important and critical work is not done on the employee's word alone: the result must show evidence and a reviewer employee must approve it (rules in Organization settings).",
   verificationTitle: 'Verification rules',
   verificationHint:
     '“Complete” is a claim, not proof. For each tier, require an Evidence section in the result and/or approval by a reviewer employee before the task counts as done. Applies to new tasks; work already running keeps the rules it started with.',
@@ -377,7 +377,7 @@ const en = {
   modelNamePlaceholder: 'e.g. opus / your internal model name',
   endpoint: 'Endpoint (local only)',
   keyEnv: 'API key environment variable name',
-  modelKeyManaged: 'This brain’s key is managed on the AI service page — no key variable to set here.',
+  modelKeyManaged: "This brain's key is managed on the AI service page — no key variable to set here.",
   internal: 'internal',
   internalUnconfigured:
     'Not configured: set the exact internal model name. Dispatch is blocked until then (an empty name would fall back to the runtime default, which may be external).',
@@ -417,7 +417,7 @@ const en = {
   empInstructionsPlaceholder:
     'e.g. Check email, GitHub issues and the bug system first; summarize before acting. Always reply in Traditional Chinese.',
   empInstructionsHint:
-    'Sent to this employee’s AI brain before every task, so they work the way you want without repeating yourself. For a confidential department, routing keeps tasks (and these instructions) on internal models only.',
+    "Sent to this employee's AI brain before every task, so they work the way you want without repeating yourself. For a confidential department, routing keeps tasks (and these instructions) on internal models only.",
   openingPanel: 'Opening…',
   allowedModels: 'Allowed models',
   fallbackModels: 'Fallback models (tried in order; mock only if you add it explicitly)',
@@ -643,7 +643,7 @@ const en = {
   aiKeySaved: (masked: string) => `Key saved on this computer (${masked})`,
   aiDemoNow: 'You are exploring in demo mode. Employees give pretend answers.',
   advancedSettings: 'Advanced settings (for technical users)',
-  wizWelcomeTitle: 'First-time setup — let’s build your AI office',
+  wizWelcomeTitle: "First-time setup — let's build your AI office",
   wizWelcomeBody:
     'You are setting this up on your own computer, and that is where it stays: single-user, local, nothing uploaded. Setup takes about a minute, and here is exactly what it does before you agree to anything:',
   wizWelcomePoints: [
@@ -652,7 +652,7 @@ const en = {
     'Name your company and choose a starter team',
     'After setup, connect your phone from inside the office to check in and approve work remotely',
   ],
-  wizStart: 'Let’s set up',
+  wizStart: "Let's set up",
   wizSkip: 'Skip for now — explore in demo mode',
   wizSkipExisting: 'Close — keep my company exactly as it is',
   wizStep: (n: number, total: number) => `Step ${n} of ${total}`,
@@ -677,11 +677,26 @@ const en = {
     'Antigravity, Gemini CLI and OpenCode can do ordinary tasks right away, but outward tasks (send mail, comment, merge) need extra settings first, because their draft phase is blocked by default. Claude Code works for outward tasks out of the box.',
   wizDemoBody: 'Look around first. Employees give pretend answers until you add a real AI.',
   wizCompanyTitle: 'Name your company',
+  wizCompanyBody:
+    'This name goes on the roof sign and everywhere your office introduces itself. You can change it later.',
   wizCompanyLabel: 'Company name',
   wizCompanyPlaceholder: 'e.g. Sunny Studio',
   wizTemplateTitle: 'Pick a starter team',
-  wizTemplateHint: 'You can rename, add, or remove anyone later in Organization.',
+  wizTemplateHint:
+    'This just pre-builds departments and employees so you do not start from an empty office. Nothing is locked in: rename, move, add, or delete anyone later in Organization. Start blank if you would rather build it yourself from one assistant.',
+  tplCounts: (departments: number, employees: number) =>
+    `${departments} department${departments === 1 ? '' : 's'} · ${employees} employee${employees === 1 ? '' : 's'}`,
   wizCreateCompany: 'Create my company',
+  wizDescribeTitle: 'Or describe your company in one sentence',
+  wizDescribeHint:
+    'Tell the AI architect what your company does and it will propose departments, employees, and titles. You approve the proposal before anything is applied. Templates are only a starting point either way: afterwards, one sentence to the AI architect changes anything.',
+  wizDescribePlaceholder: 'e.g. A small bakery with online orders, two bakers, and someone for Instagram',
+  wizDescribeButton: 'Propose my org chart',
+  wizDescribeNoAi:
+    'No AI service is connected yet, so there is no brain to design your org chart. Connect one in the previous step, or pick a starter team / start blank above.',
+  wizDescribePlanning: 'The AI architect is designing your org chart...',
+  wizDescribeApprove: 'Approve and build it',
+  wizDescribeReject: 'Keep the blank office instead',
   wizDoneTitle: 'Your office is ready!',
   wizDoneBody: 'Meet your team in the office, check the org chart, and give someone their first task.',
   wizDoneButton: 'Enter my office',
@@ -891,6 +906,8 @@ const en = {
   svcAddService: '+ Add AI service',
   svcPickerTitle: 'Add an AI service',
   svcPickerHint: 'Search, or pick a category. Add as many as you like — they work side by side.',
+  svcShowAll: (n: number) => `Show all services (${n} not installed on this computer)`,
+  svcShowInstalledOnly: 'Show installed only',
   svcSearchPlaceholder: 'Search services… (try “claude”, “gpt”, “ollama”)',
   svcCatAll: 'All',
   svcCatSubscription: 'Subscriptions',
@@ -1006,7 +1023,7 @@ const en = {
   archWarnConfidential: 'Confidential — internal models only',
   archWarnDispatch: 'Starts work now (uses quota)',
   archWarnBudget:
-    'At today’s daily task limit — this dispatch will be refused unless the limit is raised first',
+    "At today's daily task limit — this dispatch will be refused unless the limit is raised first",
   archWarnModelMissing: (model: string) =>
     `Model "${model}" is not in this account's known model list — it may have been removed. Check the model before approving.`,
   archConsDeletedEmployees: (names: string) => `Also deletes: ${names}`,
@@ -1038,7 +1055,7 @@ const en = {
     p.flow && p.flow !== p.employee
       ? `Give a task: “${p.name}” — passing order ${p.flow}`
       : `Give ${p.employee} a task: “${p.name}”`,
-  archOpCancelTask: (p: Record<string, string>) => `Cancel ${p.employee}’s task “${p.name}”`,
+  archOpCancelTask: (p: Record<string, string>) => `Cancel ${p.employee}'s task “${p.name}”`,
   archPalette: 'Ask AI to redesign the company',
   archPromptLabel: 'Full instruction the employee will receive:',
   archInstructionsLabel: 'Standing instructions (sent before every task):',
@@ -1049,7 +1066,7 @@ const en = {
   // Notification center (bell) + browser notifications opt-in.
   notifTitle: 'Notifications',
   notifEmpty:
-    'Nothing yet. Finished work, drafts waiting for your approval, problems, and this computer’s host connection will appear here.',
+    "Nothing yet. Finished work, drafts waiting for your approval, problems, and this computer's host connection will appear here.",
   notifMarkAll: 'Mark all read',
   notifUnread: (n: number) => `${n} unread notification${n === 1 ? '' : 's'}`,
   notifDone: (title: string) => `Finished: ${title}`,
@@ -1060,12 +1077,12 @@ const en = {
   notifHostOnline: (server: string) => (server ? `Host online: “${server}”` : 'Host back online'),
   notifHostOffline: (server: string) =>
     server ? `Host offline: “${server}” (it keeps retrying)` : 'Host offline — it keeps retrying',
-  notifDaemonStarted: 'Quarterd started — the background program that runs this computer’s AI is up',
+  notifDaemonStarted: "Quarterd started — the background program that runs this computer's AI is up",
   notifDaemonStopped: 'Quarterd stopped — local AI work will wait until it is started again',
   notifHostStarted: (server: string) =>
     server
-      ? `Host started — this computer’s AI now serves “${server}”`
-      : 'Host started — this computer’s AI now serves a remote server',
+      ? `Host started — this computer's AI now serves “${server}”`
+      : "Host started — this computer's AI now serves a remote server",
   notifHostStopped: (server: string) =>
     server
       ? `Host stopped — disconnected from “${server}”, local-only again`
@@ -1076,7 +1093,7 @@ const en = {
   notifBrowserEnable: 'Turn on browser notifications',
   notifBrowserGranted: 'Browser notifications are on for this browser.',
   notifBrowserDenied:
-    'This browser is blocking notifications for this page. To allow them, change the notification permission in the browser’s site settings, then reopen this panel.',
+    "This browser is blocking notifications for this page. To allow them, change the notification permission in the browser's site settings, then reopen this panel.",
   notifBrowserUnsupported:
     'This browser does not support notifications, so only the bell here can tell you. (On iPhone/iPad, add this page to the Home Screen first.)',
   notifModeLabel: 'Pop up a browser notice…',

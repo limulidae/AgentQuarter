@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { OfficeState } from '../shared/types';
-import { SERVICES, filterCatalog, type ServiceCategory, type ServiceId } from '../shared/services';
+import {
+  SERVICES,
+  filterCatalog,
+  sortServicesByStatus,
+  type ServiceCategory,
+  type ServiceId,
+} from '../shared/services';
 import {
   DEFAULT_THEME,
   THEME_PRESETS,
@@ -10,8 +16,9 @@ import {
   type BuildingShape,
   type OfficeTheme,
 } from '../shared/theme';
-import { deleteJson, patchJson, postJson, type SetupStatus } from './api';
+import { deleteJson, getJson, patchJson, postJson, type SetupStatus } from './api';
 import { Icon } from './Icon';
+import { ServiceBadge } from './ServiceBadge';
 import type { Locale } from './i18n';
 import { useLocaleName, useT } from './locale';
 import { categoryLabel, statusText, useServices } from './servicesLite';
@@ -196,6 +203,13 @@ export function SetupWizard({
   const [messageOk, setMessageOk] = useState(false);
   const [svcQuery, setSvcQuery] = useState('');
   const [svcCategory, setSvcCategory] = useState<ServiceCategory | 'all'>('all');
+  const [showAllSvc, setShowAllSvc] = useState(false);
+  const [describeText, setDescribeText] = useState('');
+  const [describePlan, setDescribePlan] = useState<{
+    id: string;
+    reply: string;
+    preview: { index: number; kind: string; params: Record<string, string> }[];
+  } | null>(null);
 
   // Pre-tick services already joined / installed.
   useEffect(() => {
@@ -392,6 +406,85 @@ export function SetupWizard({
       setBusy(false);
     }
   };
+  const describeCompany = async () => {
+    const text = describeText.trim();
+    if (!text || busy) return;
+    if (realSelected.length === 0) {
+      setMessageOk(false);
+      setMessage(t.wizDescribeNoAi);
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    try {
+      // Start from a blank office, then let the architect propose
+      // the org chart on top of it. Nothing applies without approval.
+      await postJson('/api/setup/apply-template', {
+        companyName: companyName.trim(),
+        template: 'blank',
+        confirmReplace: hasCompany ? confirmReplace : undefined,
+      });
+      setMessageOk(true);
+      setMessage(t.wizDescribePlanning);
+      type ChatRes = {
+        jobId?: string;
+        status?: string;
+        demo?: boolean;
+        noBrain?: boolean;
+        reply?: string | null;
+        plan?: {
+          id: string;
+          preview: { index: number; kind: string; params: Record<string, string> }[];
+        } | null;
+        error?: string;
+      };
+      let res = await postJson<ChatRes>('/api/architect/chat', {
+        message:
+          `Design the org chart for my new company. ${text} ` +
+          'Create the departments, employees, and titles that fit. Keep it small and practical.',
+      });
+      const deadline = Date.now() + 300_000;
+      while (res.jobId && res.status !== 'done') {
+        if (Date.now() > deadline) throw new Error(t.wizDescribePlanning);
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await getJson<ChatRes>(`/api/architect/chat/${encodeURIComponent(res.jobId)}`);
+        if (res.status === 'error') throw new Error(res.error ?? t.wizErrorGeneric);
+      }
+      if (res.demo || res.noBrain || !res.plan) {
+        setMessageOk(false);
+        setMessage(t.wizDescribeNoAi);
+        return;
+      }
+      setDescribePlan({ id: res.plan.id, reply: res.reply ?? '', preview: res.plan.preview });
+      setMessage('');
+    } catch (err) {
+      setMessageOk(false);
+      setMessage(err instanceof Error ? err.message : t.wizErrorGeneric);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const decideDescribe = async (approve: boolean) => {
+    if (!describePlan || busy) return;
+    setBusy(true);
+    try {
+      if (approve) {
+        await postJson('/api/architect/apply', {
+          planId: describePlan.id,
+          selected: describePlan.preview.map((op) => op.index),
+        });
+      } else {
+        await postJson('/api/architect/reject', { planId: describePlan.id }).catch(() => undefined);
+      }
+      setDescribePlan(null);
+      go(5);
+    } catch (err) {
+      setMessageOk(false);
+      setMessage(err instanceof Error ? err.message : t.wizErrorGeneric);
+    } finally {
+      setBusy(false);
+    }
+  };
   const finish = async () => {
     localStorage.removeItem('aq-wizard');
     await onDone();
@@ -432,12 +525,33 @@ export function SetupWizard({
       window.removeEventListener('keydown', onKey);
     };
   }, []);
-  const templates: { id: TemplateId; icon: string; name: string; desc: string }[] = [
-    { id: 'solo', icon: 'sprout', name: t.tplSolo, desc: t.tplSoloDesc },
-    { id: 'small-business', icon: 'store', name: t.tplSmall, desc: t.tplSmallDesc },
-    { id: 'newsroom', icon: 'news', name: t.tplNews, desc: t.tplNewsDesc },
-    { id: 'software', icon: 'code', name: t.tplSoftware, desc: t.tplSoftwareDesc },
-    { id: 'blank', icon: 'square', name: t.tplBlank, desc: t.tplBlankDesc },
+  const templates: {
+    id: TemplateId;
+    icon: string;
+    name: string;
+    desc: string;
+    departments: number;
+    employees: number;
+  }[] = [
+    { id: 'solo', icon: 'sprout', name: t.tplSolo, desc: t.tplSoloDesc, departments: 1, employees: 3 },
+    {
+      id: 'small-business',
+      icon: 'store',
+      name: t.tplSmall,
+      desc: t.tplSmallDesc,
+      departments: 5,
+      employees: 8,
+    },
+    { id: 'newsroom', icon: 'news', name: t.tplNews, desc: t.tplNewsDesc, departments: 4, employees: 8 },
+    {
+      id: 'software',
+      icon: 'code',
+      name: t.tplSoftware,
+      desc: t.tplSoftwareDesc,
+      departments: 4,
+      employees: 8,
+    },
+    { id: 'blank', icon: 'square', name: t.tplBlank, desc: t.tplBlankDesc, departments: 1, employees: 1 },
   ];
 
   return (
@@ -507,7 +621,17 @@ export function SetupWizard({
               ))}
             </div>
             <div className="wiz-services">
-              {filterCatalog(SERVICES, svcQuery, svcCategory).map((def) => {
+              {(() => {
+                const sorted = sortServicesByStatus(
+                  filterCatalog(SERVICES, svcQuery, svcCategory),
+                  (id) => infoFor(id as ServiceId)?.status,
+                );
+                const exploring = showAllSvc || svcQuery.trim() !== '' || svcCategory !== 'all';
+                const visible = exploring
+                  ? sorted
+                  : sorted.filter((def) => infoFor(def.id)?.status !== 'not-installed');
+                return visible;
+              })().map((def) => {
                 const info = infoFor(def.id);
                 const joined = isJoined(def.id);
                 const on = selected.includes(def.id) || joined;
@@ -523,7 +647,7 @@ export function SetupWizard({
                         onChange={() => toggle(def.id)}
                       />
                       <span className="wiz-provider-icon">
-                        <Icon name={def.icon} size={20} />
+                        <ServiceBadge def={def} />
                       </span>
                       <strong>{locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name}</strong>
                       <span className="pill">{statusText(t, info, def)}</span>
@@ -610,6 +734,15 @@ export function SetupWizard({
                 );
               })}
             </div>
+            {!svcQuery.trim() && svcCategory === 'all' && (
+              <button type="button" className="link" onClick={() => setShowAllSvc((v) => !v)}>
+                {showAllSvc
+                  ? t.svcShowInstalledOnly
+                  : t.svcShowAll(
+                      SERVICES.filter((def) => infoFor(def.id)?.status === 'not-installed').length,
+                    )}
+              </button>
+            )}
             <div className="wiz-actions">
               {message && (
                 <p className={`wiz-message ${messageOk ? 'success' : 'error'}`} role="alert">
@@ -641,7 +774,7 @@ export function SetupWizard({
                     }}
                   >
                     <span className="wiz-provider-icon">
-                      <Icon name={def.icon} size={20} />
+                      <ServiceBadge def={def} />
                     </span>
                     {locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name}
                   </button>
@@ -665,6 +798,7 @@ export function SetupWizard({
         {step === 4 && (
           <div className="wiz-body">
             <h2>{t.wizCompanyTitle}</h2>
+            <p className="hint">{t.wizCompanyBody}</p>
             <label>
               {t.wizCompanyLabel}
               <input
@@ -699,8 +833,52 @@ export function SetupWizard({
                   </span>
                   <strong>{tpl.name}</strong>
                   <small>{tpl.desc}</small>
+                  <small>{t.tplCounts(tpl.departments, tpl.employees)}</small>
                 </button>
               ))}
+            </div>
+            <div className="wiz-describe">
+              <h3>{t.wizDescribeTitle}</h3>
+              <p className="hint">{t.wizDescribeHint}</p>
+              <textarea
+                value={describeText}
+                onChange={(e) => setDescribeText(e.target.value)}
+                placeholder={t.wizDescribePlaceholder}
+                rows={2}
+                aria-label={t.wizDescribeTitle}
+              />
+              <button
+                type="button"
+                disabled={busy || !describeText.trim() || (hasCompany && !confirmReplace)}
+                onClick={() => void describeCompany()}
+              >
+                {t.wizDescribeButton}
+              </button>
+              {describePlan && (
+                <div className="wiz-describe-plan">
+                  {describePlan.reply && <p>{describePlan.reply}</p>}
+                  <ul>
+                    {describePlan.preview.map((op) => (
+                      <li key={op.index}>
+                        {op.kind}: {Object.values(op.params).filter(Boolean).join(' · ')}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="wiz-actions">
+                    <button type="button" disabled={busy} onClick={() => void decideDescribe(false)}>
+                      {t.wizDescribeReject}
+                    </button>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy}
+                      onClick={() => void decideDescribe(true)}
+                    >
+                      {t.wizDescribeApprove}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
             {hasCompany && (
               <>

@@ -52,3 +52,20 @@ test('real catalog: popular first, aliases find services, 3 suggestions', () => 
   assert.equal(suggestions.length, 3);
   assert.ok(suggestions.every((s) => s.category !== 'demo'));
 });
+
+test('service lists sort installed/connected first, not-installed last', async () => {
+  const { sortServicesByStatus, SERVICES } = await import('../shared/services.js');
+  const status: Record<string, string> = {
+    'claude-code': 'not-installed',
+    grok: 'installed',
+    codex: 'verified',
+    copilot: 'joined-unverified',
+  };
+  const sorted = sortServicesByStatus(SERVICES, (id: string) => status[id]).map(
+    (s: (typeof SERVICES)[number]) => s.id,
+  );
+  assert.equal(sorted[0], 'codex');
+  assert.equal(sorted[1], 'copilot');
+  assert.equal(sorted[2], 'grok');
+  assert.equal(sorted[sorted.length - 1], 'claude-code');
+});
