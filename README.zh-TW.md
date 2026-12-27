@@ -39,23 +39,41 @@ Docker，下載的包裹裡什麼都有了。
    irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
    ```
 
+   Debian/Ubuntu（amd64）也可以用我們自己的簽章 apt repo 安裝，
+   不用 tar.gz——之後 `apt upgrade` 就會更新，公司資料在
+   `~/.local/share/agent-quarter`，永遠不動：
+
+   ```bash
+
+   ```
+
+curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+sudo apt update && sudo apt install agent-quarter
+
+````
+
+裝好後執行 `agent-quarter`（或在應用程式裡開 Agent Quarter）。
+想開機自動啟動：`systemctl --user enable --now agent-quarter`
+（unit 預設停用，安裝不會自動啟動任何東西）。
+
 3. **把你的 AI 訂閱全部接上來——有幾個接幾個。** 精靈把所有服務列成
-   勾選清單：Claude Code、Cursor、Antigravity、Gemini CLI、OpenCode、
-   API 金鑰（OpenAI、Anthropic、Gemini、OpenRouter）、公司自己的 AI
-   server，或先選 **示範模式** 逛逛。把你已經付費的全部勾起來；訂閱制
-   按一下就連接（不用貼金鑰），API 服務才需要貼金鑰。接著選新員工的
-   **預設大腦**。之後「AI 服務」分頁有同一組卡片，誠實顯示狀態
-   （已驗證可用／已加入但未驗證／測試失敗／已安裝尚未加入／找不到
-   程式——沒有證明就不會寫已連接）、測試按鈕、哪些員工在用，隨時可
-   加入或移除，也能在組織設定幫不同員工選不同的大腦。訂閱的 model
-   名單隨時在變，所以清單是即時向你的帳號查的（Cursor／
-   Antigravity／OpenCode CLI，API 服務用 `GET /models`），快取五分鐘，
-   隨時可按服務卡片或員工 model 選擇器裡的「更新 model 清單」重新查；
-   選擇器開啟時若清單過期也會自動重查。員工選的 model 若從名單消失，
-   會跳警告並給最接近的替代選項——設定絕不會被偷偷換掉。
+勾選清單：Claude Code、Cursor、Antigravity、Gemini CLI、OpenCode、
+API 金鑰（OpenAI、Anthropic、Gemini、OpenRouter）、公司自己的 AI
+server，或先選 **示範模式** 逛逛。把你已經付費的全部勾起來；訂閱制
+按一下就連接（不用貼金鑰），API 服務才需要貼金鑰。接著選新員工的
+**預設大腦**。之後「AI 服務」分頁有同一組卡片，誠實顯示狀態
+（已驗證可用／已加入但未驗證／測試失敗／已安裝尚未加入／找不到
+程式——沒有證明就不會寫已連接）、測試按鈕、哪些員工在用，隨時可
+加入或移除，也能在組織設定幫不同員工選不同的大腦。訂閱的 model
+名單隨時在變，所以清單是即時向你的帳號查的（Cursor／
+Antigravity／OpenCode CLI，API 服務用 `GET /models`），快取五分鐘，
+隨時可按服務卡片或員工 model 選擇器裡的「更新 model 清單」重新查；
+選擇器開啟時若清單過期也會自動重查。員工選的 model 若從名單消失，
+會跳警告並給最接近的替代選項——設定絕不會被偷偷換掉。
 4. **建立你的公司。** 選一個起步團隊（個人、小公司、新聞部、軟體團隊
-   或空白），取好公司名字，就進到你的 3D 辦公室了。改名字、加部門、
-   開樓層，然後派第一件工作。
+或空白），取好公司名字，就進到你的 3D 辦公室了。改名字、加部門、
+開樓層，然後派第一件工作。
 
 **第一次設定在本機，遠端登入在之後。** 你的辦公室住在自己的
 電腦裡，不在雲端，所以第一次設定必須在那台電腦完成：AI 訂閱
@@ -143,7 +161,7 @@ npm install
 npm run build
 npm start
 # 打開 http://127.0.0.1:4600
-```
+````
 
 `start.bat`／`start.command`／`start.sh` 做的就是這件事（檢查 Node ≥ 20、
 相依套件自上次安裝後有變更就重新安裝、原始碼自上次建置後有變更就重新建置），

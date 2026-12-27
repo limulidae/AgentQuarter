@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-27
+
+### Added
+
+- **Debian/Ubuntu apt install**: our own signed apt repository
+  at https://limulidae.github.io/agent-quarter/apt (amd64).
+  Add the keyring and source once, then
+  `sudo apt install agent-quarter`; upgrades arrive with
+  `apt upgrade`, and your company in
+  `~/.local/share/agent-quarter` is never touched. The .deb
+  carries the same bundled runtime as the Linux tar.gz, adds
+  an `agent-quarter` command, a desktop entry, and an opt-in
+  systemd --user unit (disabled by default). The .deb is also
+  attached to each GitHub Release.
+
 ## [0.3.1] - 2026-12-27
 
 ### Added

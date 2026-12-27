@@ -25,6 +25,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # Keep the apt repository (its own branch) on the site:
+      # a homepage-only deploy must never wipe /apt/.
+      - uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: apt-repo
+          path: apt-repo
+      - name: Include the apt repository
+        run: |
+          if [ -d apt-repo/pool ]; then
+            mkdir -p site/apt
+            cp -r apt-repo/pool apt-repo/dists site/apt/
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

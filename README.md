@@ -47,33 +47,53 @@ The download bundles everything it needs.
    irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
    ```
 
+   Debian/Ubuntu (amd64) can install from our own signed apt
+   repository instead of the tar.gz — then `apt upgrade` keeps
+   you current, and your company in
+   `~/.local/share/agent-quarter` is never touched:
+
+   ```bash
+
+   ```
+
+curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+sudo apt update && sudo apt install agent-quarter
+
+````
+
+Then run `agent-quarter` (or launch Agent Quarter from your
+apps). To start it at login instead:
+`systemctl --user enable --now agent-quarter` (the unit ships
+disabled; installing never auto-starts anything).
+
 3. **Connect your AI subscriptions — as many as you have.** The wizard
-   shows every service as a checklist: Claude Code, Cursor, Antigravity,
-   Gemini CLI, OpenCode, API keys (OpenAI, Anthropic, Gemini, OpenRouter),
-   your own company's AI server, or **demo mode** to look around first.
-   Search or tick everything you already pay for; subscriptions connect with one
-   press (no key to paste), API services ask for a pasted key. Then pick
-   the **default brain** new employees start with. Later, the **AI
-   service** tab shows only the services you joined — press
-   **+ Add AI service** to search the full catalog by name or category
-   (built to stay findable at 100+ connectors) — with honest status (verified
-   working / added but not verified yet / test failed / installed but not
-   added / program not found — nothing calls itself connected without
-   proof), a Test button, and which employees use each service — add or
-   remove any time,
-   and give different employees different brains in Organization.
-   Subscription model lineups change constantly, so model lists are
-   probed live from your account (Cursor/Antigravity/OpenCode CLIs, or
-   `GET /models` for API services), cached for five minutes, and can be
-   refreshed any time with **Refresh models** on the service card or in
-   the employee model picker; the picker also re-checks automatically
-   when it opens on a stale list. If a model an employee uses disappears
-   from the lineup, you get a warning with the closest alternatives —
-   the setting is never swapped behind your back.
+shows every service as a checklist: Claude Code, Cursor, Antigravity,
+Gemini CLI, OpenCode, API keys (OpenAI, Anthropic, Gemini, OpenRouter),
+your own company's AI server, or **demo mode** to look around first.
+Search or tick everything you already pay for; subscriptions connect with one
+press (no key to paste), API services ask for a pasted key. Then pick
+the **default brain** new employees start with. Later, the **AI
+service** tab shows only the services you joined — press
+**+ Add AI service** to search the full catalog by name or category
+(built to stay findable at 100+ connectors) — with honest status (verified
+working / added but not verified yet / test failed / installed but not
+added / program not found — nothing calls itself connected without
+proof), a Test button, and which employees use each service — add or
+remove any time,
+and give different employees different brains in Organization.
+Subscription model lineups change constantly, so model lists are
+probed live from your account (Cursor/Antigravity/OpenCode CLIs, or
+`GET /models` for API services), cached for five minutes, and can be
+refreshed any time with **Refresh models** on the service card or in
+the employee model picker; the picker also re-checks automatically
+when it opens on a stale list. If a model an employee uses disappears
+from the lineup, you get a warning with the closest alternatives —
+the setting is never swapped behind your back.
 4. **Build your company.** Pick a starter team (solo, small business,
-   newsroom, software team, or blank), name your company, and you land in
-   your 3D office. Rename people, add departments and floors, and dispatch
-   your first task.
+newsroom, software team, or blank), name your company, and you land in
+your 3D office. Rename people, add departments and floors, and dispatch
+your first task.
 
 **First setup is local; remote sign-in comes after.** Your office
 lives on your own computer, not in the cloud, so the first setup
@@ -187,7 +207,7 @@ npm install
 npm run build
 npm start
 # open http://127.0.0.1:4600
-```
+````
 
 The `start.bat` / `start.command` / `start.sh` scripts do exactly this
 (check Node ≥ 20, install when dependencies changed since the last

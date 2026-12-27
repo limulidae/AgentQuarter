@@ -120,12 +120,40 @@ jobs:
           & '.\Agent Quarter.exe'
           if ($LASTEXITCODE -ne 0) { throw "installed launcher smoke failed ($LASTEXITCODE)" }
           Pop-Location
+      - name: Build the .deb (Linux)
+        if: matrix.target == 'linux-x64'
+        run: node scripts/package-deb.mjs
+      - name: Verify .deb through a real apt repository (Linux)
+        if: matrix.target == 'linux-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Throwaway signing key: this proves the exact repo
+          # shape users get (signed Release, signed-by keyring)
+          # without touching the real archive key.
+          export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
+          gpg --batch --passphrase '' --quick-generate-key \
+            'Agent Quarter Archive Test <test@example.invalid>' ed25519 sign never
+          gpg --export 'Agent Quarter Archive Test' > /tmp/aq-test-keyring.gpg
+          repo="$(mktemp -d)"
+          mkdir -p "$repo/pool/main/a/agent-quarter"
+          cp release/agent-quarter_*_amd64.deb "$repo/pool/main/a/agent-quarter/"
+          sh packaging/debian/apt-repo.sh "$repo"
+          echo "deb [arch=amd64 signed-by=/tmp/aq-test-keyring.gpg] file://$repo stable main" \
+            | sudo tee /etc/apt/sources.list.d/agent-quarter-test.list
+          sudo apt-get update
+          sudo apt-get install -y agent-quarter
+          agent-quarter --version
+          HOME="$(mktemp -d)" AQ_SMOKE=1 PORT=4697 agent-quarter --check
+          sudo apt-get remove -y agent-quarter
+          sudo rm /etc/apt/sources.list.d/agent-quarter-test.list
       - uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.target }}
           path: |
             release/AgentQuarter-*-${{ matrix.target }}.zip
             release/AgentQuarter-*-${{ matrix.target }}.tar.gz
+            release/agent-quarter_*_amd64.deb
             release/*.sha256
           if-no-files-found: error
 
@@ -153,3 +181,76 @@ jobs:
               --title "Agent Quarter $GITHUB_REF_NAME" \
               --notes-file "$notes"
           fi
+
+  apt:
+    name: Publish the apt repository
+    needs: publish
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-linux-x64
+          path: packages
+      # The apt repository lives on its own branch (pool + dists)
+      # so .deb binaries never bloat main; GitHub Pages serves it
+      # under /apt/ next to the homepage.
+      - uses: actions/checkout@v4
+        with:
+          ref: apt-repo
+          path: apt-repo
+      - name: Add this release and re-sign the repository
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p apt-repo/pool/main/a/agent-quarter
+          cp packages/agent-quarter_*_amd64.deb apt-repo/pool/main/a/agent-quarter/
+          export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
+          printf '%s' "$APT_GPG_PRIVATE_KEY" | gpg --batch --import
+          sh packaging/debian/apt-repo.sh apt-repo
+          cd apt-repo
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add pool dists
+          git commit -m "apt: publish agent-quarter $GITHUB_REF_NAME" || echo 'apt repo unchanged'
+          git push origin HEAD:apt-repo
+      - name: Deploy homepage with the apt repository
+        run: |
+          set -euo pipefail
+          mkdir -p site/apt
+          cp -r apt-repo/pool apt-repo/dists site/apt/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Verify the live apt repository installs
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          for i in $(seq 1 30); do
+            if curl -fsSL https://limulidae.github.io/agent-quarter/apt/dists/stable/main/binary-amd64/Packages \
+                 | grep -q "^Version: $version$"; then break; fi
+            echo "Waiting for Pages to serve $version ($i)"; sleep 10
+          done
+          curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg \
+            | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg > /dev/null
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' \
+            | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+          sudo apt-get update
+          sudo apt-get install -y agent-quarter
+          agent-quarter --version
+          HOME="$(mktemp -d)" AQ_SMOKE=1 PORT=4696 agent-quarter --check
