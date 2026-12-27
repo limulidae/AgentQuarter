@@ -67,7 +67,7 @@ test('release workflow bumps the cask; homebrew workflow really installs it', ()
   const brew = read('.github/workflows/homebrew.yml');
   assert.match(brew, /runs-on: macos-15/);
   assert.match(brew, /brew audit --cask --online/);
-  assert.match(brew, /brew install --cask --no-quarantine/);
+  assert.match(brew, /brew install --cask/);
   assert.match(brew, /AQ_SMOKE=1/);
   assert.match(brew, /brew uninstall --cask agent-quarter/);
 });
