@@ -1,0 +1,17 @@
+Origin: Agent Quarter
+Label: Agent Quarter
+Suite: stable
+Codename: stable
+Architectures: amd64
+Components: main
+Description: Agent Quarter — your AI company office, self-hosted
+Date: Sun, 27 Dec 2026 11:05:10 UTC
+MD5Sum:
+ aff8089e369dd0dad4c13323f80ee6fa 975 main/binary-amd64/Packages
+ 878e5da94486fc04d73f401f687d4398 643 main/binary-amd64/Packages.gz
+SHA1:
+ 8f21773ae5e457f5b15cbe45d600c9873dcd590e 975 main/binary-amd64/Packages
+ 4e94238abfa394d4d4ec611467ae97eda3765cc5 643 main/binary-amd64/Packages.gz
+SHA256:
+ d44162fdeced36673d4abd44b701fd8c634c7f039538ea4f1e58442f8934e40e 975 main/binary-amd64/Packages
+ 56b1bce42c2d55b9dc625f72f5685d2416d8c96cba64de70c663907fa0c83bbf 643 main/binary-amd64/Packages.gz
