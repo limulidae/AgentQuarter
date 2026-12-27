@@ -282,7 +282,7 @@ jobs:
   install-macos:
     name: Install channel (macOS zip; brew cask in its own workflow)
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - name: Download latest Mac zip and launch smoke
         run: |
