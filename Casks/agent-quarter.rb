@@ -1,8 +1,6 @@
 cask "agent-quarter" do
   arch arm: "arm64", intel: "x64"
-
   version "0.3.3"
-
   sha256 arm:   "5f336b4c2be893e00d583c219b32161e40167869ae22a8ba9f59c450554ef9db",
          intel: "e253982ef937d9605c8d6a2a01087620a3d1403f6f5088b8be67e551da324af7"
 
