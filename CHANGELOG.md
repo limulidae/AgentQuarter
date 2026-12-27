@@ -6,6 +6,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-28
+
+### Added
+
+- **Homebrew install for Mac**: this repo is its own tap —
+  `brew tap limulidae/agent-quarter https://github.com/limulidae/agent-quarter`,
+  `brew trust limulidae/agent-quarter`,
+  `brew install --cask agent-quarter`. The cask is bumped
+  automatically on every release; `brew upgrade` keeps you current.
+- **Describe your company**: the first-run wizard can turn one
+  sentence about your company into a proposed org chart for your
+  approval, instead of forcing a template.
+- Homepage language auto-detection with a remembered choice.
+
+### Changed
+
+- **Cursor and Grok Build are one entry now** — "Grok Build
+  (formerly Cursor)", detecting `grok`, `agent`, and
+  `cursor-agent`, on the X Subscription. Existing Cursor setups
+  migrate automatically.
+- AI services show official brand logos, installed services sort
+  first, and uninstalled ones collapse under "Show all services".
+- README cut to a short landing page; details moved to `docs/`.
+
+### Fixed
+
+- **Windows one-line install on PowerShell 5.1**: the script is
+  all-English ASCII, sends a User-Agent with TLS 1.2, and falls
+  back to the releases redirect when the GitHub API is
+  rate-limited (403). CI now tests the full install flow on
+  Windows (PowerShell 5.1 and 7), macOS (Homebrew), and Linux
+  (apt).
+- Apostrophe-spacing typos ("let' s", "OpenAI' s") swept from
+  user-facing copy, with a regression test.
+
 ## [0.3.3] - 2026-12-27
 
 ### Added

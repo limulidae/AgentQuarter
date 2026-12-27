@@ -316,7 +316,7 @@ jobs:
           curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
           echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
           sudo apt-get update
-          sudo apt-get install -y agent-quarter
+          sudo apt-get install -y -o Acquire::Retries=3 agent-quarter
           AQ_SMOKE=1 PORT=4695 HOME="$RUNNER_TEMP/aq-home" agent-quarter
           sudo apt-get install -y --only-upgrade agent-quarter
           sudo apt-get remove -y agent-quarter
