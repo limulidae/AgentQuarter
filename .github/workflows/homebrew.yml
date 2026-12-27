@@ -5,7 +5,7 @@ name: Homebrew cask
 # change is verified the way a user hits it — tap, audit, real
 # brew install of the published release zip, launch smoke,
 # uninstall — on a macOS runner. The app is unsigned; CI installs
-# with --no-quarantine so the smoke can run headless, while users
+# headless (direct executable smoke), while users
 # get the honest Gatekeeper first-open steps in the caveats (the
 # cask never strips quarantine silently).
 
@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$HOME/Applications"
-          brew install --cask --no-quarantine --appdir="$HOME/Applications" \
+          brew install --cask --appdir="$HOME/Applications" \
             limulidae/agent-quarter/agent-quarter
           test -d "$HOME/Applications/Agent Quarter.app"
           brew list --cask --versions agent-quarter
