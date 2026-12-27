@@ -89,11 +89,36 @@ jobs:
           $env:APPDATA = Join-Path $work 'appdata'
           # Empty PATH: no system Node may be involved. Keep the
           # absolute cmd.exe path first, or cmd itself won't resolve.
-          $cmdExe = $env:ComSpec
           $env:PATH = ''
           Push-Location (Join-Path $work 'Agent Quarter')
-          & $cmdExe /c "Agent Quarter.bat"
+          # The documented Windows entry point is the .exe (also the
+          # nested executable winget's portable zip points at).
+          & '.\Agent Quarter.exe'
           if ($LASTEXITCODE -ne 0) { throw "packaged launcher smoke failed ($LASTEXITCODE)" }
+          Pop-Location
+      - name: Smoke-test install.ps1 against the built package (Windows)
+        if: matrix.smoke && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'aq-install-smoke'
+          New-Item -ItemType Directory -Force $work | Out-Null
+          $archive = Get-ChildItem release/AgentQuarter-*-win-x64.zip | Select-Object -First 1
+          $installDir = Join-Path $work 'installed'
+          # First install from the local package + checksum.
+          & ./site/install.ps1 -LocalZip $archive.FullName -LocalChecksum "$($archive.FullName).sha256" -InstallDir $installDir -NoLaunch -NoShortcut
+          $exe = Join-Path $installDir 'Agent Quarter\Agent Quarter.exe'
+          if (-not (Test-Path $exe)) { throw 'install.ps1 did not install Agent Quarter.exe' }
+          # Second run = upgrade path: replaces the program folder.
+          & ./site/install.ps1 -LocalZip $archive.FullName -LocalChecksum "$($archive.FullName).sha256" -InstallDir $installDir -NoLaunch -NoShortcut
+          if (-not (Test-Path $exe)) { throw 'install.ps1 upgrade lost Agent Quarter.exe' }
+          # The installed copy actually starts (smoke mode, no PATH Node).
+          $env:AQ_SMOKE = '1'
+          $env:PORT = '4698'
+          $env:APPDATA = Join-Path $work 'appdata'
+          $env:PATH = ''
+          Push-Location (Join-Path $installDir 'Agent Quarter')
+          & '.\Agent Quarter.exe'
+          if ($LASTEXITCODE -ne 0) { throw "installed launcher smoke failed ($LASTEXITCODE)" }
           Pop-Location
       - uses: actions/upload-artifact@v4
         with:

@@ -209,9 +209,69 @@ function writeLaunchers(stage) {
   }
 }
 
+/**
+ * Compile "Agent Quarter.exe", the Windows entry point.
+ *
+ * winget's portable-zip format needs a nested .exe, and a real exe
+ * is also the friendliest double-click target (icon, shortcut,
+ * taskbar). The stub (packaging/windows/launcher.cs) only spawns
+ * the bundled Node runtime on launcher.mjs; it is compiled with
+ * the .NET Framework C# compiler that ships with Windows, so the
+ * result runs on a stock Windows 10/11 with nothing installed.
+ * The Windows release job builds on a Windows runner, where csc.exe
+ * is present; AQ_CSC overrides the compiler path for other setups.
+ */
+function buildWindowsExe(stage) {
+  const candidates = [
+    process.env.AQ_CSC,
+    'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe',
+    'C:\\Windows\\Microsoft.NET\\Framework\\v4.0.30319\\csc.exe',
+    'csc',
+  ].filter(Boolean);
+  const csc = candidates.find((c) => c === 'csc' || existsSync(c));
+  if (!csc) {
+    throw new Error(
+      'csc.exe not found; the Windows package needs the .NET Framework ' +
+        'C# compiler to build Agent Quarter.exe (set AQ_CSC to its path).',
+    );
+  }
+  const infoPath = join(stage, 'AssemblyInfo.g.cs');
+  writeFileSync(
+    infoPath,
+    [
+      'using System.Reflection;',
+      '[assembly: AssemblyTitle("Agent Quarter")]',
+      '[assembly: AssemblyProduct("Agent Quarter")]',
+      '[assembly: AssemblyDescription("Your AI company office")]',
+      `[assembly: AssemblyVersion("${version}.0")]`,
+      `[assembly: AssemblyFileVersion("${version}.0")]`,
+      '',
+    ].join('\n'),
+  );
+  try {
+    execFileSync(
+      csc,
+      [
+        '/nologo',
+        '/optimize+',
+        '/target:exe',
+        `/out:${join(stage, 'Agent Quarter.exe')}`,
+        join(root, 'packaging', 'windows', 'launcher.cs'),
+        infoPath,
+      ],
+      { stdio: 'inherit' },
+    );
+  } finally {
+    rmSync(infoPath, { force: true });
+  }
+  if (!existsSync(join(stage, 'Agent Quarter.exe'))) {
+    throw new Error('Agent Quarter.exe was not produced by csc.exe');
+  }
+}
+
 function writeReadme(stage) {
   const open = targetName.startsWith('win')
-    ? 'Double-click "Agent Quarter.bat".'
+    ? 'Double-click "Agent Quarter.exe".'
     : targetName.startsWith('darwin')
       ? 'Double-click "Agent Quarter.app". If macOS refuses the first open (this build is not signed with an Apple certificate yet): on macOS 15 and newer, open System Settings > Privacy & Security, scroll down and click "Open Anyway", then confirm; on older macOS, right-click the app, choose Open, then Open again. "Agent Quarter.command" does the same thing in a Terminal window.'
       : 'Double-click "Agent Quarter", or run ./"Agent Quarter" in a terminal.';
@@ -255,7 +315,7 @@ Logs: the "logs" folder inside the data folder above.
 Agent Quarter ${version} — 從這裡開始
 ====================================
 
-1. 點兩下開啟（Windows 是 Agent Quarter.bat，Mac 是
+1. 點兩下開啟（Windows 是 Agent Quarter.exe，Mac 是
    Agent Quarter.app，Linux 是 Agent Quarter）。
    不用先裝任何東西：不用 Node、不用 npm、不用打指令。
    瀏覽器會自動打開你的辦公室，而且已經登入。
@@ -322,6 +382,7 @@ async function main() {
   const modules = copyServerModules(join(payload, 'app', 'node_modules'));
   cpSync(join(root, 'LICENSE'), join(stage, 'LICENSE.txt'));
   writeLaunchers(stage);
+  if (targetName.startsWith('win')) buildWindowsExe(stage);
   writeReadme(stage);
 
   const archiveName = `${folderName}.${target.archive}`;

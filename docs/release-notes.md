@@ -6,10 +6,13 @@ workflow uses this file as the GitHub Release body. -->
 
 Pick the file for your computer, unzip it, and double-click:
 
-- **Windows:** `AgentQuarter-0.3.0-win-x64.zip` → double-click `Agent Quarter.bat`
-- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.3.0-darwin-arm64.zip` → double-click `Agent Quarter.app`
-- **Mac (Intel):** `AgentQuarter-0.3.0-darwin-x64.zip` → double-click `Agent Quarter.app`
-- **Linux:** `AgentQuarter-0.3.0-linux-x64.tar.gz` → double-click `Agent Quarter`
+- **Windows:** `AgentQuarter-0.3.1-win-x64.zip` → double-click `Agent Quarter.exe`
+- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.3.1-darwin-arm64.zip` → double-click `Agent Quarter.app`
+- **Mac (Intel):** `AgentQuarter-0.3.1-darwin-x64.zip` → double-click `Agent Quarter.app`
+- **Linux:** `AgentQuarter-0.3.1-linux-x64.tar.gz` → double-click `Agent Quarter`
+
+Windows PowerShell users can skip the zip:
+`irm https://limulidae.github.io/agent-quarter/install.ps1 | iex`
 
 Nothing to install first — no Node, no npm, no terminal. Your
 browser opens with your office, already signed in. First-time setup
@@ -53,6 +56,25 @@ beside it are named instead of guessed; copy the one you want
 (its `data` contents + `config.local.json`) into the user data
 folder yourself. Delete the old folder only once the office
 opens with your company.
+
+## What's new in 0.3.1
+
+- **Windows opens with `Agent Quarter.exe`** — a real double-click
+  executable instead of a batch file (the `.bat` is still in the
+  folder as a fallback). Same office, same signed-in browser.
+- **PowerShell one-line install (Windows)**:
+  `irm https://limulidae.github.io/agent-quarter/install.ps1 | iex`
+  — downloads, checksum-verifies, installs with a desktop
+  shortcut, and starts. Re-running it upgrades; your company is
+  never touched.
+- **Safety fixes from the last review rounds**: a company folder
+  beside the download is no longer adopted silently (and sign-in
+  keys never travel with an adopted company), paired phones can no
+  longer restructure the company, confidential task content stays
+  out of history exports, AI-architect calls have an owner and a
+  daily cap, draft-phase reads deny credential files by every
+  name, revoking remote access stops in-flight remote runs, and
+  remote tasks are concurrency-capped on the host.
 
 ## What's new in 0.3.0
 

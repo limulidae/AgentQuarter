@@ -10,7 +10,7 @@
     "three": "^0.170.0",
     "ws": "^8.16.0"
   },
-  "description": "A pretty virtual office for your AI company — departments, a full org chart, and agents on any model, including your own.",
+  "description": "A pretty virtual office for your AI company \u2014 departments, a full org chart, and agents on any model, including your own.",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/cross-spawn": "^6.0.6",
@@ -48,5 +48,5 @@
     "quarterd": "node dist-server/quarterd/main.js"
   },
   "type": "module",
-  "version": "0.3.0"
+  "version": "0.3.1"
 }

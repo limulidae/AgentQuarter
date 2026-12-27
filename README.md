@@ -29,7 +29,7 @@ The download bundles everything it needs.
    - Mac (Intel): `AgentQuarter-<version>-darwin-x64.zip`
    - Linux: `AgentQuarter-<version>-linux-x64.tar.gz`
 2. **Double-click the one file inside:**
-   - Windows: `Agent Quarter.bat`
+   - Windows: `Agent Quarter.exe`
    - Mac: `Agent Quarter.app`
    - Linux: `Agent Quarter`
 
@@ -38,6 +38,14 @@ The download bundles everything it needs.
    (or press Ctrl+C) to stop. First-time setup happens on this
    computer, because your AI subscriptions sign in here; after
    setup, phones and other devices can sign in by pairing.
+
+   Windows PowerShell one-liner instead of the zip (installs to
+   `%LOCALAPPDATA%\AgentQuarter`, adds a desktop shortcut, starts
+   the office; re-run to upgrade, your company is untouched):
+
+   ```powershell
+   irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
+   ```
 
 3. **Connect your AI subscriptions — as many as you have.** The wizard
    shows every service as a checklist: Claude Code, Cursor, Antigravity,

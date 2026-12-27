@@ -1,0 +1,157 @@
+# Agent Quarter — one-line install for Windows (PowerShell)
+#
+#   irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
+#
+# Downloads the latest Windows package from GitHub Releases,
+# verifies its SHA256 checksum, installs it under
+# %LOCALAPPDATA%\AgentQuarter (no administrator rights needed),
+# creates a desktop shortcut, and starts your office.
+#
+# Your company and settings live in %APPDATA%\AgentQuarter and are
+# never touched by this script: running it again upgrades the app
+# and keeps your company exactly as it was.
+#
+# Optional parameters (when run as a file):
+#   -Version 0.3.1     install a specific version instead of latest
+#   -InstallDir <dir>  install somewhere else
+#   -NoLaunch          install only, do not start the office
+#   -NoShortcut        skip the desktop / Start menu shortcuts
+[CmdletBinding()]
+param(
+    [string]$Version = '',
+    [string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'AgentQuarter'),
+    [switch]$NoLaunch,
+    [switch]$NoShortcut,
+    # Install from a local package instead of GitHub (used by CI to
+    # test this script against the package it just built).
+    [string]$LocalZip = '',
+    [string]$LocalChecksum = ''
+)
+
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$repo = 'limulidae/agent-quarter'
+$headers = @{ 'User-Agent' = 'AgentQuarter-Install' }
+
+function Say($message) { Write-Host $message }
+function Fail($message) {
+    Write-Host ''
+    Write-Host "Agent Quarter install failed: $message" -ForegroundColor Red
+    Write-Host 'Nothing was changed. Check your connection and try again,'
+    Write-Host 'or download the zip by hand from:'
+    Write-Host "  https://github.com/$repo/releases/latest"
+    exit 1
+}
+
+try {
+    Say 'Agent Quarter — installing your AI company office...'
+    Say '正在安裝 Agent Quarter，你的 AI 公司辦公室...'
+
+    # --- Find the release and its Windows package + checksum ---
+    $zipAsset = $null
+    $sumAsset = $null
+    if (-not $LocalZip) {
+        $api = if ($Version) {
+            "https://api.github.com/repos/$repo/releases/tags/v$($Version.TrimStart('v'))"
+        } else {
+            "https://api.github.com/repos/$repo/releases/latest"
+        }
+        try {
+            $release = Invoke-RestMethod -Uri $api -Headers $headers
+        } catch {
+            Fail "could not reach GitHub to find the latest release ($($_.Exception.Message))."
+        }
+        $zipAsset = $release.assets | Where-Object { $_.name -like 'AgentQuarter-*-win-x64.zip' } | Select-Object -First 1
+        if (-not $zipAsset) { Fail "release $($release.tag_name) has no Windows package." }
+        $sumAsset = $release.assets | Where-Object { $_.name -eq "$($zipAsset.name).sha256" } | Select-Object -First 1
+        if (-not $sumAsset) { Fail "release $($release.tag_name) has no checksum for the Windows package; refusing to install unverified." }
+        Say "Version: $($release.tag_name)"
+    }
+
+    # --- Download and verify ---
+    $work = Join-Path ([IO.Path]::GetTempPath()) ("agent-quarter-install-" + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force $work | Out-Null
+    try {
+        if ($LocalZip) {
+            $zipPath = (Resolve-Path $LocalZip).Path
+            Say "Installing from local package: $zipPath"
+            $sumText = if ($LocalChecksum) { Get-Content $LocalChecksum -Raw } else { '' }
+            if (-not $sumText) { Fail 'a local package needs its .sha256 checksum file (-LocalChecksum).' }
+        } else {
+            $zipPath = Join-Path $work $zipAsset.name
+            Say "Downloading $($zipAsset.name)..."
+            Invoke-WebRequest -Uri $zipAsset.browser_download_url -Headers $headers -OutFile $zipPath
+            $sumText = (Invoke-WebRequest -Uri $sumAsset.browser_download_url -Headers $headers).Content
+        }
+        if ($sumText -is [byte[]]) { $sumText = [Text.Encoding]::UTF8.GetString($sumText) }
+        $expected = ($sumText.Trim() -split '\s+')[0].ToLowerInvariant()
+        $actual = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $expected) {
+            Fail 'the downloaded file does not match its SHA256 checksum. It may be corrupted or tampered with; nothing was installed.'
+        }
+        Say 'Checksum verified.'
+
+        # --- Unpack and swap the program folder (data untouched) ---
+        $extract = Join-Path $work 'extract'
+        Expand-Archive -Path $zipPath -DestinationPath $extract -Force
+        $newApp = Join-Path $extract 'Agent Quarter'
+        $exe = Join-Path $newApp 'Agent Quarter.exe'
+        if (-not (Test-Path $exe)) { Fail 'the package does not contain Agent Quarter.exe; nothing was installed.' }
+
+        New-Item -ItemType Directory -Force $InstallDir | Out-Null
+        $appDir = Join-Path $InstallDir 'Agent Quarter'
+        $oldDir = Join-Path $InstallDir 'Agent Quarter.old'
+        if (Test-Path $oldDir) { Remove-Item $oldDir -Recurse -Force }
+        $hadOld = Test-Path $appDir
+        if ($hadOld) {
+            try {
+                Move-Item $appDir $oldDir
+            } catch {
+                Fail 'the old version is still running. Close the Agent Quarter window, then run this again.'
+            }
+        }
+        try {
+            Move-Item $newApp $appDir
+        } catch {
+            if ($hadOld -and (Test-Path $oldDir)) { Move-Item $oldDir $appDir }
+            throw
+        }
+        if (Test-Path $oldDir) { Remove-Item $oldDir -Recurse -Force -ErrorAction SilentlyContinue }
+    } finally {
+        Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+
+    $exePath = Join-Path $appDir 'Agent Quarter.exe'
+    Say "Installed to: $appDir"
+
+    # --- Shortcuts ---
+    if (-not $NoShortcut) {
+        $shell = New-Object -ComObject WScript.Shell
+        $targets = @(
+            (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Agent Quarter.lnk'),
+            (Join-Path ([Environment]::GetFolderPath('Programs')) 'Agent Quarter.lnk')
+        )
+        foreach ($linkPath in $targets) {
+            $link = $shell.CreateShortcut($linkPath)
+            $link.TargetPath = $exePath
+            $link.WorkingDirectory = $appDir
+            $link.Description = 'Agent Quarter — your AI company office'
+            $link.Save()
+        }
+        Say 'Desktop shortcut created: Agent Quarter'
+    }
+
+    Say ''
+    Say 'Done. Your company and settings live in %APPDATA%\AgentQuarter'
+    Say 'and survive upgrades. Run this one-liner again to update.'
+    Say '完成。公司和設定存在 %APPDATA%\AgentQuarter，升級不會弄丟。'
+
+    if (-not $NoLaunch) {
+        Say 'Starting Agent Quarter — your browser will open your office...'
+        Start-Process -FilePath $exePath -WorkingDirectory $appDir
+    }
+} catch {
+    if ($_.Exception.Message -like 'Agent Quarter install failed:*') { throw }
+    Fail $_.Exception.Message
+}

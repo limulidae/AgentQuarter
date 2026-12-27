@@ -22,7 +22,7 @@ Docker，下載的包裹裡什麼都有了。
    - Mac（Intel）：`AgentQuarter-<版本>-darwin-x64.zip`
    - Linux：`AgentQuarter-<版本>-linux-x64.tar.gz`
 2. **點兩下裡面那一個檔案**：
-   - Windows：`Agent Quarter.bat`
+   - Windows：`Agent Quarter.exe`
    - Mac：`Agent Quarter.app`
    - Linux：`Agent Quarter`
 
@@ -30,6 +30,14 @@ Docker，下載的包裹裡什麼都有了。
    視窗開著，這是正常的；關掉它（或按 Ctrl+C）就停止。第一次
    設定要在這台電腦上做，因為你的 AI 訂閱是在這台登入的；設定
    好之後，手機或其他裝置可以用配對登入。
+
+   Windows 也可以用 PowerShell 一行安裝（裝到
+   `%LOCALAPPDATA%\AgentQuarter`、建桌面捷徑、直接啟動；
+   再跑一次就是升級，公司資料不動）：
+
+   ```powershell
+   irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
+   ```
 
 3. **把你的 AI 訂閱全部接上來——有幾個接幾個。** 精靈把所有服務列成
    勾選清單：Claude Code、Cursor、Antigravity、Gemini CLI、OpenCode、

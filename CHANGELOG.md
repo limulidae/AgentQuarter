@@ -6,7 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
 ### Added
+
+- **Windows gets a real `Agent Quarter.exe`**: the Windows package
+  now opens with a native double-click executable (the `.bat` stays
+  as a fallback). Same window, same signed-in browser, same clean
+  stop — and the exe is what winget's portable package points at.
+- **PowerShell one-line install for Windows**:
+  `irm https://limulidae.github.io/agent-quarter/install.ps1 | iex`
+  downloads the latest package, verifies its SHA256, installs to
+  `%LOCALAPPDATA%\AgentQuarter` with a desktop shortcut, and
+  starts the office. No administrator rights; your company in
+  `%APPDATA%\AgentQuarter` is untouched, and re-running upgrades.
 
 - **Pick a colour, mark a lead**: the department and employee forms
   now have a colour swatch row (new departments and employees start
