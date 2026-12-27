@@ -1,0 +1,6 @@
+dist
+dist-server
+node_modules
+data
+package-lock.json
+site
