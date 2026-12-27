@@ -163,8 +163,8 @@ jobs:
 
   start-macos:
     name: Start file (macOS)
-    runs-on: macos-latest
-    timeout-minutes: 15
+    runs-on: macos-15
+    timeout-minutes: 45
     env:
       PORT: '4612'
       AQ_NO_OPEN: '1'

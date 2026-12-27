@@ -26,7 +26,7 @@ jobs:
   package:
     name: Package (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -35,12 +35,12 @@ jobs:
             os: windows-latest
             smoke: true
           - target: darwin-arm64
-            os: macos-latest
+            os: macos-15
             smoke: true
           # Assembled on Apple Silicon CI (the zip preserves exec
           # bits); the Intel binary itself is not run in CI.
           - target: darwin-x64
-            os: macos-latest
+            os: macos-15
             smoke: false
           - target: linux-x64
             os: ubuntu-latest
