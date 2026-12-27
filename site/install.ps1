@@ -1,4 +1,4 @@
-# Agent Quarter — one-line install for Windows (PowerShell)
+# Agent Quarter - one-line install for Windows (PowerShell)
 #
 #   irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
 #
@@ -25,7 +25,10 @@ param(
     # Install from a local package instead of GitHub (used by CI to
     # test this script against the package it just built).
     [string]$LocalZip = '',
-    [string]$LocalChecksum = ''
+    [string]$LocalChecksum = '',
+    # Print the resolved version + download URLs and stop (CI proof
+    # that release resolution works, incl. Windows PowerShell 5.1).
+    [switch]$ResolveOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -45,28 +48,52 @@ function Fail($message) {
 }
 
 try {
-    Say 'Agent Quarter — installing your AI company office...'
-    Say '正在安裝 Agent Quarter，你的 AI 公司辦公室...'
+    Say 'Agent Quarter - installing your AI company office...'
 
     # --- Find the release and its Windows package + checksum ---
-    $zipAsset = $null
-    $sumAsset = $null
+    # Primary: GitHub API. Fallback (API rate limit / 403 on shared
+    # IPs is common): follow the /releases/latest redirect to learn
+    # the tag, then use the fixed asset URL pattern. A pinned
+    # -Version never needs the API at all.
+    $zipName = $null
+    $zipUrl = $null
+    $sumUrl = $null
     if (-not $LocalZip) {
-        $api = if ($Version) {
-            "https://api.github.com/repos/$repo/releases/tags/v$($Version.TrimStart('v'))"
+        $tag = $null
+        if ($Version) {
+            $tag = 'v' + $Version.TrimStart('v')
         } else {
-            "https://api.github.com/repos/$repo/releases/latest"
+            try {
+                $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $headers
+                $tag = $release.tag_name
+            } catch {
+                Say 'GitHub API unavailable, resolving the latest release directly...'
+                $request = [Net.HttpWebRequest]::Create("https://github.com/$repo/releases/latest")
+                $request.AllowAutoRedirect = $false
+                $request.UserAgent = 'AgentQuarter-Install'
+                $response = $request.GetResponse()
+                try {
+                    $location = $response.Headers['Location']
+                } finally {
+                    $response.Close()
+                }
+                if ($location -match '/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)') {
+                    $tag = $Matches[1]
+                } else {
+                    Fail "could not find the latest release (GitHub API said: $($_.Exception.Message))."
+                }
+            }
         }
-        try {
-            $release = Invoke-RestMethod -Uri $api -Headers $headers
-        } catch {
-            Fail "could not reach GitHub to find the latest release ($($_.Exception.Message))."
+        $plainVersion = $tag.TrimStart('v')
+        $zipName = "AgentQuarter-$plainVersion-win-x64.zip"
+        $zipUrl = "https://github.com/$repo/releases/download/$tag/$zipName"
+        $sumUrl = "$zipUrl.sha256"
+        Say "Version: $tag"
+        if ($ResolveOnly) {
+            Say "Package: $zipUrl"
+            Say "Checksum: $sumUrl"
+            return
         }
-        $zipAsset = $release.assets | Where-Object { $_.name -like 'AgentQuarter-*-win-x64.zip' } | Select-Object -First 1
-        if (-not $zipAsset) { Fail "release $($release.tag_name) has no Windows package." }
-        $sumAsset = $release.assets | Where-Object { $_.name -eq "$($zipAsset.name).sha256" } | Select-Object -First 1
-        if (-not $sumAsset) { Fail "release $($release.tag_name) has no checksum for the Windows package; refusing to install unverified." }
-        Say "Version: $($release.tag_name)"
     }
 
     # --- Download and verify ---
@@ -79,10 +106,10 @@ try {
             $sumText = if ($LocalChecksum) { Get-Content $LocalChecksum -Raw } else { '' }
             if (-not $sumText) { Fail 'a local package needs its .sha256 checksum file (-LocalChecksum).' }
         } else {
-            $zipPath = Join-Path $work $zipAsset.name
-            Say "Downloading $($zipAsset.name)..."
-            Invoke-WebRequest -Uri $zipAsset.browser_download_url -Headers $headers -OutFile $zipPath
-            $sumText = (Invoke-WebRequest -Uri $sumAsset.browser_download_url -Headers $headers).Content
+            $zipPath = Join-Path $work $zipName
+            Say "Downloading $zipName..."
+            Invoke-WebRequest -Uri $zipUrl -Headers $headers -OutFile $zipPath -UseBasicParsing
+            $sumText = (Invoke-WebRequest -Uri $sumUrl -Headers $headers -UseBasicParsing).Content
         }
         if ($sumText -is [byte[]]) { $sumText = [Text.Encoding]::UTF8.GetString($sumText) }
         $expected = ($sumText.Trim() -split '\s+')[0].ToLowerInvariant()
@@ -136,7 +163,7 @@ try {
             $link = $shell.CreateShortcut($linkPath)
             $link.TargetPath = $exePath
             $link.WorkingDirectory = $appDir
-            $link.Description = 'Agent Quarter — your AI company office'
+            $link.Description = 'Agent Quarter - your AI company office'
             $link.Save()
         }
         Say 'Desktop shortcut created: Agent Quarter'
@@ -145,10 +172,9 @@ try {
     Say ''
     Say 'Done. Your company and settings live in %APPDATA%\AgentQuarter'
     Say 'and survive upgrades. Run this one-liner again to update.'
-    Say '完成。公司和設定存在 %APPDATA%\AgentQuarter，升級不會弄丟。'
 
     if (-not $NoLaunch) {
-        Say 'Starting Agent Quarter — your browser will open your office...'
+        Say 'Starting Agent Quarter - your browser will open your office...'
         Start-Process -FilePath $exePath -WorkingDirectory $appDir
     }
 } catch {

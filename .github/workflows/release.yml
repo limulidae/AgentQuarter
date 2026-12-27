@@ -96,9 +96,11 @@ jobs:
           & '.\Agent Quarter.exe'
           if ($LASTEXITCODE -ne 0) { throw "packaged launcher smoke failed ($LASTEXITCODE)" }
           Pop-Location
-      - name: Smoke-test install.ps1 against the built package (Windows)
+      - name: Smoke-test install.ps1 against the built package (Windows PowerShell 5.1)
         if: matrix.smoke && runner.os == 'Windows'
-        shell: pwsh
+        # powershell = Windows PowerShell 5.1, what users actually
+        # run the one-liner in; pwsh 7 hid a 403 + mojibake bug.
+        shell: powershell
         run: |
           $work = Join-Path $env:RUNNER_TEMP 'aq-install-smoke'
           New-Item -ItemType Directory -Force $work | Out-Null

@@ -34,6 +34,12 @@ test('release workflow smoke-tests the exe and install.ps1 on Windows', () => {
   assert.match(release, /install\.ps1/);
   assert.match(release, /-LocalZip/);
   assert.match(release, /-LocalChecksum/);
+  // Smoke runs in Windows PowerShell 5.1 (shell: powershell), not
+  // only pwsh 7: a real user hit API 403 + mojibake there.
+  assert.match(release, /Smoke-test install\.ps1[\s\S]*?shell: powershell/);
+  const ci = read('.github/workflows/ci.yml');
+  assert.match(ci, /install\.ps1 resolves under Windows PowerShell 5\.1/);
+  assert.match(ci, /-ResolveOnly/);
 });
 
 test('install.ps1 verifies the checksum and never touches company data', () => {
@@ -46,6 +52,16 @@ test('install.ps1 verifies the checksum and never touches company data', () => {
   // Data folder is mentioned as preserved, never written to.
   assert.ok(!/Remove-Item[^\n]*APPDATA/.test(script));
   assert.ok(!/Move-Item[^\n]*APPDATA/.test(script));
+  // ASCII-only, English-only output: PS 5.1 mangles UTF-8 without BOM.
+  assert.ok(!/[^\x00-\x7F]/.test(script), 'install.ps1 must be ASCII-only');
+  // Release resolution must not depend on the GitHub API alone
+  // (unauthenticated rate limit -> 403): redirect fallback + pinned
+  // version construct asset URLs directly.
+  assert.match(script, /releases\/latest/);
+  assert.match(script, /AllowAutoRedirect = \$false/);
+  assert.match(script, /releases\/download\/\$tag\/\$zipName/);
+  assert.match(script, /Tls12/);
+  assert.match(script, /User-Agent/);
 });
 
 test('homepage and READMEs show the PowerShell one-liner and the exe', () => {
@@ -53,6 +69,6 @@ test('homepage and READMEs show the PowerShell one-liner and the exe', () => {
   assert.ok(read('site/index.html').includes(oneLiner));
   assert.ok(read('README.md').includes(oneLiner));
   assert.ok(read('README.zh-TW.md').includes(oneLiner));
-  assert.match(read('README.md'), /Windows: `Agent Quarter\.exe`/);
-  assert.match(read('README.zh-TW.md'), /Windows：`Agent Quarter\.exe`/);
+  assert.match(read('docs/install.md'), /Windows: `Agent Quarter\.exe`/);
+  assert.match(read('docs/install.zh-TW.md'), /Windows：`Agent Quarter\.exe`/);
 });

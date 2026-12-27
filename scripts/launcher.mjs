@@ -289,8 +289,8 @@ async function main() {
   say(`Agent Quarter${appVersion ? ` ${appVersion}` : ''}`);
   say(`Your company and settings live in: ${dataDir}`);
   say('Updating later = replace this app folder with the newer download;');
-  say('your company stays where it is. 你的公司資料不在程式資料夾裡，');
-  say('升級只要換掉程式資料夾，公司和設定都會保留。');
+  say('your company stays where it is. Upgrading only replaces the');
+  say('program folder; your company and settings are kept.');
   say('');
 
   const picked = await pickPort();
@@ -374,7 +374,7 @@ async function main() {
 
   say(`Your office is open at http://127.0.0.1:${port}`);
   say('Keep this window open while you use it. To stop, close this window');
-  say('(or press Ctrl+C). 關閉這個視窗就會停止辦公室。');
+  say('(or press Ctrl+C). Closing this window stops the office.');
   openBrowser(officeUrl(port));
   macDialogLoop(port, shutdown);
 

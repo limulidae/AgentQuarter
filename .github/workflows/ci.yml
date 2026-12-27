@@ -90,6 +90,16 @@ jobs:
           } finally {
             if (-not $proc.HasExited) { taskkill /PID $proc.Id /T /F | Out-Null }
           }
+      # The one-liner runs in Windows PowerShell 5.1 on user machines:
+      # prove install.ps1 parses there, is ASCII-only (no mojibake),
+      # and can resolve the latest release (API or redirect fallback).
+      - name: install.ps1 resolves under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $bytes = [IO.File]::ReadAllBytes('site/install.ps1')
+          if ($bytes | Where-Object { $_ -gt 127 }) { throw 'install.ps1 must be ASCII-only for PS 5.1' }
+          & ./site/install.ps1 -ResolveOnly
+          if ($LASTEXITCODE -ne 0) { throw 'install.ps1 -ResolveOnly failed under PS 5.1' }
       - name: Second run installs and builds nothing
         shell: pwsh
         run: |
