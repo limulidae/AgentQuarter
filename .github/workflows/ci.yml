@@ -99,7 +99,7 @@ jobs:
           $bytes = [IO.File]::ReadAllBytes('site/install.ps1')
           if ($bytes | Where-Object { $_ -gt 127 }) { throw 'install.ps1 must be ASCII-only for PS 5.1' }
           & ./site/install.ps1 -ResolveOnly
-          if ($LASTEXITCODE -ne 0) { throw 'install.ps1 -ResolveOnly failed under PS 5.1' }
+          if (-not $?) { throw 'install.ps1 -ResolveOnly failed under PS 5.1' }
       - name: Second run installs and builds nothing
         shell: pwsh
         run: |
@@ -320,7 +320,7 @@ jobs:
           AQ_SMOKE=1 PORT=4695 HOME="$RUNNER_TEMP/aq-home" agent-quarter
           sudo apt-get install -y --only-upgrade agent-quarter
           sudo apt-get remove -y agent-quarter
-          if command -v agent-quarter >/dev/null; then echo 'agent-quarter still present after remove'; exit 1; fi
+          hash -r; if [ -e /usr/bin/agent-quarter ]; then echo 'agent-quarter still present after remove'; exit 1; fi
       - name: tar.gz download and launch smoke
         run: |
           set -euo pipefail

@@ -53,7 +53,10 @@ test('install.ps1 verifies the checksum and never touches company data', () => {
   assert.ok(!/Remove-Item[^\n]*APPDATA/.test(script));
   assert.ok(!/Move-Item[^\n]*APPDATA/.test(script));
   // ASCII-only, English-only output: PS 5.1 mangles UTF-8 without BOM.
-  assert.ok(!/[^\x00-\x7F]/.test(script), 'install.ps1 must be ASCII-only');
+  assert.ok(
+    [...script].every((c) => c.charCodeAt(0) < 128),
+    'install.ps1 must be ASCII-only',
+  );
   // Release resolution must not depend on the GitHub API alone
   // (unauthenticated rate limit -> 403): redirect fallback + pinned
   // version construct asset URLs directly.
