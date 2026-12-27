@@ -57,6 +57,38 @@ export const DEFAULT_DRAFT_READ_ONLY_TOOLS = [
   'Bash(gh issue list *)',
 ];
 
+/**
+ * Credential files a draft must never read, wherever they sit. The
+ * earlier list named only `.env` itself, so `.env.local`, a `*.pem`
+ * private key, `~/.netrc`, the GitHub CLI's token store, or our own
+ * `data/quarterd.json` (per-start token) were all readable into a
+ * draft the boss then approves. One list drives Read/Grep/Glob so
+ * the three cannot drift apart.
+ */
+export const DRAFT_SECRET_PATHS = [
+  '**/.env',
+  '**/.env.*',
+  '**/.envrc',
+  '**/config.local.json',
+  '**/.session-token',
+  '**/quarterd.json',
+  '**/*.pem',
+  '**/*.key',
+  '**/*.p12',
+  '**/*.pfx',
+  '**/id_rsa*',
+  '**/id_ed25519*',
+  '**/id_ecdsa*',
+  '**/.netrc',
+  '**/.npmrc',
+  '**/.git-credentials',
+  '**/credentials.json',
+  '~/.ssh/**',
+  '~/.aws/**',
+  '~/.gnupg/**',
+  '~/.config/gh/**',
+];
+
 function claudeDraftArgs(readOnlyTools: string[]): string[] {
   const builtinTools = [...new Set(readOnlyTools.map((t) => t.replace(/\(.*$/, '')))];
   return [
@@ -78,29 +110,12 @@ function claudeDraftArgs(readOnlyTools: string[]): string[] {
     // must not pull secrets into the draft text the boss then approves:
     // deny the credential files by name wherever they sit. (Claude Code
     // permission-rule path syntax; deny rules win over the allowlist.)
-    'Read(**/.env)',
-    'Read(**/config.local.json)',
-    'Read(**/.session-token)',
-    'Read(~/.ssh/**)',
-    'Read(~/.aws/**)',
-    'Read(~/.gnupg/**)',
-    // Permission rules are tool-scoped: denying Read alone left Grep
-    // free to search the same files and copy secrets into the draft,
-    // and Glob free to enumerate where credentials live. Mirror the
-    // denylist for both. (Path-specifier syntax per Claude Code
-    // permission rules; not live-verified against a real CLI here.)
-    'Grep(**/.env)',
-    'Grep(**/config.local.json)',
-    'Grep(**/.session-token)',
-    'Grep(~/.ssh/**)',
-    'Grep(~/.aws/**)',
-    'Grep(~/.gnupg/**)',
-    'Glob(**/.env)',
-    'Glob(**/config.local.json)',
-    'Glob(**/.session-token)',
-    'Glob(~/.ssh/**)',
-    'Glob(~/.aws/**)',
-    'Glob(~/.gnupg/**)',
+    // Permission rules are tool-scoped: denying Read alone would leave
+    // Grep free to search the same files and copy secrets into the
+    // draft, and Glob free to enumerate where credentials live, so
+    // every path is denied for all three. (Not live-verified against
+    // a real CLI here.)
+    ...['Read', 'Grep', 'Glob'].flatMap((tool) => DRAFT_SECRET_PATHS.map((path) => `${tool}(${path})`)),
     // The gh allowlist pins the subcommand, not the flags: --repo/-R
     // would read another repository into the draft, --web opens a
     // browser (an outward local action) during the draft phase.

@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Drafts can no longer read credential files by other names**: the
+  Claude Code draft-phase denylist named only `.env` itself, so
+  `.env.local`, private keys (`*.pem`, `*.key`, `id_rsa*`),
+  `~/.netrc`, the GitHub CLI token store, and Agent Quarter's own
+  quarterd token file could be read or searched into a draft awaiting
+  approval. All are now denied for Read, Grep, and Glob alike.
 - **Revoking remote access now stops work already running**: switching
   a host to local-only (or turning outward work off) used to refuse
   only the _next_ remote task while a remote run already in flight
