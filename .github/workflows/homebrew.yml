@@ -39,6 +39,10 @@ jobs:
           # Current Homebrew refuses casks from untrusted third-party taps.
           brew trust limulidae/agent-quarter
       - name: Style and audit the cask
+        env:
+          # Online audit/livecheck hits the GitHub API; unauthenticated
+          # runner IPs rate-limit out.
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           brew style limulidae/agent-quarter/agent-quarter
