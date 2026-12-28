@@ -27,7 +27,6 @@ function makeWorld(): { store: Store; config: AppConfig; dataDir: string; config
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],

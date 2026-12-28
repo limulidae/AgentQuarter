@@ -4,11 +4,10 @@ An employee ending a round with `AQ_STATUS: complete` is reporting
 its own opinion — and a weaker model reports complete just as
 confidently as a strong one. So the office does not have to take
 that word for it. **Verification rules live in the main program's
-Organization settings**; quarterd stays thin (execution, session
-binding, continuation mechanics, cancel, host budget counting,
-deployment gatekeeping) and simply runs the author and reviewer
-runs main queues. See the division table in
-[cloud-quarterd.md](cloud-quarterd.md).
+Organization settings**; the bundled Paseo executor stays thin
+(running the subscription programs, sessions, cancel) and simply
+runs the author and reviewer runs main queues. See
+[paseo.md](paseo.md).
 
 ## Task tiers
 
@@ -101,9 +100,9 @@ action reports performed.
 ## 中文摘要
 
 員工回報「完成」只是一種宣稱，弱模型也一樣自信。所以**驗證規則
-放在主程式的組織設定**，quarterd 保持精簡（執行、session 綁定、
-continuation 機制、取消、host 預算計數、部署把關），只負責跑主程式
-排給它的作者／審查者任務。
+放在主程式的組織設定**，內建的 Paseo 執行器保持精簡（執行訂閱
+程式、session、取消），只負責跑主程式排給它的作者／審查者任務。
+見 [paseo.zh-TW.md](paseo.zh-TW.md)。
 
 派工時選等級（預設**一般**）：一般不設關卡；**重要**和**關鍵**
 預設必須附證據段落（`Evidence:` 或「證據：」列出實際查過的連結／

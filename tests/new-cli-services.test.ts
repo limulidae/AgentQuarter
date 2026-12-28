@@ -6,8 +6,8 @@ import {
   modelsSupported,
   serviceDef as serviceById,
 } from '../shared/services.js';
-import { DEFAULT_CLI_TEMPLATES, KNOWN_CLI_PROGRAMS, buildCommand } from '../quarterd/runner.js';
-import { DRAFT_RESTRICTED_ADAPTERS, resolveDraftPlan } from '../quarterd/draftPlan.js';
+import { DEFAULT_CLI_TEMPLATES, KNOWN_CLI_PROGRAMS, buildCommand } from '../server/cliProbe.js';
+import { DRAFT_RESTRICTED_ADAPTERS, resolveDraftPlan } from '../server/paseoExecutor.js';
 import { SESSION_SUPPORTED_ADAPTERS } from '../shared/session.js';
 import {
   parseCodexLoginStatus,
@@ -25,7 +25,7 @@ import type { AppConfig } from '../server/config.js';
  * the services stay "joined-unverified" until a real task proves them.
  */
 
-const bareConfig = { adapters: {}, draftAdapters: {}, draftRiskAcknowledged: [] } as unknown as AppConfig;
+const bareConfig = { adapters: {}, draftRiskAcknowledged: [] } as unknown as AppConfig;
 
 test('catalog carries muse-code, meta-model-api, codex, copilot, grok as subscription/api services', () => {
   for (const id of ['muse-code', 'codex', 'copilot', 'grok'] as const) {
@@ -110,22 +110,25 @@ test('codex/copilot/grok templates match documented headless flags', () => {
   for (const prog of ['muse', 'codex', 'copilot', 'grok']) assert.ok(KNOWN_CLI_PROGRAMS.has(prog), prog);
 });
 
-test('draft posture: codex read-only sandbox; muse/copilot/grok blocked by default', () => {
+test('draft posture: codex read-only sandbox; muse/copilot/grok need a listed plan mode', () => {
   assert.ok(DRAFT_RESTRICTED_ADAPTERS.includes('codex'));
   const codexPlan = resolveDraftPlan(bareConfig, { adapter: 'codex' });
-  assert.equal(codexPlan.kind, 'template');
-  if (codexPlan.kind === 'template') {
-    assert.ok(codexPlan.template.args.includes('read-only'));
-    assert.ok(!codexPlan.template.args.includes('workspace-write'));
+  assert.equal(codexPlan.kind, 'restricted');
+  if (codexPlan.kind === 'restricted') {
+    assert.equal(codexPlan.policy.options?.sandbox_mode, 'read-only');
+    assert.equal(codexPlan.policy.options?.approval_policy, 'never');
+    assert.equal(codexPlan.policy.toolPolicy.unmatched, 'deny');
   }
+  // Mode-required adapters: restricted at planning time, enforced
+  // against the provider's actual modes at run time (paseoExecutor).
   for (const adapter of ['muse-code', 'copilot', 'grok'] as const) {
-    assert.equal(resolveDraftPlan(bareConfig, { adapter }).kind, 'blocked', adapter);
+    assert.equal(resolveDraftPlan(bareConfig, { adapter }).kind, 'restricted', adapter);
   }
 });
 
-test('sessions stay honestly one-shot for the new CLIs', () => {
+test('sessions: every CLI adapter gets a Paseo agent session', () => {
   for (const adapter of ['muse-code', 'codex', 'copilot', 'grok'] as const) {
-    assert.ok(!SESSION_SUPPORTED_ADAPTERS.includes(adapter), adapter);
+    assert.ok(SESSION_SUPPORTED_ADAPTERS.includes(adapter), adapter);
   }
 });
 

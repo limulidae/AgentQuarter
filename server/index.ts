@@ -31,10 +31,8 @@ import {
 } from './dispatch.js';
 import { startScheduler } from './scheduler.js';
 import { DEVICE_SESSION_MAX_AGE_SECONDS, Pairing } from './pairing.js';
-import { localQuarterd } from './quarterdManager.js';
-import { remoteHosts, syncRemoteBrains } from './remoteHosts.js';
-import { Notifications, watchQuarterdHost } from './notifications.js';
-import { PAIRING_CODE_ERRORS, parsePairingCode } from '../quarterd/deployment.js';
+import { paseoExecutor } from './paseoExecutor.js';
+import { Notifications } from './notifications.js';
 import {
   OFFICE_ADDRESS_ERRORS,
   officeAddressGuard,
@@ -169,45 +167,27 @@ const store = new Store(config.dataDir);
 // key itself never leaves this computer (see server/pairing.ts).
 const pairing = new Pairing(config.dataDir);
 // Division of labour: main is the office (UI/server, org, tasks,
-// approvals, routines, architect); quarterd is the background daemon
-// that owns local AI execution (who may use this computer's AI,
-// subscription CLI invocation, tunnel). Main supervises quarterd and
-// routes every local CLI task/probe through it over local IPC —
-// local-only mode uses the same execution path as remote mode, and
-// start() dials nothing out unless the owner registered a named
-// remote server. Audit entries land in the company audit log.
-// Completion notifications (bell): generated in main from task
-// transitions + main's quarterd manager events; quarterd itself
-// generates none (see server/notifications.ts for the division).
+// approvals, routines, architect); subscription-CLI brains run
+// through the bundled Paseo daemon AQ supervises on this computer
+// only (server/paseoExecutor.ts — isolated home, loopback, relay
+// off). Completion notifications (bell) are generated in main from
+// task transitions.
 const notifications = new Notifications(config.dataDir);
 notifications.observe(store.state);
-const quarterdHost = localQuarterd;
-quarterdHost.bind(config, (action, detail) => {
-  store.audit(action, detail);
-  notifications.observeQuarterdAudit(action, detail);
-  store.save();
-});
-// Remote hosts: this office as the remote server. Registered hosts'
-// quarterd dials in over /quarterd; their brains sync into the
-// catalog as remote-host brains. Tokens live hashed in
-// data/remote-hosts.json, never in state or company backups.
-remoteHosts.init(
-  config.dataDir,
-  (action, detail) => {
-    store.audit(action, detail);
-    notifications.observeQuarterdAudit(action, detail);
-    store.save();
-  },
-  (hosts) => {
-    const notes = syncRemoteBrains(store.state, hosts);
-    for (const note of notes) store.audit('remote-host.brains', note);
-    if (notes.length > 0) store.save();
-  },
-);
-{
-  const notes = syncRemoteBrains(store.state, remoteHosts.list());
-  for (const note of notes) store.audit('remote-host.brains', note);
-  if (notes.length > 0) store.save();
+paseoExecutor.bind(config);
+/** Best-effort: delete an employee's Paseo session agents when their
+ *  records are cleared (reset, brain/department/workspace change,
+ *  deletion) so the old conversation cannot be resumed by id. */
+function deleteSessionAgents(
+  employee: { cliSessions?: { normal?: { sessionId: string }; confidential?: { sessionId: string } } },
+  capturedIds?: (string | undefined)[],
+): void {
+  for (const agentId of capturedIds ?? [
+    employee.cliSessions?.normal?.sessionId,
+    employee.cliSessions?.confidential?.sessionId,
+  ]) {
+    if (agentId) void paseoExecutor.deleteAgent(agentId).catch(() => undefined);
+  }
 }
 // Legacy single-setup installs become normal services at startup (#45), so
 // every card button works on the record it shows. A migration failure is
@@ -337,12 +317,9 @@ function isMasterOnlyRoute(method: string, pathname: string, deviceId: string): 
   // Changing which web address may reach the office is a sign-in
   // change: master key on this computer only, never a paired phone.
   if (pathname === '/api/office-address' && method !== 'GET') return true;
-  // Who may use this computer's AI agents is the owner's call on this
-  // computer: registering/disconnecting a remote server is master-only.
-  if (pathname.startsWith('/api/quarterd') && method !== 'GET') return true;
-  // Generating a host pairing code / revoking a host mints and kills
-  // tunnel credentials: master-only, like registering this computer.
-  if (pathname.startsWith('/api/remote-hosts') && method !== 'GET') return true;
+  // Restarting/stopping the AI executor is the owner's call on this
+  // computer: master-only. Reading its status is everyday.
+  if (pathname.startsWith('/api/executor') && method !== 'GET') return true;
   // AI architect: a paired device may ask for a plan and read the
   // preview, but restructuring the company (apply) or undoing a
   // restructure is master-only — a stolen phone must not be able to
@@ -729,76 +706,69 @@ app.post('/api/office-address/test', async (_req, reply) => {
   return probeOfficeAddress(address);
 });
 
-// quarterd: the background daemon that runs this computer's AI.
-// Local-only (default): only this office, quarterd dials nothing.
-// Remote: the owner pastes the pairing code a named remote server
-// issued; only that server may dispatch to allowlisted brains.
-// Start/stop/register/disconnect are master-only; status never
-// carries a token. The daemon survives the browser tab closing.
-app.get('/api/quarterd', async () => quarterdHost.status());
+// Executor: the bundled Paseo daemon that runs this computer's
+// signed-in AI, supervised by main on loopback; relay (remote
+// pairing) is off unless the owner switches it on. Status never
+// carries the daemon password; every non-GET executor route —
+// restart, relay toggle, pairing offer — is master-only (see
+// isMasterOnlyRoute).
+function publicExecutorStatus(): Record<string, unknown> {
+  // Paired devices may read status; the daemon home path, port, and
+  // pid stay on this computer (they help nobody on a phone).
+  const { home: _home, port: _port, pid: _pid, ...rest } = paseoExecutor.status();
+  return rest;
+}
+app.get('/api/executor', async () => publicExecutorStatus());
 
-app.post('/api/quarterd/start', async () => {
-  return { ok: true, ...(await quarterdHost.startDaemon()) };
+app.post('/api/executor/restart', async () => {
+  const status = await paseoExecutor.restart();
+  store.audit('executor.restarted', `Paseo executor restarted (state: ${status.state})`);
+  store.save();
+  return { ok: status.state === 'running', ...publicExecutorStatus() };
 });
 
-app.post('/api/quarterd/stop', async () => {
-  return { ok: true, ...(await quarterdHost.stopDaemon()) };
+app.post('/api/executor/start', async () => {
+  const status = await paseoExecutor.start();
+  store.audit('executor.started', `Paseo executor start requested (state: ${status.state})`);
+  store.save();
+  return { ok: status.state === 'running', ...publicExecutorStatus() };
 });
 
-app.post('/api/quarterd/register', async (req, reply) => {
-  const body = (req.body ?? {}) as { pairingCode?: unknown };
-  const parsed = parsePairingCode(body.pairingCode);
-  if (!parsed.ok) {
-    return reply.code(400).send({ error: PAIRING_CODE_ERRORS[parsed.error], errorCode: parsed.error });
+app.post('/api/executor/stop', async () => {
+  await paseoExecutor.stop();
+  store.audit('executor.stopped', 'Paseo executor stopped by the boss; AI work will wait');
+  store.save();
+  return { ok: true, ...publicExecutorStatus() };
+});
+
+app.post('/api/executor/relay', async (req, reply) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  if (typeof body.enabled !== 'boolean') {
+    return reply.code(400).send({ error: 'Send { "enabled": true } or { "enabled": false }.' });
   }
   try {
-    return { ok: true, ...(await quarterdHost.register(parsed.registration)) };
+    const status = await paseoExecutor.setRelayEnabled(body.enabled);
+    store.audit(
+      body.enabled ? 'executor.relay.enabled' : 'executor.relay.disabled',
+      body.enabled
+        ? 'Paseo relay switched ON by the boss: paired devices get full control of this computer\u2019s AI'
+        : 'Paseo relay switched OFF by the boss: remote pairing revoked',
+    );
+    store.save();
+    return { ok: true, ...publicExecutorStatus(), relayEnabled: status.relayEnabled };
   } catch (err) {
-    return reply.code(500).send({ error: err instanceof Error ? err.message : 'Could not save.' });
+    return reply.code(502).send({ error: err instanceof Error ? err.message : 'Relay switch failed.' });
   }
 });
 
-app.post('/api/quarterd/local-only', async (_req, reply) => {
+app.post('/api/executor/pairing', async (_req, reply) => {
   try {
-    return { ok: true, ...(await quarterdHost.switchToLocalOnly()) };
+    // The offer URL is a credential: returned to the master screen
+    // only, never audited or logged.
+    return await paseoExecutor.pairingOffer();
   } catch (err) {
-    return reply.code(500).send({ error: err instanceof Error ? err.message : 'Could not save.' });
+    return reply.code(502).send({ error: err instanceof Error ? err.message : 'No pairing code available.' });
   }
-});
-
-// Remote hosts: this office as the remote server. The boss generates
-// a pairing code here (master-only, shown once), pastes it on the
-// host computer, and that host's quarterd dials in over /quarterd.
-// Its brains appear in the catalog; revoke drops the tunnel and
-// invalidates the token immediately. This needs the owner's own
-// server/domain + TLS in front of the office (the saved office web
-// address) — Agent Quarter does not host a cloud for you.
-app.get('/api/remote-hosts', async () => ({ hosts: remoteHosts.list() }));
-
-app.post('/api/remote-hosts/pairing', async (req, reply) => {
-  const body = (req.body ?? {}) as { name?: unknown };
-  if (body.name !== undefined && typeof body.name !== 'string') {
-    return reply.code(400).send({ error: 'Give the computer a name, or leave it blank.' });
-  }
-  try {
-    const created = remoteHosts.createPairing({
-      name: typeof body.name === 'string' ? body.name.slice(0, 80) : undefined,
-      serverName: store.state.companyName?.trim()
-        ? `${store.state.companyName.trim()} office`
-        : 'Agent Quarter office',
-      officeAddress: config.officeAddress ?? null,
-      port: config.port,
-    });
-    return { ok: true, ...created };
-  } catch (err) {
-    return reply.code(400).send({ error: err instanceof Error ? err.message : 'Could not create.' });
-  }
-});
-
-app.delete('/api/remote-hosts/:id', async (req, reply) => {
-  const removed = remoteHosts.revoke((req.params as { id: string }).id);
-  if (!removed) return reply.code(404).send({ error: 'That computer is not registered anymore.' });
-  return { ok: true, host: removed };
 });
 
 // The browser gets active work plus the newest slice of history and
@@ -806,7 +776,7 @@ app.delete('/api/remote-hosts/:id', async (req, reply) => {
 // file and is reachable through GET /api/tasks search/paging.
 app.get('/api/state', async () => pushedState());
 
-// Notification center (bell): task + quarterd host events, generated
+// Notification center (bell): task events, generated
 // server-side on transitions (server/notifications.ts). Reading and
 // marking read are everyday powers — a paired phone sees the same
 // bell and the same read state as the computer.
@@ -994,10 +964,8 @@ app.delete('/api/setup/key', async (req, reply) => {
 // state (active work + newest history slice + honest totals).
 // The client applies it without resetting camera/form drafts and only
 // falls back to slow polling while the socket is disconnected.
-// The browser client never sends socket messages; the quarterd
-// tunnel on /quarterd returns task results, so the payload cap must
-// fit a full CLI answer (capped at 2M chars in quarterd) while still
-// bounding a hostile client far below the ws default (100 MiB).
+// The browser client never sends socket messages; the payload cap
+// bounds a hostile client far below the ws default (100 MiB), and
 // /api/ws additionally drops any inbound message over 16 KiB below.
 await app.register(fastifyWebsocket, { options: { maxPayload: 4 * 1024 * 1024 } });
 const socketAlive = new WeakMap<LiveSocket, boolean>();
@@ -1075,16 +1043,6 @@ app.get('/api/ws', { websocket: true }, (socket, req) => {
   socket.send(JSON.stringify({ type: 'state', state: pushedState() }));
   socket.on('close', () => sockets.delete(socket));
   socket.on('error', () => sockets.delete(socket));
-});
-
-// quarterd tunnel: registered hosts dial OUT to here. Not an /api
-// route (the host has no office key; its pairing token in the hello
-// message is the credential, verified in remoteHosts). The
-// Host/Origin guard above still applies: Host must be this computer
-// or the saved office web address, and a browser Origin is refused
-// unless it is the office's own — quarterd sends no Origin.
-app.get('/quarterd', { websocket: true }, (socket) => {
-  remoteHosts.handleSocket(socket);
 });
 
 // ---- AI architect chat -------------------------------------------------
@@ -2011,6 +1969,11 @@ app.patch('/api/employees/:id', async (req, reply) => {
     const loopError = validateReportingLines(simulated);
     if (loopError) return reply.code(400).send({ error: loopError });
   }
+  // Captured before any clear below (quick brain switch clears first).
+  const sessionAgentIds = [
+    employee.cliSessions?.normal?.sessionId,
+    employee.cliSessions?.confidential?.sessionId,
+  ];
   // A specific model name belongs to one service (#58): moving to a
   // different brain without naming a model for it clears the old one.
   // (The form sends both fields, already cleared; a quick brain switch
@@ -2031,12 +1994,14 @@ app.patch('/api/employees/:id', async (req, reply) => {
     (body.modelName !== undefined && (body.modelName ?? undefined) !== employee.modelName) ||
     (body.workspace !== undefined && body.workspace !== employee.workspace)
   ) {
+    deleteSessionAgents(employee, sessionAgentIds);
     clearEmployeeSessions(employee);
   }
   // Moving departments takes not-yet-finished tasks along, so their
   // confidential/allowed-runtime policy follows the employee instead of
   // silently keeping the old department's rules.
   if (body.departmentId !== undefined && body.departmentId !== employee.departmentId) {
+    deleteSessionAgents(employee, sessionAgentIds);
     moveEmployeeToDepartment(store.state, employee, body.departmentId, (action, detail) =>
       store.audit(action, detail),
     );
@@ -2106,6 +2071,7 @@ app.post('/api/employees/:id/session/reset', async (req, reply) => {
       error: `${employee.name} is working on a task right now. Wait for it to finish, then reset the session.`,
     });
   }
+  deleteSessionAgents(employee);
   const had = clearEmployeeSessions(employee);
   store.audit(
     'employee.session_reset',
@@ -2310,6 +2276,7 @@ app.delete('/api/employees/:id', async (req, reply) => {
       );
     }
   }
+  deleteSessionAgents(employee);
   store.state.employees = store.state.employees.filter((e) => e.id !== id);
   store.audit('employee.deleted', `Deleted employee ${employee.name}`);
   store.save();
@@ -2817,18 +2784,6 @@ app.patch('/api/models/:id', async (req, reply) => {
   const parsed = parseBody(req.body, MODEL_SPEC, { partial: true, what: 'a model' });
   if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
   const body = parsed.value as Partial<ModelConfig>;
-  // Remote-host brains are created/removed by connecting/revoking a
-  // host, and never count as internal (the prompt leaves this office).
-  if (model.remoteHostId && (body.adapter !== undefined || body.internal === true)) {
-    return reply.code(400).send({
-      error: `"${model.name}" belongs to a registered remote host; manage it from the Connect screen instead of editing its runtime here.`,
-    });
-  }
-  if (body.adapter === 'remote-host') {
-    return reply.code(400).send({
-      error: 'Remote-host brains are created by connecting a computer from the Connect screen, not by hand.',
-    });
-  }
   // Validate the resulting entry before mutating: an internal model must
   // never be cleared back to an empty model name (CLI default fallback may
   // be external), and marking a model internal requires it to be configured.
@@ -2878,11 +2833,6 @@ app.post('/api/models', async (req, reply) => {
   const parsed = parseBody(req.body, MODEL_SPEC, { required: ['name', 'adapter'], what: 'a model' });
   if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
   const body = parsed.value as Partial<ModelConfig> & { name: string; adapter: ModelConfig['adapter'] };
-  if (body.adapter === 'remote-host') {
-    return reply.code(400).send({
-      error: 'Remote-host brains are created by connecting a computer from the Connect screen, not by hand.',
-    });
-  }
   const model: ModelConfig = {
     id: newId('model'),
     name: body.name.trim(),
@@ -3149,11 +3099,10 @@ if (existsSync(distDir)) {
 }
 
 const schedulerTimer = startScheduler(store, config);
-quarterdHost.start();
-// Online/offline bell events from main's quarterd manager status
-// (started after start() so the boot 'connecting' is not read as
-// offline). quarterd itself emits no such event.
-watchQuarterdHost(notifications, () => quarterdHost.status());
+// Start the bundled Paseo executor in the background: the office
+// must open even if the daemon is slow or broken (status shows the
+// plain error, tasks fail plainly, Restart is one click).
+void paseoExecutor.start().catch(() => undefined);
 await app.listen({ host: '127.0.0.1', port: config.port });
 console.log(
   config.token
@@ -3208,10 +3157,9 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         }
       }
       if (stopped > 0) console.log(`Stopped ${stopped} running agent task(s).`);
-      // CLIs are dead; now stop quarterd itself and drop host tunnels
-      // so no daemon or tunnel outlives the office.
-      await quarterdHost.shutdown().catch(() => undefined);
-      remoteHosts.shutdown();
+      // Agents are stopped; now stop the Paseo daemon itself so no
+      // executor outlives the office.
+      await paseoExecutor.shutdown().catch(() => undefined);
       // Closing can wait on an open request/WebSocket; bound it so
       // shutdown still finishes promptly once programs are stopped.
       await Promise.race([

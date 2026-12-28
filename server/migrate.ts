@@ -35,8 +35,8 @@ import type { OfficeState } from '../shared/types.js';
  * app, new data) is refused with a plain explanation instead of
  * being "repaired" into corruption.
  */
-export const STATE_SCHEMA_VERSION = 2;
-export const CONFIG_SCHEMA_VERSION = 2;
+export const STATE_SCHEMA_VERSION = 3;
+export const CONFIG_SCHEMA_VERSION = 3;
 export const THEME_SCHEMA_VERSION = 2;
 export const ARCHIVE_SCHEMA_VERSION = 2;
 
@@ -285,8 +285,89 @@ function migrateStateV1toV2(raw: Record<string, unknown>): Record<string, unknow
   return state;
 }
 
+/**
+ * state.json v2 -> v3 (Paseo executor replaces quarterd): remote-host
+ * brains no longer exist — employees pointing at one fall back to the
+ * demo brain with an audit note, never silently to another real
+ * brain. Pre-Paseo CLI session ids name conversations the new
+ * executor cannot resume, so session records are cleared (fresh
+ * Paseo agents on next run). Everything else carries over.
+ */
+function migrateStateV2toV3(raw: Record<string, unknown>): Record<string, unknown> {
+  const state = structuredClone(raw) as Record<string, unknown>;
+  const employees = recordList(state, 'employees');
+  const departments = recordList(state, 'departments');
+  const models = recordList(state, 'models');
+  recordList(state, 'routines');
+  recordList(state, 'tasks');
+  recordList(state, 'approvals');
+  const audit = recordList(state, 'audit');
+  const meta = isRecord(state.meta) ? state.meta : {};
+  state.meta = { ...meta, schemaVersion: 3 };
+
+  const removed = models.filter((m) => m.adapter === 'remote-host' || typeof m.remoteHostId === 'string');
+  const removedIds = new Set(removed.map((m) => String(m.id)));
+  if (removedIds.size > 0) {
+    state.models = models.filter((m) => !removedIds.has(String(m.id)));
+    if (!(state.models as Record<string, unknown>[]).some((m) => m.id === 'mock')) {
+      (state.models as Record<string, unknown>[]).push({
+        id: 'mock',
+        name: 'Demo (pretend answers)',
+        adapter: 'mock',
+        model: '',
+        internal: false,
+      });
+    }
+    const fallbackNames: string[] = [];
+    for (const employee of employees) {
+      if (removedIds.has(String(employee.defaultModelId))) {
+        employee.defaultModelId = 'mock';
+        fallbackNames.push(String(employee.name ?? employee.id));
+      }
+      for (const key of ['allowedModelIds', 'fallbackModelIds'] as const) {
+        if (Array.isArray(employee[key])) {
+          employee[key] = (employee[key] as unknown[]).filter((id) => !removedIds.has(String(id)));
+        }
+      }
+      if (
+        Array.isArray(employee.allowedModelIds) &&
+        !(employee.allowedModelIds as unknown[]).includes(employee.defaultModelId)
+      ) {
+        (employee.allowedModelIds as unknown[]).push(employee.defaultModelId);
+      }
+    }
+    if (removedIds.has(String(state.defaultModelId))) state.defaultModelId = 'mock';
+    const names = removed.map((m) => String(m.name ?? m.id)).join(', ');
+    audit.push({
+      id: `audit-migration-v3-${Date.now()}`,
+      at: new Date().toISOString(),
+      action: 'migration.remote-brains-removed',
+      detail:
+        `Remote-host brains (${names}) were removed: Agent Quarter now runs AI through ` +
+        `the bundled Paseo executor on this computer only.` +
+        (fallbackNames.length
+          ? ` ${fallbackNames.join(', ')} fell back to the demo brain — give them a real brain in Organization.`
+          : ''),
+    });
+    state.audit = audit;
+  }
+  for (const department of departments) {
+    if (Array.isArray(department.allowedAdapters)) {
+      department.allowedAdapters = (department.allowedAdapters as unknown[]).filter(
+        (a) => a !== 'remote-host',
+      );
+    }
+  }
+  for (const employee of employees) {
+    // Old CLI session ids are invalid for the Paseo executor.
+    delete employee.cliSessions;
+  }
+  return state;
+}
+
 const STATE_STEPS: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
   1: migrateStateV1toV2,
+  2: migrateStateV2toV3,
 };
 
 /** Migrate a parsed state.json object to the current schema. Pure. */
@@ -320,8 +401,23 @@ function migrateConfigV1toV2(raw: Record<string, unknown>): Record<string, unkno
   return { ...structuredClone(raw), schemaVersion: 2 };
 }
 
+/**
+ * config.local.json v2 -> v3: the quarterd registration section and
+ * draft command templates are gone (execution is the bundled Paseo
+ * daemon; draft restrictions are executor policy, with
+ * acknowledgeDraftRisk kept). Services, keys, and setup carry over.
+ */
+function migrateConfigV2toV3(raw: Record<string, unknown>): Record<string, unknown> {
+  const config = structuredClone(raw) as Record<string, unknown>;
+  delete config.quarterd;
+  delete config.draftAdapters;
+  config.schemaVersion = 3;
+  return config;
+}
+
 const CONFIG_STEPS: Record<number, (raw: Record<string, unknown>) => Record<string, unknown>> = {
   1: migrateConfigV1toV2,
+  2: migrateConfigV2toV3,
 };
 
 /** Migrate a parsed config.local.json object to the current schema. Pure. */

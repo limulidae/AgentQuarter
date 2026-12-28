@@ -10,6 +10,7 @@ import { normalizeLoadedState, Store } from '../server/store.js';
 import { seedState } from '../server/seed.js';
 import type { AppConfig } from '../server/config.js';
 import type { Task } from '../shared/types.js';
+import { installFakeExecutor } from './fake-executor.js';
 
 function makeStore(): { store: Store; config: AppConfig } {
   const dataDir = mkdtempSync(join(tmpdir(), 'aq-test-'));
@@ -23,7 +24,6 @@ function makeStore(): { store: Store; config: AppConfig } {
       // A real adapter pointing at a nonexistent binary: must fail visibly.
       'claude-code': { command: 'aq-nonexistent-binary-xyz', args: ['-p', '{prompt}'], timeoutMs: 5000 },
     },
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
@@ -43,29 +43,47 @@ async function waitFor(task: Task, statuses: Task['status'][], timeoutMs = 5000)
 }
 
 test('failed real dispatch fails visibly, no mock completion', async () => {
-  const { store, config } = makeStore();
-  const employee = store.state.employees.find((e) => e.id === 'news-3')!; // claude-sonnet
-  assert.deepEqual(employee.fallbackModelIds, []);
-  const task = createTask(store, config, { title: 'write', prompt: 'write', employeeId: employee.id });
-  await waitFor(task, ['failed', 'done']);
-  assert.equal(task.status, 'failed');
-  assert.equal(task.result, null);
-  assert.equal(task.resultIsMock, false);
-  assert.ok(String(task.error).includes('aq-nonexistent-binary-xyz'));
-  assert.equal(employee.status, 'error');
+  const fake = installFakeExecutor(() => ({
+    ok: false,
+    output: '',
+    error: "Couldn't start Claude Code through the Paseo executor: aq-nonexistent-binary-xyz not found",
+  }));
+  try {
+    const { store, config } = makeStore();
+    const employee = store.state.employees.find((e) => e.id === 'news-3')!; // claude-sonnet
+    assert.deepEqual(employee.fallbackModelIds, []);
+    const task = createTask(store, config, { title: 'write', prompt: 'write', employeeId: employee.id });
+    await waitFor(task, ['failed', 'done']);
+    assert.equal(task.status, 'failed');
+    assert.equal(task.result, null);
+    assert.equal(task.resultIsMock, false);
+    assert.ok(String(task.error).includes('aq-nonexistent-binary-xyz'));
+    assert.equal(employee.status, 'error');
+  } finally {
+    fake.restore();
+  }
 });
 
 test('explicit mock fallback completes but is labeled mock with the real failure', async () => {
-  const { store, config } = makeStore();
-  const employee = store.state.employees.find((e) => e.id === 'news-3')!;
-  employee.fallbackModelIds = ['mock'];
-  const task = createTask(store, config, { title: 'write', prompt: 'write', employeeId: employee.id });
-  await waitFor(task, ['failed', 'done']);
-  assert.equal(task.status, 'done');
-  assert.equal(task.resultIsMock, true);
-  assert.ok(String(task.result).includes('Warning: real model failed'));
-  assert.ok(String(task.result).includes('[Mock]'));
-  assert.ok(store.state.audit.some((a) => a.action === 'task.done_mock_fallback'));
+  const fake = installFakeExecutor(() => ({
+    ok: false,
+    output: '',
+    error: "Couldn't start Claude Code through the Paseo executor: aq-nonexistent-binary-xyz not found",
+  }));
+  try {
+    const { store, config } = makeStore();
+    const employee = store.state.employees.find((e) => e.id === 'news-3')!;
+    employee.fallbackModelIds = ['mock'];
+    const task = createTask(store, config, { title: 'write', prompt: 'write', employeeId: employee.id });
+    await waitFor(task, ['failed', 'done']);
+    assert.equal(task.status, 'done');
+    assert.equal(task.resultIsMock, true);
+    assert.ok(String(task.result).includes('Warning: real model failed'));
+    assert.ok(String(task.result).includes('[Mock]'));
+    assert.ok(store.state.audit.some((a) => a.action === 'task.done_mock_fallback'));
+  } finally {
+    fake.restore();
+  }
 });
 
 test('outward task: draft first, approval shows draft, then execute', async () => {
@@ -235,11 +253,15 @@ test('confidential dispatch with unconfigured internal model is refused', async 
   assert.equal(task.result, null);
 });
 
-test('outward draft via gemini is blocked by default (no guaranteed tool restriction)', async () => {
+test('outward draft via gemini is blocked when no plan mode is listed', async () => {
   const { store, config } = makeStore();
-  config.adapters = {
-    gemini: { command: process.execPath, args: ['-e', 'console.log("should not run")'], timeoutMs: 5000 },
-  };
+  // Executor checks the provider's modes at run time and refuses.
+  const fake = installFakeExecutor(() => ({
+    ok: false,
+    output: '',
+    error:
+      'Draft phase blocked for gemini: it offers no plan/strict mode for drafts, so an outward-action draft could act before approval.',
+  }));
   const task = createTask(store, config, {
     title: 'send mail',
     prompt: 'mail',
@@ -250,18 +272,14 @@ test('outward draft via gemini is blocked by default (no guaranteed tool restric
   assert.equal(task.status, 'failed');
   assert.ok(String(task.error).includes('Draft phase blocked'));
   assert.equal(task.draft, null);
+  fake.restore();
 });
 
 test('execute phase without AQ_RESULT performed:true is needs_verification, never done', async () => {
   const { store, config } = makeStore();
-  // Stand-in CLI: exits 0 after refusing, like a permission-denied Claude run.
-  config.adapters = {
-    'claude-code': {
-      command: process.execPath,
-      args: ['-e', 'console.log("I could not post the comment: permission denied")'],
-      timeoutMs: 5000,
-    },
-  };
+  // Stand-in executor result: finishes after refusing, like a
+  // permission-denied Claude run (no AQ_RESULT performed:true).
+  const fake = installFakeExecutor(() => 'I could not post the comment: permission denied');
   const task = createTask(store, config, {
     title: 'post review comment',
     prompt: 'comment on the PR',
@@ -284,6 +302,7 @@ test('execute phase without AQ_RESULT performed:true is needs_verification, neve
   assert.ok(String(task.error).includes('no proof'));
   assert.ok(String(task.result).includes('permission denied'));
   assert.ok(store.state.audit.some((a) => a.action === 'task.needs_verification'));
+  fake.restore();
 });
 
 test('approving a draft whose employee was deleted fails visibly, never queues forever', async () => {

@@ -18,7 +18,6 @@ function makeStore(): { store: Store; config: AppConfig } {
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
@@ -158,7 +157,7 @@ test('routine form and devices drawer traps stay fixed (source)', () => {
   );
   assert.match(gate, /e\.key === 'Escape'/, 'Esc closes the drawer');
   assert.match(gate, /e\.target === e\.currentTarget/, 'backdrop closes the drawer');
-  assert.match(gate, /host\.allowOutward/, 'outward permission visible per host');
+  assert.match(gate, /executorRestart/, 'executor status + restart visible in drawer');
   const architect = readFileSync(new URL('../src/Architect.tsx', import.meta.url), 'utf8');
   assert.match(architect, /t\.archUndo\(brains\.undo\.request/, 'undo button names the change');
 });

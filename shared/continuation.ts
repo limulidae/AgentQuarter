@@ -1,14 +1,10 @@
 /**
- * Continuation-loop mechanics shared by main and quarterd.
- *
- * Architecture boundary: quarterd is thin — execution, session
- * binding, continuation mechanics (marker parsing, round counting,
- * cancel), budget counting on the host, deployment gatekeeping.
- * Policy lives in the main program's org settings: max rounds, task
- * tiering, verification rules, reviewer assignment. Main sends the
- * policy (round + maxRounds) with each dispatch; quarterd enforces
- * and reports the mechanics, and main decides what happens next
+ * Continuation-loop mechanics, owned by the main program: marker
+ * parsing, round counting, and the decision of what happens next
  * (next round, approval, budget reservation, verification hold).
+ * The Paseo executor only runs one prompt per dispatch and returns
+ * the text; policy (max rounds, task tiering, verification rules,
+ * reviewer assignment) lives in the office settings.
  *
  * A `complete` marker is the employee's claim, not proof: when main
  * policy requires evidence/a reviewer, main holds the task instead
@@ -115,48 +111,4 @@ export function parseContinuation(output: string): ContinuationReport {
   return invalid(
     nextStep || 'Restate your status with exactly one AQ_STATUS line and finish the remaining work.',
   );
-}
-
-/**
- * Policy main sends with a dispatch. quarterd enforces it
- * mechanically (refuses a round past the cap, counts rounds run,
- * honors cancel for cancelKey) but never invents or raises it.
- */
-export interface ContinuationPolicy {
-  /** 1-based round this dispatch runs. */
-  round: number;
-  /** Round cap from main policy (per task / company default). */
-  maxRounds: number;
-  /**
-   * Stable key for cancel/counting across rounds (the office task
-   * id; per-run wire ids differ). Defaults to the wire taskId.
-   */
-  cancelKey?: string;
-}
-
-/** Mechanics verdict quarterd returns with a result. */
-export interface ContinuationVerdict {
-  round: number;
-  maxRounds: number;
-  status: 'complete' | 'incomplete';
-  nextStep: string;
-  markerFound: boolean;
-  invalid: boolean;
-  /** Rounds quarterd has executed for this task key (its own count). */
-  roundsRun: number;
-}
-
-/** Validate untrusted continuation policy; null when malformed. */
-export function parseContinuationPolicy(raw: unknown): ContinuationPolicy | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const m = raw as Record<string, unknown>;
-  if (!Number.isInteger(m.round) || (m.round as number) < 1 || (m.round as number) > 100) return null;
-  if (!Number.isInteger(m.maxRounds) || (m.maxRounds as number) < 1 || (m.maxRounds as number) > 100)
-    return null;
-  if (m.cancelKey !== undefined && (typeof m.cancelKey !== 'string' || m.cancelKey.length > 200)) return null;
-  return {
-    round: m.round as number,
-    maxRounds: m.maxRounds as number,
-    ...(typeof m.cancelKey === 'string' ? { cancelKey: m.cancelKey } : {}),
-  };
 }

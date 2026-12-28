@@ -22,6 +22,7 @@ import {
 } from '../server/services.js';
 import { cronHasNextRun, cronMatches, isValidCron, nextRunAt } from '../shared/schedule.js';
 import type { OfficeState, Task } from '../shared/types.js';
+import { installFakeExecutor } from './fake-executor.js';
 import { startTestServer } from './server-harness.js';
 
 const FAKE_KEY = 'sk-test-33-50-fake-key';
@@ -38,7 +39,6 @@ function makeWorld(): { store: Store; config: AppConfig; configPath: string; bin
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
@@ -211,9 +211,8 @@ test('#43 OpenCode without a model name works for ordinary tasks (not internal)'
 });
 
 test('#44 verified-note write failure does not lose a finished task', async () => {
-  const { store, config, configPath, binDir } = makeWorld();
-  const cli = fakeCli(binDir, 'claude', 'echo "REAL ANSWER"');
-  config.adapters = { 'claude-code': { command: cli, args: ['{prompt}'], timeoutMs: 5000 } };
+  const { store, config, configPath } = makeWorld();
+  const fake = installFakeExecutor(() => 'REAL ANSWER');
   config.services = { 'claude-code': { connectedAt: new Date().toISOString() } };
   store.state.models.push({
     id: 'svc-claude-code',
@@ -232,16 +231,12 @@ test('#44 verified-note write failure does not lose a finished task', async () =
   await waitFor(task, ['done', 'failed']);
   assert.equal(task.status, 'done');
   assert.ok(String(task.result).includes('REAL ANSWER'));
+  fake.restore();
 });
 
 test('#44 outward execute keeps its result when verified-note bookkeeping throws', async () => {
-  const { store, config, configPath, binDir } = makeWorld();
-  const cli = fakeCli(
-    binDir,
-    'claude',
-    'echo "draft or done"; echo \'AQ_RESULT: {"performed":true,"evidence":"sent"}\'',
-  );
-  config.adapters = { 'claude-code': { command: cli, args: ['{prompt}'], timeoutMs: 5000 } };
+  const { store, config, configPath } = makeWorld();
+  const fake = installFakeExecutor(() => 'draft or done\nAQ_RESULT: {"performed":true,"evidence":"sent"}');
   config.services = { 'claude-code': { connectedAt: new Date().toISOString() } };
   store.state.models.push({
     id: 'svc-claude-code',
@@ -266,6 +261,7 @@ test('#44 outward execute keeps its result when verified-note bookkeeping throws
   decideApproval(store, config, task.id, true);
   await waitFor(task, ['done', 'failed', 'needs_verification']);
   assert.equal(task.status, 'done', 'finished outward task keeps its result despite verified-note failure');
+  fake.restore();
 });
 
 test('#45 legacy setup migrates: remove deletes the key, test/edit/default work', async () => {

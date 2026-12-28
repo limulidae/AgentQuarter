@@ -42,7 +42,6 @@ function testConfig(dir: string) {
     dataDir: dir,
     workspaces: [join(dir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],

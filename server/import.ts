@@ -40,7 +40,6 @@ export const ADAPTER_KINDS: AdapterKind[] = [
   'copilot',
   'grok',
   'openai-compatible',
-  'remote-host',
 ];
 
 // The same caps the create routes enforce (#65), so anything the app
@@ -247,11 +246,18 @@ export function sanitizeImport(
     if (raw.allowedAdapters !== undefined) {
       if (
         !Array.isArray(raw.allowedAdapters) ||
-        raw.allowedAdapters.some((a) => !ADAPTER_KINDS.includes(a as AdapterKind))
+        raw.allowedAdapters.some((a) => a !== 'remote-host' && !ADAPTER_KINDS.includes(a as AdapterKind))
       ) {
         return { error: `department "${name.value}" allowedAdapters must list known runtimes` };
       }
-      allowedAdapters = [...new Set(raw.allowedAdapters as AdapterKind[])];
+      // Pre-Paseo backups may list the retired remote-host runtime.
+      allowedAdapters = [
+        ...new Set(
+          (raw.allowedAdapters as string[]).filter((a) =>
+            ADAPTER_KINDS.includes(a as AdapterKind),
+          ) as AdapterKind[],
+        ),
+      ];
     }
     const cap = dailyCap(raw.dailyTaskCap, `department "${name.value}" dailyTaskCap`, adjustments);
     if ('error' in cap) return cap;
@@ -281,7 +287,16 @@ export function sanitizeImport(
     const name = clampStr(raw.name, `model ${id.value} name`, 200, adjustments);
     if ('error' in name) return name;
     if (!name.value.trim()) return { error: `model ${id.value} needs a name` };
-    if (!ADAPTER_KINDS.includes(raw.adapter as AdapterKind)) {
+    // Pre-Paseo backups may carry remote-host brains: they become the
+    // demo brain (same id, so employees keep pointing somewhere safe)
+    // with an adjustment note, never another real brain.
+    const legacyRemote = raw.adapter === 'remote-host' || typeof raw.remoteHostId === 'string';
+    if (legacyRemote) {
+      adjustments.push(
+        `model "${name.value}" was a remote-host brain and became the demo brain; ` +
+          'give its employees a real brain in Organization',
+      );
+    } else if (!ADAPTER_KINDS.includes(raw.adapter as AdapterKind)) {
       return { error: `model "${name.value}" has an unknown runtime: ${JSON.stringify(raw.adapter)}` };
     }
     const model = clampStr(raw.model, `model "${name.value}" model name`, 200, adjustments, '');
@@ -290,8 +305,8 @@ export function sanitizeImport(
     if (nameError) return { error: `model "${name.value}": ${nameError}` };
     const internal = bool(raw.internal, `model "${name.value}" internal`);
     if ('error' in internal) return internal;
-    let keepInternal = internal.value;
-    if (internal.value && raw.adapter !== 'mock') {
+    let keepInternal = internal.value && !legacyRemote;
+    if (internal.value && raw.adapter !== 'mock' && !legacyRemote) {
       const trusted = trustedInternal.get(id.value);
       if (!trusted || trusted.adapter !== raw.adapter || trusted.model !== model.value) {
         keepInternal = false;
@@ -304,8 +319,8 @@ export function sanitizeImport(
     outModels.push({
       id: id.value,
       name: name.value,
-      adapter: raw.adapter as AdapterKind,
-      model: model.value,
+      adapter: legacyRemote ? 'mock' : (raw.adapter as AdapterKind),
+      model: legacyRemote ? '' : model.value,
       internal: keepInternal,
       // A limited-brain mark only ever strengthens verification;
       // anything but the exact word is dropped, never guessed.

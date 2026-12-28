@@ -31,7 +31,6 @@ function makeWorld(): { store: Store; config: AppConfig; configPath: string; bin
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],

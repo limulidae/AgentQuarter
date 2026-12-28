@@ -210,93 +210,44 @@ export async function testOfficeAddress(): Promise<{ kind: string; detail: strin
   );
 }
 
-/** quarterd deployment: who may use this computer's AI agents. */
-export interface QuarterdStatusInfo {
-  mode: 'local-only' | 'remote';
-  server: { name: string; url: string } | null;
-  state: string;
-  brains: string[];
-  daemon?: {
-    state: 'running' | 'stopped' | 'starting' | 'offline' | 'incompatible';
-    pid: number | null;
-    version: string | null;
-    runningTasks: number;
-    error: string | null;
-  };
-}
-
-export async function fetchQuarterd(): Promise<QuarterdStatusInfo> {
-  return requestJson('/api/quarterd', { headers: headers() }, 'quarterd');
-}
-
-export async function registerQuarterd(pairingCode: string): Promise<QuarterdStatusInfo> {
-  return requestJson(
-    '/api/quarterd/register',
-    { method: 'POST', headers: headers(true), body: JSON.stringify({ pairingCode }) },
-    'quarterd register',
-  );
-}
-
-export async function quarterdLocalOnly(): Promise<QuarterdStatusInfo> {
-  return requestJson(
-    '/api/quarterd/local-only',
-    { method: 'POST', headers: headers(true), body: '{}' },
-    'quarterd local-only',
-  );
-}
-
-export async function startQuarterd(): Promise<QuarterdStatusInfo> {
-  return requestJson(
-    '/api/quarterd/start',
-    { method: 'POST', headers: headers(true), body: '{}' },
-    'quarterd start',
-  );
-}
-
-export async function stopQuarterd(): Promise<QuarterdStatusInfo> {
-  return requestJson(
-    '/api/quarterd/stop',
-    { method: 'POST', headers: headers(true), body: '{}' },
-    'quarterd stop',
-  );
-}
-
-/** Remote hosts: this office as the remote server for other computers. */
-export interface RemoteHostInfo {
-  id: string;
-  name: string;
-  status: 'online' | 'offline' | 'waiting';
-  brains: string[];
-  hostId: string | null;
-  version: string | null;
-  allowOutward: boolean;
-  createdAt: string;
-  lastSeenAt: string | null;
+/** Executor: the bundled Paseo daemon running this computer's AI. */
+export interface ExecutorStatusInfo {
+  state: 'stopped' | 'starting' | 'running' | 'error';
+  version: string;
+  relayEnabled: boolean;
   runningTasks: number;
+  existingDaemon: { detected: boolean; port: number };
+  providers: { provider: string; status: string; error?: string }[];
+  error: string | null;
 }
 
-export async function fetchRemoteHosts(): Promise<{ hosts: RemoteHostInfo[] }> {
-  return requestJson('/api/remote-hosts', { headers: headers() }, 'remote hosts');
+export async function fetchExecutor(): Promise<ExecutorStatusInfo> {
+  return requestJson('/api/executor', { headers: headers() }, 'executor');
 }
 
-export async function createRemoteHostPairing(name: string): Promise<{
-  host: RemoteHostInfo;
-  pairingCode: string;
-  url: string;
-  localOnlyUrl: boolean;
-}> {
+export async function restartExecutor(): Promise<ExecutorStatusInfo> {
   return requestJson(
-    '/api/remote-hosts/pairing',
-    { method: 'POST', headers: headers(true), body: JSON.stringify({ name }) },
-    'remote host pairing',
+    '/api/executor/restart',
+    { method: 'POST', headers: headers(true), body: '{}' },
+    'executor restart',
   );
 }
 
-export async function revokeRemoteHost(id: string): Promise<{ ok: boolean }> {
+/** Relay (remote Paseo pairing) on/off. Master-only on the server. */
+export async function setExecutorRelay(enabled: boolean): Promise<ExecutorStatusInfo> {
   return requestJson(
-    `/api/remote-hosts/${encodeURIComponent(id)}`,
-    { method: 'DELETE', headers: headers() },
-    'remote host revoke',
+    '/api/executor/relay',
+    { method: 'POST', headers: headers(true), body: JSON.stringify({ enabled }) },
+    'executor relay',
+  );
+}
+
+/** Pairing offer URL for the Paseo app. A credential: master-only. */
+export async function fetchExecutorPairing(): Promise<{ url: string; relayEnabled: boolean }> {
+  return requestJson(
+    '/api/executor/pairing',
+    { method: 'POST', headers: headers(true), body: '{}' },
+    'executor pairing',
   );
 }
 

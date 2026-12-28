@@ -50,19 +50,21 @@ Anthropic and Gemini are reached through their OpenAI-compatible endpoints
 OpenAI uses `https://api.openai.com/v1` and OpenRouter `https://openrouter.ai/api/v1`.
 A custom base URL can override any of them (e.g. a company-internal endpoint).
 
-## Main program and quarterd: who does what
+## Main program and the Paseo executor: who does what
 
-Agent Quarter is two programs, packaged together at the same version:
+Agent Quarter is one program that supervises a bundled background
+daemon: [Paseo](paseo.md) (pinned version, isolated home under the
+data directory, loopback only).
 
-|                           | Main program (the office)                                                                                                                                                    | quarterd (background daemon)                                                                                                                                                          |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owns                      | UI/server, org chart, tasks, approvals, routines, AI architect, notifications, and all policy (round caps, task tiers, verification rules, reviewer assignment, budget caps) | Execution, session binding, continuation mechanics, host budget counting, deployment gatekeeping: who may use this computer's AI, subscription CLI invocation, CLI probes, the tunnel |
-| Runs                      | When you open the office                                                                                                                                                     | In the background, supervised by main; survives closing the browser tab                                                                                                               |
-| Spawns subscription CLIs? | **Never** — it asks quarterd over local IPC                                                                                                                                  | Yes, with draft restrictions, timeouts, and a secret-stripped environment                                                                                                             |
+|                           | Main program (the office)                                                                                                                                                    | Bundled Paseo daemon (the executor)                                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owns                      | UI/server, org chart, tasks, approvals, routines, AI architect, notifications, and all policy (round caps, task tiers, verification rules, reviewer assignment, budget caps) | Running the subscription programs, per-employee agent sessions, cancel, timeouts, draft tool restrictions (best-effort — see [paseo.md](paseo.md)) |
+| Runs                      | When you open the office                                                                                                                                                     | In the background, supervised by main; survives closing the browser tab                                                                            |
+| Spawns subscription CLIs? | **Never** directly — it asks the executor (`server/paseoExecutor.ts`, the only importer of `@getpaseo/*`)                                                                    | Yes, through its providers, with a secret-stripped environment                                                                                     |
 
-Mock/demo and API-key brains stay in main (they need no host sign-in). Everything else — a local task in local-only mode, an architect planning call, a version/account probe, a task from a registered remote server — goes through quarterd's one execution path. The Connect screen shows quarterd's plain status and can start/stop it; if it is stopped, AI work on that computer waits and says so.
+Mock/demo and API-key brains stay in main (they need no host sign-in). Everything else — local tasks, architect planning — goes through the executor's one execution path. The devices drawer shows the executor's plain status (running, version, restart) and the relay pairing controls; if it is stopped, AI work on that computer waits and says so.
 
-An office can also **be** the remote server: generate a pairing code in the Connect screen, paste it on another computer, and that computer's quarterd dials in over an encrypted tunnel (your own https domain/TLS in front of the office — Agent Quarter does not host a cloud for you). Its brains appear here as remote-host brains; online/offline is shown honestly, and revoking drops the tunnel and invalidates the pairing immediately. See [docs/cloud-quarterd.md](./cloud-quarterd.md).
+Remote use is Paseo relay pairing, off by default and master-only to switch on: a paired device gets full control of this computer's AI, and switching relay off revokes it. There are no remote-host brains anymore. See [docs/paseo.md](paseo.md).
 
 ## Architecture
 
@@ -72,9 +74,8 @@ server/
   index.ts          Fastify API (127.0.0.1 only) + static frontend
   dispatch.ts       Dispatch, approvals, fallback, status updates
   routing.ts        Model routing and policy (allowlists / confidential / department rules)
-  adapters.ts       Brain dispatch: mock/API in main, CLI via quarterd IPC, remote via tunnel
-  quarterdManager.ts Supervises quarterd, local IPC client (main side)
-  remoteHosts.ts    This office as remote server: pairing, tunnel auth, host brains
+  adapters.ts       Brain dispatch: mock/API in main, subscription CLIs via the executor
+  paseoExecutor.ts  Supervises the bundled Paseo daemon; provider mapping, draft policy, sessions, relay
   scheduler.ts      Cron routines
   store.ts          JSON file store (data/state.json)
   seed.ts           Seed company (3 floors, 9 departments, 20 employees)
@@ -84,8 +85,7 @@ server/
 src/
   App.tsx           Office / org chart / tasks / routines / approvals / models / organization
   Office3D.tsx      Three.js 3D office (floor switcher, department pods, employee status)
-quarterd/           Background daemon: CLI runner, draft policy, local IPC, tunnel client
-tests/              Unit + end-to-end tests (incl. quarterd daemon and remote hosts)
+tests/              Unit + end-to-end tests (incl. executor policy and a real-daemon smoke)
 ```
 
 The frontend receives live state over WebSocket and only polls (15s) while disconnected.
@@ -101,7 +101,8 @@ npm run build
 ## MVP limitations (honest version)
 
 - Storage is a JSON file — fine for one person on one machine. Concurrent multi-user editing and large task history need SQLite (the `store.ts` interface is isolated; roadmap uses `node:sqlite`, no native dependencies).
-- CLI adapters are "dispatch once, wait for the result", not resident sessions. Employee status is idle / working / waiting / error, with no token-by-token streaming view.
+- Subscription brains keep continuing Paseo agent sessions per employee, but there is no token-by-token streaming view in the office; employee status is idle / working / waiting / error.
+- Draft-phase tool restrictions are best-effort (provider plan/read-only modes + tool policy), not a sandbox — see [paseo.md](paseo.md).
 - No login system — security relies on localhost binding, the Origin/Host guard, and the optional token. Do not expose the port to your LAN or the public internet. See [SECURITY.md](../SECURITY.md) for supported versions and how to report a vulnerability privately.
 - Each floor renders at most 8 department pods in 3D; additional departments appear in the cards below and in the org chart.
 - Routines are scheduled patrols, not webhook-triggered.
@@ -113,4 +114,4 @@ npm run build
 - Resident employee sessions and cross-department handoffs (automatic task reassignment)
 - Budget / quota tracking, department policy editing UI (runtime allowlists)
 - Signed installers (Microsoft/Apple code signing + notarization) so first launch has no SmartScreen/Gatekeeper warning
-- Hosted cloud office (today you provide the server/domain/TLS and an office acts as the remote server for your own hosts — see [docs/cloud-quarterd.md](./cloud-quarterd.md)); mTLS hardening for a public offering
+- Hosted cloud office (today the office is self-hosted; remote AI use is Paseo relay pairing — see [docs/paseo.md](paseo.md)); mTLS hardening for a public offering

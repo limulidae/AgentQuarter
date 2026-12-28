@@ -14,6 +14,7 @@ import { parseBody, EMPLOYEE_SPEC } from '../server/validate.js';
 import { Store } from '../server/store.js';
 import type { AppConfig } from '../server/config.js';
 import type { Task } from '../shared/types.js';
+import { installFakeExecutor } from './fake-executor.js';
 import { startTestServer } from './server-harness.js';
 
 function makeStore(): { store: Store; config: AppConfig } {
@@ -27,7 +28,6 @@ function makeStore(): { store: Store; config: AppConfig } {
     adapters: {
       'claude-code': { command: 'aq-nonexistent-binary-xyz', args: ['-p', '{prompt}'], timeoutMs: 5000 },
     },
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
@@ -170,13 +170,7 @@ test('a queued task cancelled before it starts releases its reservation', async 
 
 test('outward draft and execute each count; approval at cap stays pending', async () => {
   const { store, config } = makeStore();
-  config.adapters = {
-    'claude-code': {
-      command: process.execPath,
-      args: ['-e', 'console.log("sent\\nAQ_RESULT: {\\"performed\\":true,\\"evidence\\":\\"ok\\"}")'],
-      timeoutMs: 5000,
-    },
-  };
+  const fake = installFakeExecutor(() => 'sent\nAQ_RESULT: {"performed":true,"evidence":"ok"}');
   emp(store, 'admin-1').dailyTaskCap = 1;
   const task = createTask(store, config, {
     title: 'send mail',
@@ -200,6 +194,7 @@ test('outward draft and execute each count; approval at cap stays pending', asyn
   await waitFor(task, ['done', 'failed', 'needs_verification']);
   assert.equal(task.status, 'done');
   assert.equal(usedEmp(store, 'admin-1'), 2, 'draft + execute = two dispatches');
+  fake.restore();
 });
 
 test('each work-chain hop counts for its receiver; a capped receiver stops the chain visibly', async () => {

@@ -8,18 +8,18 @@ returned was the end of the task — complete or not.
 Now every employee reports whether the whole task is actually
 finished, and unfinished work automatically continues.
 
-## Architecture boundary: thin quarterd, policy in main
+## Architecture boundary: policy in main, execution in Paseo
 
-|            | Main program (the office)                                                                                                                         | quarterd (background daemon)                                                                                                                                               |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owns       | Policy: max rounds (per task / tier / company default), task tiering, verification rules, reviewer assignment, budget caps, approvals, task state | Mechanics: execution, session binding, continuation parsing/counting/cancel, budget counting on the host, deployment gatekeeping                                           |
-| Per round  | Sends policy (`round` + `maxRounds`) with the dispatch; reserves budget before queueing; decides next round / approval / verification hold        | Enforces the cap (refuses a round past it or already cancelled), counts rounds executed per task, parses `AQ_STATUS`, returns the verdict, kills the current CLI on cancel |
-| Completion | Decides whether a `complete` claim is trusted (evidence/reviewer gate)                                                                            | Never decides — a verdict is a claim report, not proof                                                                                                                     |
+|            | Main program (the office)                                                                                                                         | Bundled Paseo daemon (the executor)                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Owns       | Policy: max rounds (per task / tier / company default), task tiering, verification rules, reviewer assignment, budget caps, approvals, task state | Mechanics: running the subscription programs, per-employee agent sessions, cancel, timeouts |
+| Per round  | Sends the round to the executor; reserves budget before queueing; parses `AQ_STATUS`; decides next round / approval / verification hold           | Runs the agent, returns its output; stops the agent on cancel                               |
+| Completion | Decides whether a `complete` claim is trusted (evidence/reviewer gate)                                                                            | Never decides — output is a claim report, not proof                                         |
 
 API-key and demo brains run in main (no host sign-in), so main parses
 their markers with the same shared parser (`shared/continuation.ts`)
-and applies the same policy. Remote-host brains get the same policy
-over the tunnel and return the same verdict.
+and applies the same policy. Subscription brains run through the
+executor; main parses their markers the same way.
 
 ## The AQ_STATUS marker
 
@@ -37,8 +37,7 @@ AQ_STATUS: {"status": "incomplete", "nextStep": "<the concrete next step>"}
 ```
 
 Rules applied when reading it (`parseContinuation` in
-`shared/continuation.ts`, run by quarterd for CLI/remote brains and
-by main for API/demo brains):
+`shared/continuation.ts`, run by main for every brain):
 
 - The marker must be in the trailing verdict block (the last
   non-empty lines, alongside the optional `AQ_HANDOFF:` and, for
@@ -60,10 +59,10 @@ by main for API/demo brains):
 When a round reports `incomplete`, the same task is re-dispatched to
 the same employee for the next round:
 
-- Same dispatch path as any task (queue, routing, budget, quarterd),
-  so a supported CLI session continues the same conversation
-  (Claude Code / Grok Build; see [cli-sessions.md](cli-sessions.md)).
-  One-shot brains (API-key, demo, remote host, unsupported CLIs) get
+- Same dispatch path as any task (queue, routing, budget, executor),
+  so a subscription employee's Paseo agent continues the same
+  conversation (see [cli-sessions.md](cli-sessions.md)).
+  One-shot brains (API-key, demo) get
   a context summary in the prompt instead: round x/y, the stated
   next step, and the partial result so far, with "do not redo work
   already done".
@@ -76,12 +75,10 @@ the same employee for the next round:
   first dispatch does not silently cover later rounds.
 - **Cancel stops the loop.** Cancelling queued/waiting work works as
   before. Cancelling while a round runs sets main's stop flag and
-  tells quarterd (`cancel-task`): quarterd refuses further rounds
-  for that task and stops the current CLI run for ordinary execute
-  work; draft/review runs finish first, then main parks the task.
-  Either way the partial result is preserved in `needs_attention`.
-  A running outward execute keeps its hard no-cancel rule (the
-  action may already be in flight).
+  tells the executor to stop that agent; a cancelled run is reported
+  as stopped, never as success. Either way the partial result is
+  preserved in `needs_attention`. A running outward execute keeps
+  its hard no-cancel rule (the action may already be in flight).
 
 ## Stopping honestly: `needs_attention`
 
@@ -148,7 +145,7 @@ starts at their own round 1.
   requires evidence or a reviewer (important/critical tier, or a
   limited brain), the complete marker alone is **not** sufficient:
   main holds the task in verification instead of marking it done
-  (see docs/verification.md). quarterd's verdict never bypasses
+  (see docs/verification.md). The executor's output never bypasses
   that hold.
 - A server restart mid-loop marks the task `interrupted` (the same
   rule as any running/queued task); rounds, partial result, and next

@@ -266,3 +266,97 @@ test('migration: archive reads legacy lines, skips future-version records untouc
     ['old-1'],
   );
 });
+
+test('migration v2->v3: remote-host brains removed, employees fall back to demo, sessions cleared', () => {
+  const v2 = {
+    meta: { schemaVersion: 2 },
+    companyName: 'Remote Co',
+    defaultModelId: 'remote-brain',
+    departments: [
+      {
+        id: 'dept-1',
+        name: 'Eng',
+        floor: 1,
+        color: '#000',
+        description: '',
+        confidentialOnlyInternal: false,
+        allowedAdapters: ['claude-code', 'remote-host'],
+      },
+    ],
+    employees: [
+      {
+        id: 'emp-1',
+        name: 'Finn',
+        title: 'Engineer',
+        departmentId: 'dept-1',
+        managerId: null,
+        isLead: false,
+        defaultModelId: 'remote-brain',
+        allowedModelIds: ['remote-brain', 'claude-brain'],
+        fallbackModelIds: ['remote-brain'],
+        workspace: '',
+        status: 'idle',
+        currentTaskId: null,
+        color: '#000',
+        cliSessions: {
+          normal: { sessionId: 'old-cli-session', established: true, runs: 3 },
+        },
+      },
+    ],
+    models: [
+      { id: 'mock', name: 'Demo', adapter: 'mock', model: '', internal: false },
+      { id: 'claude-brain', name: 'Claude', adapter: 'claude-code', model: '', internal: false },
+      {
+        id: 'remote-brain',
+        name: 'Studio Mac Claude',
+        adapter: 'remote-host',
+        model: '',
+        internal: false,
+        remoteHostId: 'host-1',
+        remoteBrainId: 'claude-brain',
+      },
+    ],
+    tasks: [],
+    routines: [],
+    approvals: [],
+    audit: [],
+  };
+  const { value, fromVersion } = migrateState(structuredClone(v2));
+  assert.equal(fromVersion, 2);
+  const state = value as unknown as {
+    meta: { schemaVersion: number };
+    defaultModelId: string;
+    models: { id: string }[];
+    departments: { allowedAdapters: string[] }[];
+    audit: { action: string; detail: string }[];
+    employees: { defaultModelId: string; allowedModelIds: string[]; cliSessions?: unknown }[];
+  };
+  assert.equal(state.meta.schemaVersion, STATE_SCHEMA_VERSION);
+  assert.ok(!state.models.some((m) => m.id === 'remote-brain'), 'remote brain removed');
+  assert.equal(state.employees[0].defaultModelId, 'mock', 'employee falls back to demo');
+  assert.deepEqual(state.employees[0].allowedModelIds, ['claude-brain', 'mock']);
+  assert.equal(state.employees[0].cliSessions, undefined, 'old CLI session ids invalid for Paseo');
+  assert.equal(state.defaultModelId, 'mock');
+  assert.deepEqual(state.departments[0].allowedAdapters, ['claude-code']);
+  const note = state.audit.find((a) => a.action === 'migration.remote-brains-removed');
+  assert.ok(note, 'audit note explains the removal');
+  assert.match(note.detail, /Studio Mac Claude/);
+  // Idempotent.
+  assert.equal(migrateState(structuredClone(state)).fromVersion, STATE_SCHEMA_VERSION);
+});
+
+test('migration config v2->v3: quarterd registration and draftAdapters dropped', () => {
+  const { value, fromVersion } = migrateConfig({
+    schemaVersion: 2,
+    quarterd: { serverUrl: 'https://example.invalid', token: 'secret' },
+    draftAdapters: { 'claude-code': { command: 'claude' } },
+    acknowledgeDraftRisk: ['gemini'],
+    services: {},
+  });
+  assert.equal(fromVersion, 2);
+  const config = value as Record<string, unknown>;
+  assert.equal(config.schemaVersion, CONFIG_SCHEMA_VERSION);
+  assert.equal('quarterd' in config, false);
+  assert.equal('draftAdapters' in config, false);
+  assert.deepEqual(config.acknowledgeDraftRisk, ['gemini'], 'draft risk ack kept');
+});

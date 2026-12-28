@@ -8,8 +8,8 @@ import './notifications.css';
 
 /**
  * Notification center: bell with unread count in the header, panel
- * listing task + quarterd host events, click navigates (task detail /
- * approvals queue / devices drawer for host events), mark read /
+ * listing task events, click navigates (task detail / approvals
+ * queue), mark read /
  * mark all read. Read state is server-side, shared across devices.
  *
  * Browser notifications are opt-in from inside the panel with a plain
@@ -51,18 +51,6 @@ function headline(t: Messages, n: AppNotification): string {
       return t.notifNeedsVerification(n.taskTitle);
     case 'task_needs_attention':
       return t.notifNeedsAttention(n.taskTitle);
-    case 'host_online':
-      return t.notifHostOnline(n.detail);
-    case 'host_offline':
-      return t.notifHostOffline(n.detail);
-    case 'host_started':
-      return t.notifHostStarted(n.detail);
-    case 'host_stopped':
-      return t.notifHostStopped(n.detail);
-    case 'daemon_started':
-      return t.notifDaemonStarted;
-    case 'daemon_stopped':
-      return t.notifDaemonStopped;
   }
 }
 

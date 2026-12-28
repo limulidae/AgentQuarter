@@ -4,11 +4,11 @@ import type { Department, Employee, OfficeState, Task } from '../shared/types.js
 /**
  * Daily budget guardrails — enforcement lives in the main program,
  * where org/tasks policy lives, and always BEFORE a dispatch is
- * handed to any runtime: a local CLI/API adapter, or a brain
- * executing through quarterd / a remote server. Counting happens at
- * the same point (dispatch accepted in the main program), so a
- * quarterd-executed run is counted exactly like a local one; the
- * daemon itself never decides caps and cannot bypass them.
+ * handed to any runtime: a local API adapter, or a subscription
+ * brain executing through the bundled Paseo daemon. Counting happens
+ * at the same point (dispatch accepted in the main program), so an
+ * executor run is counted exactly like a local one; the daemon
+ * itself never decides caps and cannot bypass them.
  *
  * The unit is estimated task dispatches per server-local day, not
  * token billing (providers do not report per-task token cost).

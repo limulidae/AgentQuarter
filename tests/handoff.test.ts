@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.AQ_MOCK_DELAY_MS = '5';
@@ -11,6 +11,7 @@ import { buildTaskHistoryExport } from '../server/taskExport.js';
 import { Store } from '../server/store.js';
 import type { AppConfig } from '../server/config.js';
 import type { Task } from '../shared/types.js';
+import { installFakeExecutor } from './fake-executor.js';
 
 function makeStore(): { store: Store; config: AppConfig; dataDir: string } {
   const dataDir = mkdtempSync(join(tmpdir(), 'aq-handoff-'));
@@ -21,7 +22,6 @@ function makeStore(): { store: Store; config: AppConfig; dataDir: string } {
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
@@ -194,15 +194,9 @@ test('manual pass: finished work passes with note; running work refuses', async 
 });
 
 test('outward flow: every hop drafts and waits for approval, gate never bypassed', async () => {
-  const { store, config, dataDir } = makeStore();
-  // A stand-in CLI that drafts, then reports performed on execute.
-  const cli = join(dataDir, 'fake-claude');
-  writeFileSync(
-    cli,
-    '#!/bin/sh\necho "draft or done"\necho \'AQ_RESULT: {"performed":true,"evidence":"sent"}\'\n',
-  );
-  chmodSync(cli, 0o755);
-  config.adapters = { 'claude-code': { command: cli, args: ['{prompt}'], timeoutMs: 5000 } };
+  const { store, config } = makeStore();
+  // Stand-in executor: drafts, then reports performed on execute.
+  const fake = installFakeExecutor(() => 'draft or done\nAQ_RESULT: {"performed":true,"evidence":"sent"}');
   for (const id of ['eng-2', 'rev-lead']) {
     const employee = store.state.employees.find((e) => e.id === id)!;
     employee.defaultModelId = 'claude-opus';
@@ -224,6 +218,7 @@ test('outward flow: every hop drafts and waits for approval, gate never bypassed
   await waitFor(() => second.status === 'awaiting_approval', 'second draft waits');
   assert.equal(second.phase, 'draft');
   assert.ok(store.state.approvals.some((a) => a.taskId === second.id && a.status === 'pending'));
+  fake.restore();
 });
 
 test('cancelling a queued hop stops the chain and says so in the thread', async () => {

@@ -6,15 +6,17 @@ import { accessSync, constants } from 'node:fs';
 import { delimiter, join } from 'node:path';
 
 /**
- * quarterd's CLI runner — the ONLY place subscription CLIs are spawned.
+ * In-main CLI probe runner, salvaged from the retired quarterd runner.
  *
- * Division of labour: the main program (office UI/server, org, tasks,
- * approvals, routines, architect) never spawns a subscription CLI
- * itself. It asks quarterd — the background daemon on the host that
- * owns the signed-in CLIs — over the local IPC protocol or the remote
- * tunnel, and quarterd runs the program here with a bounded timeout,
- * a kill path, and a secret-stripped environment. Mock/demo and
- * API-key brains stay in main (they need no host sign-in).
+ * Subscription brains themselves run through the bundled Paseo daemon
+ * (server/paseoExecutor.ts — the sole Paseo importer). What stays here
+ * is the small, bounded machinery main still needs directly:
+ * version/account/model probes for service detection (known CLIs only,
+ * never a prompt, so no quota is spent), the secret-stripped child
+ * environment those probes (and the Paseo daemon) inherit, and the
+ * process-tree kill path. runCli/buildCommand remain for the probe
+ * tests and template validation; no production path sends a task
+ * prompt through them anymore.
  */
 
 /** Default CLI templates per adapter kind (owner config overrides). */
@@ -98,10 +100,8 @@ export interface RunResult {
    * False/absent when the program never started (not installed…).
    */
   spawned?: boolean;
-  /** Per-employee session outcome, set by the quarterd execution path. */
+  /** Per-employee session outcome, set by the Paseo execution path. */
   session?: import('../shared/session.js').SessionOutcome;
-  /** Continuation verdict, set by quarterd when policy was carried. */
-  continuation?: import('../shared/continuation.js').ContinuationVerdict;
 }
 
 export interface CliTemplate {
@@ -673,7 +673,7 @@ export function runCli(
   });
 }
 
-/** CLI programs quarterd will probe (version/status/models) for main. */
+/** CLI programs main will probe (version/status/models). */
 export const KNOWN_CLI_PROGRAMS = new Set([
   'claude',
   'cursor-agent',
@@ -699,11 +699,11 @@ export function cliProgramName(command: string): string {
 }
 
 /**
- * Run a CLI subcommand for main's service detection (version, account
+ * Run a CLI subcommand for service detection (version, account
  * status, model list). Never sends a prompt, so it spends no quota.
- * Bounded by a timeout and a hard kill; output capped. The caller
- * (quarterd daemon) validates the program against the known-CLI /
- * configured-template allowlist before this runs.
+ * Bounded by a timeout and a hard kill; output capped. Callers must
+ * validate the program against the known-CLI / configured-template
+ * allowlist first (see probeKnownCli below).
  */
 export function runCliProbe(
   commandPath: string,
@@ -751,4 +751,33 @@ export function runCliProbe(
       done({ ok: code === 0, code, out });
     });
   });
+}
+
+/**
+ * Probe a known subscription CLI (or a command the owner configured in
+ * an adapter template) for version/account/models. This is not a
+ * general command runner: unknown programs, oversized argument lists,
+ * and NUL bytes are refused plainly, and the timeout is bounded.
+ */
+export function probeKnownCli(
+  command: string,
+  args: string[],
+  timeoutMs = 8000,
+  configuredCommands: Iterable<string> = [],
+): Promise<{ ok: boolean; code: number | null; out: string }> {
+  const known = KNOWN_CLI_PROGRAMS.has(cliProgramName(command ?? ''));
+  const configured = [...configuredCommands].includes(command);
+  if (
+    typeof command !== 'string' ||
+    !command ||
+    command.includes('\0') ||
+    (!known && !configured) ||
+    !Array.isArray(args) ||
+    args.length > 16 ||
+    args.some((a) => typeof a !== 'string' || a.length > 500 || a.includes('\0'))
+  ) {
+    return Promise.resolve({ ok: false, code: null, out: '' });
+  }
+  const bounded = Math.min(Math.max(timeoutMs || 8000, 100), 30_000);
+  return runCliProbe(resolveGrokCommand(command), args, bounded);
 }

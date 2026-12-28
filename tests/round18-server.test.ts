@@ -38,7 +38,6 @@ function makeStore(): { store: Store; config: AppConfig; dir: string } {
     adapters: {
       'claude-code': { command: 'aq-nonexistent-binary-xyz', args: ['-p', '{prompt}'], timeoutMs: 5000 },
     },
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],

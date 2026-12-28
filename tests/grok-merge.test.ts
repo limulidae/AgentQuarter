@@ -4,7 +4,7 @@ import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SERVICES, serviceDef } from '../shared/services.js';
-import { resolveGrokCommand } from '../quarterd/runner.js';
+import { resolveGrokCommand } from '../server/cliProbe.js';
 import { migrateCursorServiceToGrok } from '../server/services.js';
 import { seedState } from '../server/seed.js';
 import type { AppConfig } from '../server/config.js';

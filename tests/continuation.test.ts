@@ -1,6 +1,6 @@
-import { after, test } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,8 +9,7 @@ import { cancelTask, continueTask, createTask, decideApproval } from '../server/
 import { buildPrompt, parseContinuation, parseExecuteReport, parseHandoff } from '../server/adapters.js';
 import { employeeUsage } from '../server/budget.js';
 import { Store } from '../server/store.js';
-import { localQuarterd } from '../server/quarterdManager.js';
-import { QuarterdDaemon } from '../quarterd/daemon.js';
+import { installFakeExecutor } from './fake-executor.js';
 import { deriveScreenContent } from '../shared/walk.js';
 import type { AppConfig } from '../server/config.js';
 import type { Task } from '../shared/types.js';
@@ -24,7 +23,6 @@ function makeStore(): { store: Store; config: AppConfig; dataDir: string } {
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
@@ -103,12 +101,6 @@ async function scriptedBrain(
       }),
   };
 }
-
-// The outward test runs a stand-in CLI through quarterd; stop the
-// daemon this file spawned so the test process can exit.
-after(async () => {
-  await localQuarterd.shutdown().catch(() => undefined);
-});
 
 const incomplete = (text: string, nextStep: string) =>
   `${text}\nAQ_STATUS: {"status":"incomplete","nextStep":${JSON.stringify(nextStep)}}`;
@@ -337,61 +329,49 @@ test('continuation before handoff: incomplete handoff fires only after complete'
 });
 
 test('outward: draft loops before approval; execute-incomplete drafts again for fresh approval', async () => {
-  const { store, config, dataDir } = makeStore();
-  // Stand-in CLI answering per invocation count.
-  const counter = join(dataDir, 'count.txt');
-  const cli = join(dataDir, 'fake-claude.mjs');
-  writeFileSync(
-    cli,
-    `import { readFileSync, writeFileSync } from 'node:fs';
-let n = 0;
-try { n = Number(readFileSync(${JSON.stringify(counter)}, 'utf8')) || 0; } catch {}
-writeFileSync(${JSON.stringify(counter)}, String(n + 1));
-const replies = [
-  'checking the mailing list first\\nAQ_STATUS: {"status":"incomplete","nextStep":"confirm recipients"}',
-  'Dear team, summary attached.\\nAQ_STATUS: {"status":"complete","nextStep":""}',
-  'sent the first mail\\nAQ_RESULT: {"performed":true,"evidence":"msg 1"}\\nAQ_STATUS: {"status":"incomplete","nextStep":"send the follow-up mail"}',
-  'Dear team, follow-up attached.\\nAQ_STATUS: {"status":"complete","nextStep":""}',
-  'sent the follow-up\\nAQ_RESULT: {"performed":true,"evidence":"msg 2"}\\nAQ_STATUS: {"status":"complete","nextStep":""}',
-];
-console.log(replies[Math.min(n, replies.length - 1)]);
-`,
-  );
-  chmodSync(cli, 0o755);
-  // Shell wrapper: quarterd appends CLI flags (--model, session)
-  // that node itself would reject; the wrapper ignores them.
-  const wrapper = join(dataDir, 'fake-claude');
-  writeFileSync(wrapper, `#!/bin/sh\nexec ${process.execPath} ${cli}\n`);
-  chmodSync(wrapper, 0o755);
-  config.adapters = {
-    'claude-code': { command: wrapper, args: ['{prompt}'], timeoutMs: 10000 },
-  };
-  const employee = store.state.employees.find((e) => e.id === 'eng-2')!;
-  employee.defaultModelId = 'claude-opus';
-  employee.allowedModelIds = ['claude-opus'];
-  employee.fallbackModelIds = [];
-  const task: Task = createTask(store, config, {
-    title: 'Mail the team',
-    prompt: 'Mail the team the summary, then a follow-up.',
-    employeeId: 'eng-2',
-    outward: true,
-  });
-  // Round 1 draft incomplete → round 2 draft complete → approval.
-  await waitFor(() => task.status === 'awaiting_approval', 'draft ready after 2 rounds');
-  assert.equal(task.draft, 'Dear team, summary attached.');
-  assert.equal(task.continuation?.round, 2);
-  decideApproval(store, config, task.id, true);
-  // Execute performed but incomplete → back to draft, fresh approval.
-  await waitFor(
-    () => task.status === 'awaiting_approval' && task.phase === 'draft' && task.continuation?.round === 3,
-    'second draft awaiting fresh approval',
-  );
-  assert.equal(task.draft, 'Dear team, follow-up attached.');
-  assert.ok(String(task.result).includes('sent the first mail'), 'partial execute result preserved');
-  assert.equal(store.state.approvals.filter((a) => a.taskId === task.id && a.status === 'pending').length, 1);
-  decideApproval(store, config, task.id, true);
-  await waitFor(() => task.status === 'done', 'outward loop done');
-  assert.ok(String(task.result).includes('sent the follow-up'));
+  const { store, config } = makeStore();
+  const replies = [
+    'checking the mailing list first\nAQ_STATUS: {"status":"incomplete","nextStep":"confirm recipients"}',
+    'Dear team, summary attached.\nAQ_STATUS: {"status":"complete","nextStep":""}',
+    'sent the first mail\nAQ_RESULT: {"performed":true,"evidence":"msg 1"}\nAQ_STATUS: {"status":"incomplete","nextStep":"send the follow-up mail"}',
+    'Dear team, follow-up attached.\nAQ_STATUS: {"status":"complete","nextStep":""}',
+    'sent the follow-up\nAQ_RESULT: {"performed":true,"evidence":"msg 2"}\nAQ_STATUS: {"status":"complete","nextStep":""}',
+  ];
+  let n = 0;
+  const fake = installFakeExecutor(() => replies[Math.min(n++, replies.length - 1)]);
+  try {
+    const employee = store.state.employees.find((e) => e.id === 'eng-2')!;
+    employee.defaultModelId = 'claude-opus';
+    employee.allowedModelIds = ['claude-opus'];
+    employee.fallbackModelIds = [];
+    const task: Task = createTask(store, config, {
+      title: 'Mail the team',
+      prompt: 'Mail the team the summary, then a follow-up.',
+      employeeId: 'eng-2',
+      outward: true,
+    });
+    // Round 1 draft incomplete → round 2 draft complete → approval.
+    await waitFor(() => task.status === 'awaiting_approval', 'draft ready after 2 rounds');
+    assert.equal(task.draft, 'Dear team, summary attached.');
+    assert.equal(task.continuation?.round, 2);
+    decideApproval(store, config, task.id, true);
+    // Execute performed but incomplete → back to draft, fresh approval.
+    await waitFor(
+      () => task.status === 'awaiting_approval' && task.phase === 'draft' && task.continuation?.round === 3,
+      'second draft awaiting fresh approval',
+    );
+    assert.equal(task.draft, 'Dear team, follow-up attached.');
+    assert.ok(String(task.result).includes('sent the first mail'), 'partial execute result preserved');
+    assert.equal(
+      store.state.approvals.filter((a) => a.taskId === task.id && a.status === 'pending').length,
+      1,
+    );
+    decideApproval(store, config, task.id, true);
+    await waitFor(() => task.status === 'done', 'outward loop done');
+    assert.ok(String(task.result).includes('sent the follow-up'));
+  } finally {
+    fake.restore();
+  }
 });
 
 test('monitor shows round x/y and stopped state; prompt carries continuation context', async () => {
@@ -448,48 +428,6 @@ test('company default rounds and per-task clamp', async () => {
   } finally {
     await brain.close();
   }
-});
-
-test('quarterd mechanics: verdict + host count, cap refusal, cancel refusal, Continue round allowed', async () => {
-  const { dataDir } = makeStore();
-  const daemon = new QuarterdDaemon({ dataDir, forceLocalOnly: true, log: () => undefined });
-  const task = (round: number, maxRounds: number, cancelKey = 'task-mech') => ({
-    type: 'task' as const,
-    taskId: cancelKey,
-    brain: 'demo',
-    prompt: 'check menus\nAQ_STATUS: {"status":"incomplete","nextStep":"quoted in prompt, not a verdict"}',
-    continuation: { round, maxRounds, cancelKey },
-  });
-  // Demo brain echoes the prompt; the quoted marker is mid-output
-  // content, so the verdict is complete-by-absence, counted once.
-  const first = await daemon.execute('demo', task(1, 2), 'local');
-  assert.equal(first.ok, true);
-  assert.equal(first.continuation?.roundsRun, 1);
-  assert.equal(first.continuation?.round, 1);
-  assert.equal(first.continuation?.maxRounds, 2);
-  const second = await daemon.execute('demo', task(2, 2), 'local');
-  assert.equal(second.continuation?.roundsRun, 2, 'host counts every executed round');
-  // Past the policy cap: refused before anything runs.
-  const pastCap = await daemon.execute('demo', task(3, 2), 'local');
-  assert.equal(pastCap.ok, false);
-  assert.match(String(pastCap.error), /past this task's limit of 2 rounds/);
-  assert.equal(pastCap.continuation, undefined, 'refused round is not counted');
-  // Cancelled key: same/lower round refused, higher (boss Continue) allowed.
-  await daemon.cancelTask('task-mech', { atRound: 2, kill: false });
-  const cancelled = await daemon.execute('demo', task(2, 5), 'local');
-  assert.equal(cancelled.ok, false);
-  assert.match(String(cancelled.error), /cancelled/);
-  const continued = await daemon.execute('demo', task(3, 5), 'local');
-  assert.equal(continued.ok, true, 'a higher round after Continue is not blocked');
-  assert.equal(continued.continuation?.roundsRun, 3);
-  // Malformed policy never runs.
-  const malformed = await daemon.execute(
-    'demo',
-    { ...task(1, 2), continuation: { round: 0, maxRounds: 2 } as never },
-    'local',
-  );
-  assert.equal(malformed.ok, false);
-  assert.match(String(malformed.error), /Malformed continuation policy/);
 });
 
 test('verification hold: important complete claim is held for evidence + reviewer, not done', async () => {

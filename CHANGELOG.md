@@ -6,6 +6,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
+### Changed
+
+- **Subscriptions now run through Paseo.** Agent Quarter bundles
+  Paseo 0.22.4 (Apache-2.0, by Mohamed Boudra and contributors —
+  thank you) and supervises its daemon on this computer: isolated
+  home, loopback only, generated password, relay off by default.
+  Your sign-ins never leave this computer. The devices drawer shows
+  the executor's status, version, and a restart button. See
+  [docs/paseo.md](docs/paseo.md).
+- **Every subscription employee keeps a continuing session** — one
+  Paseo agent per employee slot (confidential work gets its own
+  hidden background agent). Drafts run on a fresh single-use agent
+  under each program's read-only/plan restrictions, best-effort and
+  labeled as such; a program with no such mode has drafts blocked
+  unless you explicitly accept the risk in local config.
+- **Remote use is Paseo relay pairing**, off by default and
+  master-only to switch on, with a plain warning: a paired device
+  gets full control of this computer's AI, and switching relay off
+  revokes pairing at once.
+
+### Removed
+
+- **Remote-host brains and the old background daemon.** Upgrading
+  migrates automatically (backup first): employees on a remote-host
+  brain fall back to the demo brain with an audit note, old session
+  ids are cleared, and services/keys/setup carry over. Downgrading
+  means restoring the pre-upgrade backup.
+
+### Fixed
+
+- Execute-phase work no longer stalls on permission prompts nobody
+  can answer (unattended mode where the provider lists one,
+  otherwise that run's requests are approved; drafts never are).
+- Cancelling a running task reports a stop, never success.
+- An empty model with no reported default fails in plain words
+  instead of a provider format error, and provider errors surface
+  their actionable reason (for example Claude Code refusing to run
+  as root).
+
 ## [0.3.4] - 2026-12-28
 
 ### Added

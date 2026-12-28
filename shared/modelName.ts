@@ -1,8 +1,7 @@
 /**
- * A model name travels into a CLI argv slot (`--model {model}`), so a
- * flag-shaped name is an injection attempt, not a model. Shared by
- * the main program (every save/import path) and quarterd (the remote
- * tunnel boundary, round 37) so both sides refuse the same names.
+ * A model name travels into a provider/model string, so a
+ * flag-shaped name is an injection attempt, not a model. Enforced on
+ * every save/import path in the main program.
  */
 export function modelNameError(model: string): string | null {
   const trimmed = model.trim();

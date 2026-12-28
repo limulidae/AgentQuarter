@@ -127,94 +127,42 @@ const en = {
     unreachable:
       'That address did not answer as your office. Check the spelling, and that your tunnel/VPN is running and points at this computer.',
   } as Record<string, string>,
-  quarterdTitle: "Who can use this computer's AI?",
-  quarterdBody:
-    'Your AI subscriptions are signed in on this computer, and the sign-in never leaves it. You choose who may use them:',
-  quarterdLocalTitle: 'This computer only',
-  quarterdLocalBody:
-    'The default. Only the office on this computer can use your AI. Nothing connects out, and no remote server can ask for work.',
-  quarterdRemoteTitle: 'A remote server I choose',
-  quarterdRemoteBody:
-    'Register this computer to one remote server with the pairing code it gives you. Only that server can send work, only to the AI services you joined here. Disconnect any time and it stops instantly.',
-  quarterdCurrentLocal: 'Right now: this computer only.',
-  quarterdCurrentRemote: (name: string, url: string) => `Right now: registered to “${name}” (${url}).`,
-  quarterdState: {
-    'local-only': 'Local only — no outbound connection.',
-    connecting: 'Connecting to the remote server…',
-    online: 'Connected. That server can send work to your AI here.',
-    offline: 'Not connected right now — it keeps retrying. Your AI here is not reachable meanwhile.',
-    stopped: 'Stopped.',
-  } as Record<string, string>,
-  quarterdBrains: (brains: string) => `It may use: ${brains}.`,
-  quarterdPairingLabel: 'Pairing code from your remote server',
-  quarterdPairingPlaceholder: 'Paste the pairing code',
-  quarterdRegister: 'Register this computer',
-  quarterdRegistered: (name: string) =>
-    `Registered to “${name}”. Only that server can use this computer's AI now.`,
-  quarterdDisconnect: 'Disconnect — back to this computer only',
-  quarterdDisconnectConfirm:
-    "Disconnect the remote server? It will immediately lose access to this computer's AI, and the stored pairing is erased.",
-  quarterdDisconnected: "Disconnected. This computer's AI is for this computer only again.",
-  quarterdTerms:
-    "For your own use: lending your subscription quota to other people breaks the providers' terms. A shared cloud means each person registers their own computer, or uses API keys.",
-  quarterdMasterOnly:
-    "Changing who can use this computer's AI needs the master key on the computer where Agent Quarter runs.",
-  quarterdErrors: {
-    empty: 'Paste the pairing code your remote server gave you first.',
-    invalid:
-      'That does not look like a pairing code. Copy the whole code from your remote server and paste it again.',
-    scheme:
-      'That pairing code points at an unencrypted address. Remote servers must use wss:// so the token and task text stay private.',
-    credentials: 'That pairing code contains a username or password in the address, so it was refused.',
-  } as Record<string, string>,
-  quarterdDaemonTitle: 'Background program (quarterd)',
-  quarterdDaemonBody:
-    'The office is the main program; quarterd is a small background program on this computer that actually runs your signed-in AI (Claude Code, Grok Build…) and guards who may use it. It keeps running when you close this tab. If it is stopped, AI work on this computer waits — nothing runs behind your back.',
-  quarterdDaemonState: {
+  executorTitle: 'AI executor (Paseo)',
+  executorBody:
+    'Your signed-in AI (Claude Code, Grok Build…) runs through Paseo, a background program Agent Quarter bundles and supervises on this computer only. Your sign-ins never leave this computer, and nothing connects out by default.',
+  executorState: {
     running: 'Running.',
-    stopped: 'Stopped. AI work on this computer will wait until you start it.',
+    stopped: 'Stopped. AI work on this computer will wait until you restart it.',
     starting: 'Starting…',
-    offline: 'Not running right now. It restarts itself; if it stays off, press Start.',
-    incompatible: 'Version mismatch — see the note below.',
+    error: 'Not running — see the note below.',
   } as Record<string, string>,
-  quarterdDaemonDetail: (version: string, running: number) =>
-    `Version ${version}${running > 0 ? ` · running ${running} task${running === 1 ? '' : 's'} now` : ''}.`,
-  quarterdDaemonStart: 'Start quarterd',
-  quarterdDaemonStop: 'Stop quarterd',
-  quarterdDaemonStopConfirm:
-    'Stop the quarterd background program? AI work on this computer will wait, and a registered remote server will lose access, until you start it again.',
-  quarterdDaemonStarted: 'quarterd is running in the background.',
-  quarterdDaemonStopped: 'quarterd stopped. AI work on this computer will wait.',
-  remoteHostsTitle: "Use another computer's AI here",
-  remoteHostsBody:
-    'This office can be the remote server: generate a pairing code, paste it on your other computer (Connect phone → Who can use this computer\u2019s AI?), and its signed-in AI appears here as brains your employees can use. The sign-in never leaves that computer. This needs your own https office web address above — Agent Quarter does not host a cloud for you.',
-  remoteHostsNamePlaceholder: 'Name that computer (e.g. Home desktop)',
-  remoteHostsGenerate: 'Generate pairing code',
-  remoteHostsCodeHint:
-    'Copy this code now — it is shown once, and anyone with it can register a computer until you revoke it. Paste it on the other computer to connect.',
-  remoteHostsCopy: 'Copy code',
-  remoteHostsCopied: 'Copied.',
-  remoteHostsLocalOnly:
-    'No office web address is saved, so this code only works on this same computer. Save your https address above first to connect another computer.',
-  remoteHostsListTitle: 'Registered computers',
-  remoteHostsNone: 'No other computers registered yet.',
-  remoteHostsStatus: {
-    online: 'Online — its AI can take work now.',
-    offline: 'Offline — its AI cannot take work until it reconnects.',
-    waiting: 'Waiting — paste the pairing code on that computer to connect.',
-  } as Record<string, string>,
-  remoteHostsBrains: (brains: string) => `Brains: ${brains}.`,
-  remoteHostsOutwardAllowed: 'Outward actions allowed on that computer.',
-  remoteHostsOutwardBlocked: 'Outward actions not allowed on that computer.',
-  remoteHostsRunning: (n: number) => (n === 1 ? '1 task running there.' : `${n} tasks running there.`),
-  remoteHostsVersion: (v: string) => `Version ${v}.`,
+  executorDetail: (version: string, running: number) =>
+    `Paseo ${version}${running > 0 ? ` · running ${running} task${running === 1 ? '' : 's'} now` : ''}.`,
+  executorExisting:
+    'You also run your own Paseo on this computer. Agent Quarter keeps its own separate one, so the two never interfere.',
+  executorRestart: 'Restart executor',
+  executorRestarted: 'Executor restarted.',
+  executorMasterOnly:
+    'Changing the AI executor needs the master key on the computer where Agent Quarter runs.',
+  executorConfidential:
+    'Private (confidential) work runs in hidden background sessions, but its records still live in Paseo on this computer — anyone who can open this computer\u2019s Paseo home can read them. It is hidden from the office, not erased.',
+  executorRelayTitle: 'Use this computer\u2019s AI from elsewhere (Paseo relay)',
+  executorRelayBody:
+    'Pair the Paseo app on your phone or another computer to run this computer\u2019s signed-in AI from anywhere. Off by default; nothing connects out until you switch it on.',
+  executorRelayWarning:
+    'A paired device gets full control of this computer\u2019s AI through Paseo — it can start agents, read their records, and use your subscriptions. Only pair devices you own. Switching relay off revokes remote pairing at once.',
+  executorRelayOn: 'Relay is on.',
+  executorRelayOff: 'Relay is off. This computer\u2019s AI cannot be reached from elsewhere.',
+  executorRelayEnable: 'Switch relay on',
+  executorRelayDisable: 'Switch relay off (revoke pairing)',
+  executorRelayConfirm:
+    'Switch relay on? A device that pairs with the code you show next gets full control of this computer\u2019s AI. You can switch relay off here at any time to revoke it.',
+  executorPairShow: 'Show Paseo pairing QR code',
+  executorPairHint:
+    'Scan with the Paseo app, or open this link on the device you are pairing. Treat it like a key: do not share it.',
+  executorPairCopy: 'Copy pairing link',
+  executorPairCopied: 'Pairing link copied.',
   devicesLastSeen: (when: string) => `Last seen ${when}.`,
-  remoteHostsRevoke: 'Revoke',
-  remoteHostsRevokeConfirm: (name: string) =>
-    `Revoke \u201c${name}\u201d? Its pairing stops working immediately, its brains are removed, and employees using them fall back to the demo brain.`,
-  remoteHostsRevoked: (name: string) => `\u201c${name}\u201d revoked.`,
-  remoteHostsMasterOnly:
-    'Generating pairing codes and revoking computers needs the master key on the computer where Agent Quarter runs.',
   subtitle: (depts: number, floors: number, employees: number) =>
     `${depts} departments · ${floors} floors · ${employees} employees`,
   tabOffice: 'Office',
@@ -352,7 +300,7 @@ const en = {
   runNow: 'Run now',
   approvalQueue: 'Approval queue',
   approvalHint:
-    'Outward actions run in two phases: the agent first writes the exact draft below. Nothing is sent, commented, merged, or printed until you approve that draft.',
+    'Outward actions run in two phases: the agent first writes the exact draft below. Drafts run with the brain\u2019s read-only/plan restrictions — best-effort, enforced by that program, not a sandbox — and nothing is sent, commented, merged, or printed until you approve that draft.',
   noApprovals: 'Nothing waiting for approval.',
   draftBy: 'Draft by:',
   approveDraft: 'Approve draft & execute',
@@ -670,11 +618,12 @@ const en = {
   wizTestOk: 'It works! Your AI answered.',
   wizSaveContinue: 'Save and continue',
   wizBack: 'Back',
-  wizCliBody: 'Your employees will use the AI coding app already signed in on this computer. No key needed.',
+  wizCliBody:
+    'Your employees will use the AI coding app already signed in on this computer, run for you by Paseo, a background program Agent Quarter bundles. No key needed, and your sign-in never leaves this computer.',
   wizCliPick: 'Which app is installed?',
-  wizCliOutwardTag: 'outward tasks need extra settings',
+  wizCliOutwardTag: 'draft restrictions checked at run time',
   wizCliOutwardNote:
-    'Antigravity, Gemini CLI and OpenCode can do ordinary tasks right away, but outward tasks (send mail, comment, merge) need extra settings first, because their draft phase is blocked by default. Claude Code works for outward tasks out of the box.',
+    'Outward tasks (send mail, comment, merge) always start as a draft you approve. Drafts run under each program\u2019s read-only/plan restrictions (best-effort, not a sandbox); a program with no such mode has its drafts blocked until you explicitly accept the risk in local config.',
   wizDemoBody: 'Look around first. Employees give pretend answers until you add a real AI.',
   wizCompanyTitle: 'Name your company',
   wizCompanyBody:
@@ -831,7 +780,7 @@ const en = {
   // AI subscriptions: many at once, plain language.
   subsTitle: 'Your AI subscriptions',
   subsHint:
-    'Connect every AI you already pay for — Claude, Grok Build (formerly Cursor), Antigravity, Gemini, API keys, your own service. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys never leave it.',
+    'Connect every AI you already pay for — Claude, Grok Build (formerly Cursor), Antigravity, Gemini, API keys, your own service. Signed-in subscriptions run through Paseo, bundled and supervised by Agent Quarter on this computer. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys and sign-ins never leave it.',
   subsStep1: 'Pick a service you have',
   subsStep2: 'Press Add (paste a key only for API services)',
   subsStep3: 'Give employees brains in Organization — or set a default below',
@@ -885,7 +834,8 @@ const en = {
   svcDefaultBrain: 'Default brain',
   svcUsedBy: (n: number) =>
     n === 0 ? 'No employees use this yet' : `${n} employee${n === 1 ? ' uses' : 's use'} this`,
-  svcOutwardNote: 'Ordinary tasks work right away; outward tasks (send/comment) need extra settings.',
+  svcOutwardNote:
+    'Outward tasks (send/comment) start as drafts under this program\u2019s plan/read-only restrictions (best-effort, not a sandbox); with no such mode, drafts are blocked.',
   svcKeyLabel: 'Paste your key',
   svcAddressLabel: 'Service address',
   svcModelLabel: 'Brain (model name)',
@@ -1065,8 +1015,7 @@ const en = {
   archOldPromptLabel: 'Current instruction (will be replaced):',
   // Notification center (bell) + browser notifications opt-in.
   notifTitle: 'Notifications',
-  notifEmpty:
-    "Nothing yet. Finished work, drafts waiting for your approval, problems, and this computer's host connection will appear here.",
+  notifEmpty: 'Nothing yet. Finished work, drafts waiting for your approval, and problems will appear here.',
   notifMarkAll: 'Mark all read',
   notifUnread: (n: number) => `${n} unread notification${n === 1 ? '' : 's'}`,
   notifDone: (title: string) => `Finished: ${title}`,
@@ -1074,19 +1023,6 @@ const en = {
   notifError: (title: string) => `Problem: ${title}`,
   notifNeedsVerification: (title: string) => `Needs your check: ${title}`,
   notifNeedsAttention: (title: string) => `Stopped incomplete, needs you: ${title}`,
-  notifHostOnline: (server: string) => (server ? `Host online: “${server}”` : 'Host back online'),
-  notifHostOffline: (server: string) =>
-    server ? `Host offline: “${server}” (it keeps retrying)` : 'Host offline — it keeps retrying',
-  notifDaemonStarted: "Quarterd started — the background program that runs this computer's AI is up",
-  notifDaemonStopped: 'Quarterd stopped — local AI work will wait until it is started again',
-  notifHostStarted: (server: string) =>
-    server
-      ? `Host started — this computer's AI now serves “${server}”`
-      : "Host started — this computer's AI now serves a remote server",
-  notifHostStopped: (server: string) =>
-    server
-      ? `Host stopped — disconnected from “${server}”, local-only again`
-      : 'Host stopped — local-only again',
   notifBrowserTitle: 'Browser notifications',
   notifBrowserBody:
     'Let this browser pop up a notice when work finishes or needs you, even while this tab is in the background. Nothing is sent to any outside service — the notice comes straight from this page.',

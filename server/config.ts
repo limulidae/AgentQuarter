@@ -13,8 +13,7 @@ import { fileURLToPath } from 'node:url';
 import type { AdapterKind } from '../shared/types.js';
 import type { ServiceId } from '../shared/services.js';
 import { parseOfficeAddress, type OfficeAddress } from './officeAddress.js';
-import { registrationFromStored, type QuarterdRegistration } from '../quarterd/deployment.js';
-import { DEFAULT_CLI_TEMPLATES, sanitizePassEnv, type CliTemplate } from '../quarterd/runner.js';
+import { DEFAULT_CLI_TEMPLATES, sanitizePassEnv, type CliTemplate } from './cliProbe.js';
 import {
   CONFIG_SCHEMA_VERSION,
   MigrationError,
@@ -25,13 +24,14 @@ import {
 } from './migrate.js';
 
 /**
- * CLI command templates are quarterd's execution config: the daemon
- * owns spawning subscription CLIs, main only stores the templates the
- * owner configured. The type and passEnv sanitizer live in
- * quarterd/runner.ts and are re-exported here for existing imports.
+ * CLI command templates: command name, timeout, and passEnv sign-in
+ * variables per adapter. Subscription brains run through the bundled
+ * Paseo daemon (server/paseoExecutor.ts); templates still name the
+ * program for probes and ACP registration. The type and passEnv
+ * sanitizer live in server/cliProbe.ts.
  */
 export type AdapterCommand = CliTemplate;
-export { MAX_PASS_ENV_NAMES } from '../quarterd/runner.js';
+export { MAX_PASS_ENV_NAMES } from './cliProbe.js';
 export { sanitizePassEnv };
 
 /** Model-catalog id created by the setup wizard. */
@@ -44,7 +44,7 @@ export const SETUP_MODEL_ID = 'setup-model';
 export const SETUP_API_KEY_ENV = 'AQ_SETUP_API_KEY';
 
 export type SetupProvider = 'openai' | 'anthropic' | 'gemini' | 'openrouter' | 'custom' | 'cli' | 'demo';
-export type AdapterCliKind = Exclude<AdapterKind, 'mock' | 'openai-compatible' | 'remote-host'>;
+export type AdapterCliKind = Exclude<AdapterKind, 'mock' | 'openai-compatible'>;
 
 /**
  * First-run setup, stored under `setup` in config.local.json (gitignored).
@@ -104,14 +104,9 @@ export interface AppConfig {
   /** Absolute directories CLI adapters may run in. Employee workspaces must be inside one. */
   workspaces: string[];
   adapters: Partial<Record<AdapterKind, AdapterCommand>>;
-  /**
-   * User-configured draft-phase command templates (config.local.json
-   * `draftAdapters`). Required for adapters whose tool restriction cannot be
-   * guaranteed by a built-in template (gemini, opencode) unless the risk is
-   * explicitly acknowledged below.
-   */
-  draftAdapters: Partial<Record<AdapterKind, AdapterCommand>>;
-  /** Adapter kinds whose draft-phase tool risk the user explicitly accepted. */
+  /** Adapter kinds whose draft-phase tool risk the user explicitly
+   *  accepted (acknowledgeDraftRisk): drafts run with only the
+   *  deny-unlisted tool policy when no plan mode exists. */
   draftRiskAcknowledged: AdapterKind[];
   /**
    * Draft phase runs in the employee workspace (read-only tools) so it can
@@ -133,14 +128,6 @@ export interface AppConfig {
    * it, effective immediately.
    */
   officeAddress?: OfficeAddress | null;
-  /**
-   * quarterd deployment: who may use this computer's AI agents.
-   * Absent/null = local-only (the default; quarterd dials nothing).
-   * Set only when the owner registered a named remote server with
-   * its pairing code. Token lives in config.local.json only — never
-   * state, exports, or the browser. Mutated on register/disconnect.
-   */
-  quarterdRegistration?: QuarterdRegistration | null;
   /** Dev mode allows the Vite dev origin (5173) through the guard. */
   devMode: boolean;
   /** Path of config.local.json (AQ_CONFIG_PATH overrides; used by tests). */
@@ -466,24 +453,6 @@ export function loadConfig(): AppConfig {
     }
   }
 
-  const draftAdapters: Partial<Record<AdapterKind, AdapterCommand>> = {};
-  if (local.draftAdapters && typeof local.draftAdapters === 'object') {
-    for (const [kind, value] of Object.entries(
-      local.draftAdapters as Record<string, Partial<AdapterCommand>>,
-    )) {
-      const base = adapters[kind as AdapterKind] ?? { command: '', args: ['{prompt}'], timeoutMs: 300_000 };
-      draftAdapters[kind as AdapterKind] = {
-        ...base,
-        ...value,
-        // A draft template inherits the adapter's passEnv (same CLI, same
-        // sign-in) unless it lists its own.
-        passEnv:
-          (value as Partial<AdapterCommand> | null)?.passEnv !== undefined
-            ? sanitizePassEnv((value as Partial<AdapterCommand>).passEnv)
-            : base.passEnv,
-      };
-    }
-  }
   const draftRiskAcknowledged: AdapterKind[] =
     local.acknowledgeDraftRisk === true
       ? [
@@ -562,7 +531,6 @@ export function loadConfig(): AppConfig {
     dataDir,
     workspaces,
     adapters,
-    draftAdapters,
     draftRiskAcknowledged,
     draftUseEmployeeWorkspace: local.draftUseEmployeeWorkspace !== false,
     draftReadOnlyTools: Array.isArray(local.draftReadOnlyTools)
@@ -576,9 +544,9 @@ export function loadConfig(): AppConfig {
       const parsed = parseOfficeAddress(local.officeAddress);
       return parsed.ok ? parsed.address : null;
     })(),
-    // Fail closed: a hand-edited or half-written quarterd section is
-    // local-only, never a half-registered remote server.
-    quarterdRegistration: registrationFromStored(local.quarterd),
+    // A legacy `quarterd` section in config.local.json is dropped on
+    // load (config migration v3 removes it from the file): execution
+    // is the bundled Paseo daemon now, local-only by default.
     // Shell-explicit only: NODE_ENV=development in a copied environment
     // must not silently open the Vite dev origin to every local app.
     devMode: process.env.AQ_DEV === '1',

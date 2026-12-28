@@ -6,6 +6,16 @@ Once published, Windows users install with:
 winget install Limulidae.AgentQuarter
 ```
 
+> **Status (2026-12-28):** the first submission,
+> [microsoft/winget-pkgs#518610](https://github.com/microsoft/winget-pkgs/pull/518610),
+> passed validation and is waiting for a moderator to merge it.
+> Until it merges, `winget install Limulidae.AgentQuarter` does
+> **not** work and must not be advertised in the README or on the
+> homepage. The 0.4.0 manifests in this folder are prepared ahead
+> of time; submit them only after #518610 merges (as an update PR,
+> or with `wingetcreate update` as described below). Do not open a
+> second "new package" PR while the first is pending.
+
 ## How a version gets submitted
 
 1. Release the version as usual (tag `vX.Y.Z`; the release workflow

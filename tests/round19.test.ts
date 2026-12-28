@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 process.env.AQ_MOCK_DELAY_MS = '5';
@@ -17,6 +17,7 @@ import { resolveCandidates } from '../server/routing.js';
 import { Store } from '../server/store.js';
 import type { Employee, ModelConfig, OfficeState, Routine } from '../shared/types.js';
 import { startTestServer } from './server-harness.js';
+import { stubBrain, stubBrainModel } from './stub-brain.js';
 
 /**
  * Round 19: the five remainders left open after round 18 —
@@ -111,7 +112,7 @@ test('#80 passEnv: failure hint names passEnv, and passed vars stop warning', ()
   }
 });
 
-test('#80 passEnv: config.local.json is sanitized at load, draft inherits', () => {
+test('#80 passEnv: config.local.json is sanitized at load; legacy draftAdapters dropped', () => {
   const dir = mkdtempSync(join(tmpdir(), 'aq-r19-config-'));
   const configPath = join(dir, 'config.local.json');
   writeFileSync(
@@ -134,7 +135,8 @@ test('#80 passEnv: config.local.json is sanitized at load, draft inherits', () =
        const c = loadConfig();
        console.log(JSON.stringify({
          claude: c.adapters['claude-code']?.passEnv,
-         draftCursor: c.draftAdapters.cursor?.passEnv,
+         cursor: c.adapters.cursor?.passEnv,
+         hasDraftAdapters: 'draftAdapters' in c,
        }));`,
     ],
     {
@@ -145,10 +147,12 @@ test('#80 passEnv: config.local.json is sanitized at load, draft inherits', () =
   );
   const parsed = JSON.parse(out.trim().split('\n').pop() ?? '{}') as {
     claude?: string[];
-    draftCursor?: string[];
+    cursor?: string[];
+    hasDraftAdapters?: boolean;
   };
   assert.deepEqual(parsed.claude, ['ANTHROPIC_API_KEY']);
-  assert.deepEqual(parsed.draftCursor, ['CURSOR_API_KEY'], 'draft template inherits passEnv');
+  assert.deepEqual(parsed.cursor, ['CURSOR_API_KEY']);
+  assert.equal(parsed.hasDraftAdapters, false, 'pre-Paseo draftAdapters section is dropped');
 });
 
 test('#80 passEnv: a real CLI child receives only the named variable', async () => {
@@ -177,18 +181,14 @@ test('#80 passEnv: a real CLI child receives only the named variable', async () 
 
 /* ---------------- #83: architect jobs ---------------- */
 
-function fakeBrain(dir: string, body: string): string {
-  const path = join(dir, 'claude');
-  writeFileSync(path, `#!/bin/sh\n${body}\n`);
-  chmodSync(path, 0o755);
-  return path;
-}
-
-async function addBrain(server: Awaited<ReturnType<typeof startTestServer>>): Promise<string> {
+async function addBrain(
+  server: Awaited<ReturnType<typeof startTestServer>>,
+  endpoint: string,
+): Promise<string> {
   const res = await server.api('/api/models', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'My Claude', adapter: 'claude-code', model: '' }),
+    body: JSON.stringify(stubBrainModel(endpoint)),
   });
   assert.equal(res.status, 200);
   return ((await res.json()) as { id: string }).id;
@@ -200,12 +200,11 @@ test('#83 POST returns a job id promptly; GET later delivers the plan', async ()
     reply: 'Here is the plan.',
     plan: { ops: [{ op: 'set_company_name', name: 'Slow Co' }] },
   });
-  const command = fakeBrain(dir, `sleep 1.5\ncat <<'JSON'\n${planJson}\nJSON`);
-  const server = await startTestServer({
-    adapters: { 'claude-code': { command, args: ['-p', '{prompt}'] } },
-  });
+  void dir;
+  const brain = await stubBrain(planJson, 1500);
+  const server = await startTestServer();
   try {
-    const brainId = await addBrain(server);
+    const brainId = await addBrain(server, brain.endpoint);
     const startedAt = Date.now();
     const res = await server.api('/api/architect/chat', {
       method: 'POST',
@@ -240,17 +239,17 @@ test('#83 POST returns a job id promptly; GET later delivers the plan', async ()
     assert.match(((await unknown.json()) as { error: string }).error, /no longer available/);
   } finally {
     server.close();
+    await brain.close();
   }
 });
 
 test('#83 planner failure lands on the job as a plain error; demo refuses', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'aq-r19-joberr-'));
-  const command = fakeBrain(dir, 'echo "I would rather not."');
-  const server = await startTestServer({
-    adapters: { 'claude-code': { command, args: ['-p', '{prompt}'] } },
-  });
+  void dir;
+  const brain = await stubBrain('I would rather not.');
+  const server = await startTestServer();
   try {
-    const brainId = await addBrain(server);
+    const brainId = await addBrain(server, brain.endpoint);
     const res = await server.api('/api/architect/chat', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -267,6 +266,7 @@ test('#83 planner failure lands on the job as a plain error; demo refuses', asyn
     assert.match(job.error ?? '', /Nothing was changed/);
   } finally {
     server.close();
+    await brain.close();
   }
 
   const demo = await startTestServer({ demoMode: true });

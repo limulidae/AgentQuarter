@@ -1,46 +1,34 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DRAFT_SECRET_PATHS, resolveDraftPlan } from '../quarterd/draftPlan.js';
+import { DRAFT_SECRET_PATHS, draftPolicyFor } from '../server/paseoExecutor.js';
 
 /**
- * Round 40: the Claude Code draft denylist named only `.env` itself,
- * so `.env.local`, private keys, `~/.netrc`, the GitHub CLI token
- * store, and Agent Quarter's own `data/quarterd.json` token file
- * could be read (or Grep-searched) into a draft the boss approves.
+ * Round 40, carried into the Paseo executor: the Claude draft
+ * denylist must cover `.env` variants, private keys, token stores,
+ * and Agent Quarter's own credential files, for Read/Grep/Glob
+ * alike — a prompt-injected draft must not pull secrets into the
+ * text the boss then approves. (Best-effort provider enforcement,
+ * labeled as such in the policy.)
  */
 
-function claudeDraftArgs(): string[] {
-  const plan = resolveDraftPlan({ adapters: {} }, { adapter: 'claude-code' });
-  assert.equal(plan.kind, 'template');
-  if (plan.kind !== 'template') throw new Error('unreachable');
-  return plan.template.args;
-}
-
-test('draft denylist covers env variants, keys, token stores for Read/Grep/Glob', () => {
-  const args = claudeDraftArgs();
-  const denied = args.slice(args.indexOf('--disallowedTools') + 1);
-  for (const path of [
-    '**/.env',
-    '**/.env.*',
-    '**/config.local.json',
-    '**/.session-token',
-    '**/quarterd.json',
-    '**/*.pem',
-    '**/*.key',
-    '**/id_rsa*',
-    '**/.netrc',
-    '**/.git-credentials',
-    '~/.ssh/**',
-    '~/.config/gh/**',
-  ]) {
-    for (const tool of ['Read', 'Grep', 'Glob']) {
-      assert.ok(denied.includes(`${tool}(${path})`), `${tool}(${path}) denied`);
-    }
+test('claude draft policy denies secret paths for Read/Grep/Glob', () => {
+  const plan = draftPolicyFor('claude-code');
+  assert.equal(plan.kind, 'restricted');
+  if (plan.kind !== 'restricted') throw new Error('unreachable');
+  const denied = plan.policy.options?.disallowedTools as string[];
+  assert.ok(Array.isArray(denied));
+  for (const tool of ['Edit', 'Write', 'Bash', 'WebFetch', 'WebSearch']) {
+    assert.ok(denied.includes(tool), `${tool} denied`);
   }
-  // Every listed path is denied for all three tools — no drift.
   for (const path of DRAFT_SECRET_PATHS) {
     for (const tool of ['Read', 'Grep', 'Glob']) {
       assert.ok(denied.includes(`${tool}(${path})`), `${tool}(${path}) denied`);
     }
   }
+  assert.equal(plan.policy.modeId, 'plan');
+  assert.equal(plan.policy.toolPolicy.unmatched, 'deny');
+  assert.deepEqual(
+    plan.policy.toolPolicy.preapproved.map((t) => t.name),
+    ['Read', 'Grep', 'Glob'],
+  );
 });

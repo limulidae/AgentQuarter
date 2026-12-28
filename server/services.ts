@@ -32,7 +32,8 @@ import {
   type SetupInput,
 } from './setup.js';
 import type { Store } from './store.js';
-import { localQuarterd } from './quarterdManager.js';
+import { probeKnownCli } from './cliProbe.js';
+import { paseoExecutor } from './paseoExecutor.js';
 import { CONFIG_SCHEMA_VERSION } from './migrate.js';
 import { modelNameError, moveEmployeeToBrain } from './routing.js';
 import { apiKeyError } from './validate.js';
@@ -154,29 +155,41 @@ export function findOnPath(
 /**
  * Ask a CLI for its version. This never sends a prompt, so it spends no
  * subscription quota and proves nothing about sign-in — the UI labels it
- * exactly that way. The probe itself runs in quarterd (the background
- * daemon owns every subscription CLI invocation; main never spawns one).
+ * exactly that way. Probes run in main through the bounded known-CLI
+ * probe runner (server/cliProbe.ts); task prompts never do.
  */
+/**
+ * Commands the owner configured in adapter templates. The probe
+ * runner only spawns known CLI programs or these explicitly
+ * configured ones — never an arbitrary path from a request.
+ */
+let configuredProbeCommands: string[] = [];
+export function bindProbeCommands(config: AppConfig): void {
+  configuredProbeCommands = Object.values(config.adapters ?? {})
+    .map((template) => template?.command)
+    .filter((command): command is string => Boolean(command));
+}
+
 export async function probeVersion(
   commandPath: string,
   timeoutMs = 3000,
 ): Promise<{ ok: boolean; version?: string }> {
-  const probed = await localQuarterd.probe(commandPath, ['--version'], timeoutMs);
+  const probed = await probeKnownCli(commandPath, ['--version'], timeoutMs, configuredProbeCommands);
   if (!probed.ok) return { ok: false };
   const firstLine = probed.out.trim().split('\n')[0]?.trim().slice(0, 80);
   return { ok: true, version: firstLine || undefined };
 }
 
 /**
- * Run a CLI subcommand (account status, model list) through quarterd,
- * bounded, stdin closed. Never sends a prompt.
+ * Run a CLI subcommand (account status, model list) through the
+ * bounded known-CLI probe runner, stdin closed. Never sends a prompt.
  */
 export function runCliProbe(
   commandPath: string,
   args: string[],
   timeoutMs = 8000,
 ): Promise<{ ok: boolean; code: number | null; out: string }> {
-  return localQuarterd.probe(commandPath, args, timeoutMs);
+  return probeKnownCli(commandPath, args, timeoutMs, configuredProbeCommands);
 }
 
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
@@ -719,7 +732,8 @@ export async function refreshServiceModels(
   id: string,
   opts: { force?: boolean; fetchFn?: typeof fetch; now?: number } = {},
 ): Promise<ModelListResult> {
-  localQuarterd.bind(config);
+  paseoExecutor.bind(config);
+  bindProbeCommands(config);
   const def = serviceDef(id);
   if (!def || !modelsSupported(def)) {
     return { ok: false, supported: false, models: [], stale: false };
@@ -960,7 +974,8 @@ export async function serviceStatuses(
   state: OfficeState,
   opts: { probe?: boolean } = {},
 ): Promise<ServicesReport> {
-  localQuarterd.bind(config);
+  paseoExecutor.bind(config);
+  bindProbeCommands(config);
   const legacy = legacyServiceId(config);
   const defaultBrain = defaultBrainModelId(config, state);
   // Every service in parallel (#60): one slow CLI must not queue the
@@ -1595,7 +1610,8 @@ export async function testService(
   input: ConnectInput,
   fetchFn: typeof fetch = fetch,
 ): Promise<ServiceTestResult> {
-  localQuarterd.bind(config);
+  paseoExecutor.bind(config);
+  bindProbeCommands(config);
   const def = serviceDef(input.id ?? '');
   if (!def) return { ok: false, message: 'Please choose which AI service to test.' };
   if (def.kind === 'demo') {

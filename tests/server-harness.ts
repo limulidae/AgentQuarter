@@ -55,6 +55,7 @@ export async function startTestServer(config: Record<string, unknown> = {}): Pro
       PORT: String(port),
       AQ_DATA_DIR: dataDir,
       AQ_CONFIG_PATH: configPath,
+      AQ_EXECUTOR: 'off',
       AQ_TOKEN: token,
     },
     stdio: ['ignore', 'pipe', 'pipe'],

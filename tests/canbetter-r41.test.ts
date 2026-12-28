@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { buildTaskHistoryExport, taskHistoryToCsv } from '../server/taskExport.js';
 import type { OfficeState, Task } from '../shared/types.js';
 import { startTestServer, type TestServer } from './server-harness.js';
+import { stubBrain, stubBrainModel } from './stub-brain.js';
 
 /**
  * Round 41 (GUI + functional completeness): the task-history export
@@ -106,18 +107,15 @@ test('architect: daily cap, owner-only job/reject, audit trail; refresh-models m
     reply: 'Here is the plan.',
     plan: { ops: [{ op: 'create_department', ref: 'dept-media', name: 'Media', floor: 2 }] },
   });
-  const command = join(dir, 'claude');
-  writeFileSync(command, `#!/bin/sh\ncat <<'JSON'\n${planJson}\nJSON\n`);
-  chmodSync(command, 0o755);
+  void dir;
+  const brain = await stubBrain(planJson);
   process.env.AQ_ARCHITECT_DAILY_CAP = '2';
-  const server = await startTestServer({
-    adapters: { 'claude-code': { command, args: ['-p', '{prompt}'] } },
-  });
+  const server = await startTestServer();
   try {
     let res = await server.api('/api/models', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'My Claude', adapter: 'claude-code', model: '' }),
+      body: JSON.stringify(stubBrainModel(brain.endpoint)),
     });
     assert.equal(res.status, 200);
     const model = (await res.json()) as { id: string };
@@ -190,5 +188,6 @@ test('architect: daily cap, owner-only job/reject, audit trail; refresh-models m
   } finally {
     delete process.env.AQ_ARCHITECT_DAILY_CAP;
     server.close();
+    await brain.close();
   }
 });

@@ -49,19 +49,21 @@ Anthropic 與 Gemini 走它們的 OpenAI 相容 endpoint
 OpenAI 用 `https://api.openai.com/v1`，OpenRouter 用 `https://openrouter.ai/api/v1`。
 任何一家都可以用自訂 base URL 覆寫（例如公司內部 endpoint）。
 
-## 主程式與 quarterd：分工
+## 主程式與 Paseo 執行器：分工
 
-Agent Quarter 是兩個程式，一起打包、同一個版本：
+Agent Quarter 是一個程式，監督一個內建的背景 daemon：
+[Paseo](paseo.zh-TW.md)（版本固定、home 隔離在資料目錄下、只綁
+loopback）。
 
-|                            | 主程式（辦公室）                                                                                                             | quarterd（背景程式）                                                                                                   |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 負責                       | UI/server、組織圖、任務、批准、主動巡邏、AI 建築師、通知，以及所有政策（輪數上限、任務分級、驗證規則、審查者指派、預算上限） | 執行、session 綁定、continuation 機制、host 預算計數、部署把關：誰能用這台電腦的 AI、訂閱 CLI 呼叫、CLI 探測、隧道連線 |
-| 何時跑                     | 你打開辦公室時                                                                                                               | 在背景跑，由主程式監督；關掉瀏覽器分頁也不會停                                                                         |
-| 會自己 spawn 訂閱 CLI 嗎？ | **不會**——透過本機 IPC 請 quarterd 執行                                                                                      | 會，帶 draft 限制、timeout、清除秘密的環境                                                                             |
+|                            | 主程式（辦公室）                                                                                                             | 內建 Paseo daemon（執行器）                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 負責                       | UI/server、組織圖、任務、批准、主動巡邏、AI 建築師、通知，以及所有政策（輪數上限、任務分級、驗證規則、審查者指派、預算上限） | 執行訂閱程式、每位員工的 agent session、取消、timeout、草稿工具限制（盡力而為——見 [paseo.zh-TW.md](paseo.zh-TW.md)） |
+| 何時跑                     | 你打開辦公室時                                                                                                               | 在背景跑，由主程式監督；關掉瀏覽器分頁也不會停                                                                       |
+| 會自己 spawn 訂閱 CLI 嗎？ | **不會**直接 spawn——透過執行器（`server/paseoExecutor.ts`，唯一 import `@getpaseo/*` 的地方）                                | 會，經它的 provider，環境清除秘密                                                                                    |
 
-Mock/demo 和 API key 的腦留在主程式（不需要 host 登入）。其他所有執行——本機專用模式的本機任務、建築師規劃、版本/帳號探測、已註冊遠端 server 派來的工作——都走 quarterd 同一條執行路徑。連接畫面會顯示 quarterd 的白話狀態，也可以啟動/停止它；它停了，這台電腦的 AI 工作就會等，並且明說。
+Mock/demo 和 API key 的腦留在主程式（不需要 host 登入）。其他所有執行——本機任務、建築師規劃——都走執行器同一條路徑。裝置抽屜顯示執行器的白話狀態（執行中、版本、重新啟動）與 relay 配對控制；它停了，這台電腦的 AI 工作就會等，並且明說。
 
-辦公室也可以**當**遠端 server：在連接畫面產生配對碼，貼到另一台電腦，那台電腦的 quarterd 就會透過加密隧道連進來（需要你自己的 https 網域/TLS 擋在辦公室前面——Agent Quarter 不會幫你架雲端）。它的腦會出現在這裡變成 remote-host 腦；線上/離線誠實顯示，撤銷會立刻斷隧道、配對失效。見 [docs/cloud-quarterd.md](./cloud-quarterd.md)。
+遠端使用是 Paseo relay 配對，預設關閉、限主鑰匙開啟：配對的裝置取得這台電腦 AI 的完整控制權，關閉 relay 即撤銷。已經沒有遠端主機大腦。見 [docs/paseo.zh-TW.md](paseo.zh-TW.md)。
 
 ## 架構
 
@@ -71,9 +73,8 @@ server/
   index.ts          Fastify API（只綁 127.0.0.1）+ 靜態前端
   dispatch.ts       派工、批准、fallback、狀態更新
   routing.ts        model 路由與政策（允許清單/機密/部門限制）
-  adapters.ts       腦的派工：mock/API 在主程式、CLI 經 quarterd IPC、遠端經隧道
-  quarterdManager.ts 監督 quarterd、本機 IPC client（主程式側）
-  remoteHosts.ts    本辦公室當遠端 server：配對、隧道驗證、host 的腦
+  adapters.ts       腦的派工：mock/API 在主程式、訂閱 CLI 經執行器
+  paseoExecutor.ts  監督內建 Paseo daemon；provider 對應、草稿政策、session、relay
   scheduler.ts      cron routines
   store.ts          JSON 檔案儲存（data/state.json）
   seed.ts           種子公司（3 層樓、9 部門、20 員工）
@@ -83,8 +84,7 @@ server/
 src/
   App.tsx           辦公室/組織圖/任務/巡邏/批准/Model/組織設定
   Office3D.tsx      Three.js 3D 辦公室（樓層切換、部門 pod、員工狀態）
-quarterd/           背景程式：CLI runner、draft 政策、本機 IPC、隧道 client
-tests/              單元 + 端到端測試（含 quarterd 背景程式與遠端 host）
+tests/              單元 + 端到端測試（含執行器政策與真 daemon smoke）
 ```
 
 前端經 WebSocket 接收即時狀態，僅斷線時 15 秒輪詢。
@@ -111,4 +111,4 @@ npm run build
 - 員工常駐 session 與跨部門交接（任務自動轉派）
 - 預算/額度追蹤、部門政策編輯 UI（runtime 允許清單）
 - 桌面 App 打包（免裝 Node）
-- 託管雲端辦公室（目前由你提供 server/網域/TLS，辦公室當你自己 host 的遠端 server，見 [docs/cloud-quarterd.md](./cloud-quarterd.md)）；公開服務用的 mTLS 強化
+- 託管雲端辦公室（目前辦公室是自架；遠端使用 AI 是 Paseo relay 配對——見 [docs/paseo.zh-TW.md](paseo.zh-TW.md)）；公開服務用的 mTLS 強化

@@ -101,15 +101,13 @@ test('pruneBackups keeps the newest 20 org backups only', () => {
 test('Claude draft denies credential-file reads even with Read allowlisted', () => {
   const config = {
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
   } as unknown as AppConfig;
   const model = { adapter: 'claude-code', model: 'sonnet' } as ModelConfig;
   const plan = resolveDraftPlan(config, model);
-  assert.equal(plan.kind, 'template');
-  if (plan.kind !== 'template') return;
-  const args = plan.template.args;
-  const denied = args.slice(args.indexOf('--disallowedTools') + 1);
+  assert.equal(plan.kind, 'restricted');
+  if (plan.kind !== 'restricted') return;
+  const denied = plan.policy.options?.disallowedTools as string[];
   for (const rule of ['Read(**/.env)', 'Read(**/config.local.json)', 'Read(~/.ssh/**)']) {
     assert.ok(denied.includes(rule), `draft denies ${rule}`);
   }

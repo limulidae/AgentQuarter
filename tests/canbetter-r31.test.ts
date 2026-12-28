@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { Store } from '../server/store.js';
 import type { AppConfig } from '../server/config.js';
 import { classifyApiFailure } from '../server/adapters.js';
-import { classifyCliFailure, runCli } from '../quarterd/runner.js';
+import { classifyCliFailure, runCli } from '../server/cliProbe.js';
 import {
   connectService,
   demoteServiceVerified,
@@ -38,7 +38,6 @@ function makeWorld(): { store: Store; config: AppConfig; dir: string } {
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],

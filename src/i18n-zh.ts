@@ -93,87 +93,39 @@ export const zh: Messages = {
     redirect: '這個網址會把訪客送去別的地方，貼手機最後打開的那個網址。',
     unreachable: '那個網址沒有以辦公室的身分回應。確認拼字，以及你的 tunnel/VPN 有在跑、指向這台電腦。',
   },
-  quarterdTitle: '誰可以使用這台電腦的 AI？',
-  quarterdBody: '你的 AI 訂閱登入在這台電腦上，登入永遠不會離開這裡。誰能用，由你決定：',
-  quarterdLocalTitle: '本機專用',
-  quarterdLocalBody:
-    '預設就是這樣。只有這台電腦上的辦公室能用你的 AI，不對外連線，任何遠端 server 都不能派工作進來。',
-  quarterdRemoteTitle: '連到我選的遠端 server',
-  quarterdRemoteBody:
-    '用遠端 server 給你的配對碼，把這台電腦註冊上去。只有那台 server 能派工作，而且只能用你在這裡加入的 AI 服務。隨時可以斷開，立刻失效。',
-  quarterdCurrentLocal: '目前：本機專用。',
-  quarterdCurrentRemote: (name, url) => `目前：已註冊到「${name}」（${url}）。`,
-  quarterdState: {
-    'local-only': '本機專用——沒有對外連線。',
-    connecting: '正在連到遠端 server…',
-    online: '已連接。那台 server 可以派工作給這台電腦的 AI。',
-    offline: '目前連不上——會自動重試。這段時間遠端用不到這台電腦的 AI。',
-    stopped: '已停止。',
-  },
-  quarterdBrains: (brains) => `它能用：${brains}。`,
-  quarterdPairingLabel: '遠端 server 給你的配對碼',
-  quarterdPairingPlaceholder: '貼上配對碼',
-  quarterdRegister: '註冊這台電腦',
-  quarterdRegistered: (name) => `已註冊到「${name}」。現在只有那台 server 能用這台電腦的 AI。`,
-  quarterdDisconnect: '斷開——回到本機專用',
-  quarterdDisconnectConfirm: '斷開遠端 server？它會立刻失去使用這台電腦 AI 的權限，儲存的配對也會被清除。',
-  quarterdDisconnected: '已斷開。這台電腦的 AI 又是本機專用了。',
-  quarterdTerms:
-    '僅供本人使用：把訂閱額度借給別人違反服務條款。多人共用的雲端版，是每個人註冊自己的電腦，或改用 API key。',
-  quarterdMasterOnly: '更改誰能用這台電腦的 AI，需要在 Agent Quarter 所在的電腦上用主鑰匙操作。',
-  quarterdErrors: {
-    empty: '先貼上遠端 server 給你的配對碼。',
-    invalid: '這看起來不像配對碼。把遠端 server 給的整組代碼複製過來再貼一次。',
-    scheme: '這個配對碼指向未加密的網址。遠端 server 必須用 wss://，token 和任務內容才不會外洩。',
-    credentials: '這個配對碼的網址裡有帳號或密碼，所以被拒絕了。',
-  },
-  quarterdDaemonTitle: '背景程式（quarterd）',
-  quarterdDaemonBody:
-    '辦公室是主程式；quarterd 是這台電腦上的一個小背景程式，負責實際執行你已登入的 AI（Claude Code、Grok Build…），並把關誰能用它。關掉這個分頁它還是會繼續跑。如果它停了，這台電腦的 AI 工作就會等——不會偷偷在背後跑。',
-  quarterdDaemonState: {
+  executorTitle: 'AI 執行器（Paseo）',
+  executorBody:
+    '你已登入的 AI（Claude Code、Grok Build…）透過 Paseo 執行——它是 Agent Quarter 內建、只在這台電腦上由辦公室管理的背景程式。你的登入永遠不會離開這台電腦，預設也不對外連線。',
+  executorState: {
     running: '執行中。',
     stopped: '已停止。這台電腦的 AI 工作會等到你重新啟動它。',
     starting: '啟動中…',
-    offline: '目前沒有在跑。它會自己重啟；如果一直沒起來，按「啟動」。',
-    incompatible: '版本不符——看下面的說明。',
+    error: '沒有在跑——看下面的說明。',
   },
-  quarterdDaemonDetail: (version, running) =>
-    `版本 ${version}${running > 0 ? ` · 目前正在跑 ${running} 個任務` : ''}。`,
-  quarterdDaemonStart: '啟動 quarterd',
-  quarterdDaemonStop: '停止 quarterd',
-  quarterdDaemonStopConfirm:
-    '停止 quarterd 背景程式？這台電腦的 AI 工作會暫停，已註冊的遠端 server 也會失去存取，直到你重新啟動它。',
-  quarterdDaemonStarted: 'quarterd 已在背景執行。',
-  quarterdDaemonStopped: 'quarterd 已停止。這台電腦的 AI 工作會暫停。',
-  remoteHostsTitle: '在這裡用另一台電腦的 AI',
-  remoteHostsBody:
-    '這間辦公室可以當遠端 server：產生一組配對碼，貼到你的另一台電腦（連接手機 → 誰可以使用這台電腦的 AI？），那台電腦已登入的 AI 就會出現在這裡，變成員工可以用的腦。登入永遠不會離開那台電腦。這需要你自己的 https 辦公室網址（在上面設定）——Agent Quarter 不會幫你架雲端。',
-  remoteHostsNamePlaceholder: '幫那台電腦取個名字（例如：家裡的桌機）',
-  remoteHostsGenerate: '產生配對碼',
-  remoteHostsCodeHint:
-    '現在就複製這組代碼——它只顯示一次，而且在你撤銷之前，任何人拿到它都能註冊一台電腦。貼到另一台電腦上就能連接。',
-  remoteHostsCopy: '複製代碼',
-  remoteHostsCopied: '已複製。',
-  remoteHostsLocalOnly:
-    '還沒有儲存辦公室網址，所以這組代碼只能用在這台電腦上。先在上面儲存你的 https 網址，才能連接另一台電腦。',
-  remoteHostsListTitle: '已註冊的電腦',
-  remoteHostsNone: '還沒有註冊其他電腦。',
-  remoteHostsStatus: {
-    online: '線上——它的 AI 現在可以接工作。',
-    offline: '離線——重新連上之前，它的 AI 不能接工作。',
-    waiting: '等待中——把配對碼貼到那台電腦上就能連接。',
-  },
-  remoteHostsBrains: (brains) => `腦：${brains}。`,
-  remoteHostsOutwardAllowed: '那台電腦允許對外動作。',
-  remoteHostsOutwardBlocked: '那台電腦不允許對外動作。',
-  remoteHostsRunning: (n) => `那邊有 ${n} 個任務在跑。`,
-  remoteHostsVersion: (v) => `版本 ${v}。`,
+  executorDetail: (version, running) =>
+    `Paseo ${version}${running > 0 ? ` · 目前正在跑 ${running} 個任務` : ''}。`,
+  executorExisting: '這台電腦上也有你自己跑的 Paseo。Agent Quarter 用自己獨立的一份，兩邊互不干擾。',
+  executorRestart: '重新啟動執行器',
+  executorRestarted: '執行器已重新啟動。',
+  executorMasterOnly: '變更 AI 執行器，需要在 Agent Quarter 所在的電腦上用主鑰匙操作。',
+  executorConfidential:
+    '私人（機密）工作跑在隱藏的背景 session 裡，但紀錄仍存在這台電腦的 Paseo 裡——能打開這台電腦 Paseo 資料夾的人就能讀。它是從辦公室畫面隱藏，不是被刪除。',
+  executorRelayTitle: '從其他地方使用這台電腦的 AI（Paseo relay）',
+  executorRelayBody:
+    '用手機或另一台電腦的 Paseo app 配對，就能從任何地方使用這台電腦已登入的 AI。預設關閉；你開啟之前，不會對外連線。',
+  executorRelayWarning:
+    '配對的裝置透過 Paseo 取得這台電腦 AI 的完整控制權——可以啟動 agent、讀它們的紀錄、使用你的訂閱。只配對你自己的裝置。關閉 relay 會立即撤銷遠端配對。',
+  executorRelayOn: 'Relay 已開啟。',
+  executorRelayOff: 'Relay 已關閉。這台電腦的 AI 無法從其他地方連入。',
+  executorRelayEnable: '開啟 relay',
+  executorRelayDisable: '關閉 relay（撤銷配對）',
+  executorRelayConfirm:
+    '要開啟 relay 嗎？用你接下來顯示的代碼配對的裝置，會取得這台電腦 AI 的完整控制權。你隨時可以在這裡關閉 relay 來撤銷。',
+  executorPairShow: '顯示 Paseo 配對 QR code',
+  executorPairHint: '用 Paseo app 掃描，或在要配對的裝置上打開這個連結。把它當鑰匙，不要分享。',
+  executorPairCopy: '複製配對連結',
+  executorPairCopied: '配對連結已複製。',
   devicesLastSeen: (when) => `最後出現 ${when}。`,
-  remoteHostsRevoke: '撤銷',
-  remoteHostsRevokeConfirm: (name) =>
-    `撤銷「${name}」？它的配對會立刻失效、腦會被移除，使用那些腦的員工會退回 demo 腦。`,
-  remoteHostsRevoked: (name) => `「${name}」已撤銷。`,
-  remoteHostsMasterOnly: '產生配對碼和撤銷電腦，需要在 Agent Quarter 所在的電腦上用主鑰匙操作。',
   subtitle: (depts, floors, employees) => `${depts} 個部門 · ${floors} 層樓 · ${employees} 位員工`,
   tabOffice: '辦公室',
   tabOrg: '組織圖',
@@ -302,7 +254,8 @@ export const zh: Messages = {
   disable: '停用',
   runNow: '立刻跑',
   approvalQueue: '批准佇列',
-  approvalHint: '對外動作分兩階段：員工先寫出下面這份確切草稿。你批准前，不會真的寄出、留言、合併或列印。',
+  approvalHint:
+    '對外動作分兩階段：員工先寫出下面這份確切草稿。草稿在該大腦的唯讀/plan 限制下執行——是盡力而為、由該程式執行，不是沙箱——你批准前，不會真的寄出、留言、合併或列印。',
   noApprovals: '目前沒有待批准項目。',
   draftBy: '草稿作者：',
   approveDraft: '批准草稿並執行',
@@ -530,11 +483,12 @@ export const zh: Messages = {
   wizTestOk: '成功！你的 AI 有回應。',
   wizSaveContinue: '儲存並繼續',
   wizBack: '上一步',
-  wizCliBody: '員工會用這台電腦上已經登入的 AI 程式，不需要金鑰。',
+  wizCliBody:
+    '員工會用這台電腦上已經登入的 AI 程式，由 Agent Quarter 內建的背景程式 Paseo 幫你執行。不需要金鑰，你的登入也永遠不會離開這台電腦。',
   wizCliPick: '這台電腦裝了哪個？',
-  wizCliOutwardTag: '對外任務需額外設定',
+  wizCliOutwardTag: '草稿限制執行時查證',
   wizCliOutwardNote:
-    'Antigravity、Gemini CLI 和 OpenCode 可以直接做一般任務，但對外任務（寄信、留言、合併）需先做額外設定，因為它們的草稿階段預設被擋下。Claude Code 則可直接用於對外任務。',
+    '對外任務（寄信、留言、合併）一律先產出草稿、由你批准。草稿在各程式的唯讀/plan 限制下執行（盡力而為，不是沙箱）；沒有這種模式的程式，草稿會被擋下，直到你在本機設定裡明確接受風險。',
   wizDemoBody: '先逛逛看。在你加入真的 AI 之前，員工的回答是假裝的。',
   wizCompanyTitle: '幫公司取個名字',
   wizCompanyBody: '這個名字會放在屋頂招牌上，也是辦公室對外介紹自己的名字。之後可以改。',
@@ -766,7 +720,7 @@ export const zh: Messages = {
   orgHiddenReports: (n) => `下面還有 ${n} 人`,
   subsTitle: '你的 AI 訂閱',
   subsHint:
-    '把你已經付費的 AI 全部接上來——Claude、Grok Build（原 Cursor）、Antigravity、Gemini、API 金鑰、公司自己的服務。它們同時上班，每個員工可以用不同的大腦。個人在本機使用，金鑰不離開這台電腦。',
+    '把你已經付費的 AI 全部接上來——Claude、Grok Build（原 Cursor）、Antigravity、Gemini、API 金鑰、公司自己的服務。已登入的訂閱透過 Agent Quarter 內建並管理的 Paseo 在這台電腦上執行。它們同時上班，每個員工可以用不同的大腦。個人在本機使用，金鑰和登入都不離開這台電腦。',
   subsStep1: '選一個你有的服務',
   subsStep2: '按「加入」（只有 API 服務需要貼金鑰）',
   subsStep3: '在組織設定幫員工選大腦——或在下面設預設大腦',
@@ -815,7 +769,8 @@ export const zh: Messages = {
   svcMakeDefault: '設為預設大腦',
   svcDefaultBrain: '預設大腦',
   svcUsedBy: (n) => (n === 0 ? '還沒有員工用這個' : `${n} 位員工使用中`),
-  svcOutwardNote: '一般任務可直接用；對外任務（寄信／留言）需額外設定。',
+  svcOutwardNote:
+    '對外任務（寄信／留言）先在這個程式的 plan/唯讀限制下產草稿（盡力而為，不是沙箱）；沒有這種模式時草稿會被擋下。',
   svcKeyLabel: '貼上你的金鑰',
   svcAddressLabel: '服務網址',
   svcModelLabel: '大腦（model 名稱）',
@@ -998,17 +953,6 @@ export const zh: Messages = {
   notifError: (title: string) => `出問題：${title}`,
   notifNeedsVerification: (title: string) => `需要你確認：${title}`,
   notifNeedsAttention: (title: string) => `做到一半停下來，需要你決定：${title}`,
-  notifHostOnline: (server: string) => (server ? `主機上線：「${server}」` : '主機恢復連線'),
-  notifHostOffline: (server: string) =>
-    server ? `主機離線：「${server}」（會自動重試）` : '主機離線——會自動重試',
-  notifDaemonStarted: 'Quarterd 已啟動——負責跑這台電腦 AI 的背景程式起來了',
-  notifDaemonStopped: 'Quarterd 已停止——本機 AI 工作會等它重新啟動',
-  notifHostStarted: (server: string) =>
-    server
-      ? `主機已啟動——這台電腦的 AI 現在服務「${server}」`
-      : '主機已啟動——這台電腦的 AI 現在服務遠端伺服器',
-  notifHostStopped: (server: string) =>
-    server ? `主機已停止——已和「${server}」斷線，回到本機專用` : '主機已停止——回到本機專用',
   notifBrowserTitle: '瀏覽器通知',
   notifBrowserBody:
     '讓這個瀏覽器在工作完成或需要你時跳出通知，就算這個分頁在背景也看得到。通知直接來自這個頁面，不會送到任何外部服務。',

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,9 +9,8 @@ import { startTestServer } from './server-harness.js';
 
 /**
  * Notification center: server-side generation on transitions (task
- * done / waiting approval / error / needs-check, quarterd host
- * online/offline/started/stopped from main's quarterd manager),
- * dedupe across replay and restart, persisted read state, bounded
+ * done / waiting approval / error / needs-check), dedupe across
+ * replay and restart, persisted read state, bounded
  * list — plus the architect master-only guard (paired device may
  * preview, never apply/undo).
  */
@@ -195,127 +194,56 @@ test('notifications: an import burst of finished tasks baselines silently', () =
   assert.equal(notifications.list().notifications.length, 0);
 });
 
-test('notifications: quarterd host started/online/offline/stopped from main manager, deduped', () => {
-  const { dir, notifications } = fresh();
-  notifications.observe(state([]), T0);
-  const remote = (hostState: string) => ({
-    mode: 'remote',
-    state: hostState,
-    server: { name: 'office-server', url: 'https://example.invalid' },
-  });
-
-  // Local-only default: quiet.
-  assert.equal(
-    notifications.observeQuarterd({ mode: 'local-only', state: 'local-only', server: null }, T0).length,
-    0,
+test('notifications: pre-Paseo host/daemon entries are filtered on load', () => {
+  const { dir } = fresh();
+  const file = join(dir, 'notifications.json');
+  writeFileSync(
+    file,
+    JSON.stringify({
+      version: 1,
+      notifications: [
+        {
+          id: 'old-host',
+          kind: 'host_online',
+          taskId: null,
+          taskTitle: '',
+          employeeName: '',
+          detail: 'office-server',
+          at: T0.toISOString(),
+          readAt: null,
+        },
+        {
+          id: 'old-daemon',
+          kind: 'daemon_started',
+          taskId: null,
+          taskTitle: '',
+          employeeName: '',
+          detail: '',
+          at: T0.toISOString(),
+          readAt: null,
+        },
+        {
+          id: 'keep',
+          kind: 'task_done',
+          taskId: 't1',
+          taskTitle: 'Kept',
+          employeeName: 'Finn',
+          detail: '',
+          at: T0.toISOString(),
+          readAt: null,
+        },
+      ],
+      seenKeys: [],
+      lastObservedAt: T0.toISOString(),
+      quarterd: { mode: 'remote', state: 'online', serverName: 'office-server' },
+      daemonUp: true,
+      remoteHosts: { 'studio-mac': 'online' },
+    }),
   );
-  // Owner registers (audit from main's manager) -> started, once.
-  const registeredDetail =
-    'This computer\'s AI agents were registered to remote server "office-server" (https://example.invalid); only that server may now dispatch to allowlisted brains';
+  const loaded = new Notifications(dir);
   assert.deepEqual(
-    notifications.observeQuarterdAudit('quarterd.registered', registeredDetail, T0).map((n) => n.kind),
-    ['host_started'],
-  );
-  assert.equal(notifications.observeQuarterdAudit('quarterd.registered', registeredDetail, T0).length, 0);
-
-  // Tunnel connects -> online; repeats and 'connecting' stay quiet.
-  assert.deepEqual(
-    notifications.observeQuarterd(remote('online'), T1).map((n) => n.kind),
-    ['host_online'],
-  );
-  assert.equal(notifications.observeQuarterd(remote('online'), T1).length, 0);
-  assert.equal(notifications.observeQuarterd(remote('connecting'), T1).length, 0);
-  assert.equal(notifications.observeQuarterd(remote('online'), T1).length, 0, 'restart reconnect is quiet');
-
-  // Drops -> offline once; still offline after a main restart: quiet.
-  assert.deepEqual(
-    notifications.observeQuarterd(remote('offline'), T2).map((n) => n.kind),
-    ['host_offline'],
-  );
-  assert.equal(notifications.observeQuarterd(remote('offline'), T2).length, 0);
-  const restarted = new Notifications(dir);
-  assert.equal(restarted.observeQuarterd(remote('offline'), T2).length, 0);
-  assert.deepEqual(
-    restarted.observeQuarterd(remote('online'), T2).map((n) => n.kind),
-    ['host_online'],
-  );
-
-  // Owner disconnects -> stopped, once; already-local-only audit is quiet.
-  const stoppedDetail =
-    'Remote server "office-server" was disconnected; this computer\'s AI agents are local-only again and remote tasks are refused';
-  assert.deepEqual(
-    restarted.observeQuarterdAudit('quarterd.local-only', stoppedDetail, T2).map((n) => n.kind),
-    ['host_stopped'],
-  );
-  assert.equal(
-    restarted.observeQuarterdAudit(
-      'quarterd.local-only',
-      "This computer's AI agents are local-only; no remote server may use them",
-      T2,
-    ).length,
-    0,
-  );
-  // Boot grace: a fresh main whose manager still reports offline
-  // while its daemon spawns does not cry offline; still offline
-  // after the grace minute, it does — once.
-  const boot = new Notifications(dir);
-  // (prev persisted state is local-only after the stop above, so
-  // re-register online first through the audit + poll path.)
-  boot.observeQuarterdAudit('quarterd.registered', registeredDetail, T2);
-  boot.observeQuarterd(remote('online'), T2);
-  const boot2 = new Notifications(dir);
-  assert.equal(boot2.observeQuarterd(remote('offline'), new Date(T2.getTime() + 10_000)).length, 0);
-  assert.deepEqual(
-    boot2.observeQuarterd(remote('offline'), new Date(T2.getTime() + 70_000)).map((n) => n.kind),
-    ['host_offline'],
-  );
-
-  const kinds = restarted.list().notifications.map((n) => n.kind);
-  assert.deepEqual(kinds, ['host_stopped', 'host_online', 'host_offline', 'host_online', 'host_started']);
-  assert.ok(restarted.list().notifications.every((n) => n.taskId === null));
-  assert.equal(restarted.list().notifications[0].detail, 'office-server');
-});
-
-test('notifications: quarterd daemon started/stopped + remote-host online/offline, deduped', () => {
-  const { dir, notifications } = fresh();
-  notifications.observe(state([]), T0);
-  const started =
-    "The quarterd background program was started; it runs this computer's AI agents for the office";
-  assert.deepEqual(
-    notifications.observeQuarterdAudit('quarterd.started', started, T0).map((n) => n.kind),
-    ['daemon_started'],
-  );
-  assert.equal(notifications.observeQuarterdAudit('quarterd.started', started, T0).length, 0);
-  assert.deepEqual(
-    notifications
-      .observeQuarterdAudit('quarterd.stopped', 'The quarterd background program was stopped', T1)
-      .map((n) => n.kind),
-    ['daemon_stopped'],
-  );
-  assert.equal(
-    notifications.observeQuarterdAudit('quarterd.stopped', 'The quarterd background program was stopped', T1)
-      .length,
-    0,
-  );
-
-  const online = 'Remote host "studio-mac" connected (studio-mac); brains offered: claude-code';
-  assert.deepEqual(
-    notifications.observeQuarterdAudit('remote-host.online', online, T1).map((n) => [n.kind, n.detail]),
-    [['host_online', 'studio-mac']],
-  );
-  assert.equal(notifications.observeQuarterdAudit('remote-host.online', online, T1).length, 0);
-  // Restart: same states re-audited stay quiet; a real drop notifies.
-  const restarted = new Notifications(dir);
-  assert.equal(restarted.observeQuarterdAudit('remote-host.online', online, T2).length, 0);
-  assert.deepEqual(
-    restarted
-      .observeQuarterdAudit(
-        'remote-host.offline',
-        'Remote host "studio-mac" went offline; its brains are unavailable until it reconnects',
-        T2,
-      )
-      .map((n) => n.kind),
-    ['host_offline'],
+    loaded.list().notifications.map((n) => n.id),
+    ['keep'],
   );
 });
 

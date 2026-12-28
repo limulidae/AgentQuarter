@@ -2,9 +2,8 @@
  * Verification policy: who checks finished work before it counts as
  * done. This is MAIN-program policy (the office decides task tiers,
  * evidence rules, and reviewer assignment in Organization settings);
- * quarterd stays thin — it only executes the runs main hands it and
- * gatekeeps the host. See docs/verification.md and the division
- * table in docs/cloud-quarterd.md.
+ * the Paseo executor stays thin — it only executes the runs main
+ * hands it. See docs/verification.md.
  *
  * The rule this exists for: an employee reporting "complete"
  * (AQ_STATUS) is a claim, not proof — especially from a weaker

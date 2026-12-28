@@ -1,39 +1,30 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import {
-  matchingSession,
-  sessionSlotFor,
-  sessionSupported,
-  validSessionId,
-  type SessionDescriptor,
-} from '../shared/session.js';
+import { randomBytes } from 'node:crypto';
+import { matchingSession, sessionSlotFor, sessionSupported, validSessionId } from '../shared/session.js';
 import type { ChildProcess } from 'node:child_process';
 import type { Employee, ModelConfig, Task } from '../shared/types.js';
 import { SETUP_API_KEY_ENV, type AppConfig } from './config.js';
 import { serviceIdFromSentinel } from '../shared/services.js';
 import { readCappedJson, readCappedText } from './readBody.js';
-import { localQuarterd } from './quarterdManager.js';
 import { trailingMarkers, withoutMarkerLines } from '../shared/continuation.js';
-import { remoteHosts } from './remoteHosts.js';
 import {
-  killProcessTree as quarterdKillProcessTree,
+  killProcessTree as probeKillProcessTree,
   liveCliChildren,
   type FailureKind,
   type RunResult,
-} from '../quarterd/runner.js';
+} from './cliProbe.js';
+import { paseoExecutor, resolveDraftPlan } from './paseoExecutor.js';
 
 /**
  * Main-side brain dispatch. Division of labour:
  *
  * - Mock/demo and API-key (openai-compatible) brains run here in
  *   main: they need no host sign-in.
- * - Subscription CLI brains run in quarterd, the background daemon
- *   on this computer, over local IPC — main never spawns them itself,
- *   in local-only mode or any other. The CLI runner, draft
- *   restrictions, and environment stripping live in quarterd/
- *   (runner.ts, draftPlan.ts) and are re-exported here for existing
- *   imports and tests.
- * - Remote-host brains run on the registered host's quarterd over
- *   the tunnel (server/remoteHosts.ts).
+ * - Subscription CLI brains run through the bundled Paseo daemon
+ *   (server/paseoExecutor.ts, the sole @getpaseo importer), which AQ
+ *   supervises on this computer only. Draft restrictions are
+ *   executor policy (best-effort, labeled); probes and the
+ *   secret-stripped environment live in server/cliProbe.ts and are
+ *   re-exported here for existing imports and tests.
  */
 
 export type { FailureKind, RunResult };
@@ -64,28 +55,27 @@ export {
   runCli,
   strippedEnvNote,
   strippedSigninEnvVars,
-} from '../quarterd/runner.js';
+} from './cliProbe.js';
 export {
   DRAFT_RESTRICTED_ADAPTERS,
   DRAFT_SAFE_ADAPTERS,
   DEFAULT_DRAFT_READ_ONLY_TOOLS,
   resolveDraftPlan,
   type DraftPlan,
-} from '../quarterd/draftPlan.js';
-import { resolveDraftPlan } from '../quarterd/draftPlan.js';
+} from './paseoExecutor.js';
 
-/** Kill a CLI child tree (the real implementation is quarterd's). */
+/** Kill a CLI child tree (probe children; see cliProbe). */
 export function killProcessTree(child: ChildProcess): Promise<void> {
-  return quarterdKillProcessTree(child);
+  return probeKillProcessTree(child);
 }
 
 /**
- * Stop every running agent CLI. They run in quarterd now, so this
- * asks quarterd to cancel them and waits for its acknowledgement;
- * any CLI child in this process (there should be none) is killed too.
+ * Stop every running agent. Subscription brains run in the Paseo
+ * daemon, so this asks the executor to cancel them; any probe child
+ * in this process is killed too.
  */
 export async function killAllCliChildren(): Promise<number> {
-  const inDaemon = await localQuarterd.cancelAll().catch(() => 0);
+  const inDaemon = await paseoExecutor.cancelAll().catch(() => 0);
   const children = liveCliChildren();
   await Promise.all(
     children.map(async (child) => {
@@ -291,7 +281,7 @@ export function buildPrompt(employee: Employee, task: Task): string {
       : '';
   // Continuation context: this is round 2+ of the same task. The
   // employee's CLI session already carries the conversation where
-  // supported; this summary covers one-shot brains (API/demo/remote)
+  // supported; this summary covers one-shot brains (API/demo)
   // and states the round budget either way, so nobody redoes round 1
   // or stops early thinking one prompt was the whole job.
   const cont = task.continuation;
@@ -313,8 +303,8 @@ export function buildPrompt(employee: Employee, task: Task): string {
     `actually finished, or {"status": "incomplete", "nextStep": "<the concrete next step you still need to take>"} ` +
     `when it is not — more searching, checking, or work remains. Incomplete is honest and expected: ` +
     `you will automatically be given another round to continue. Never report complete for partial work.`;
-  // Verification context (main-program policy; quarterd just runs
-  // the prompt): evidence the result must carry, and feedback from
+  // Verification context (main-program policy; the executor just
+  // runs the prompt): evidence the result must carry, and feedback from
   // a bounced round the author must address this time.
   const verification = task.verification;
   const feedbackContext =
@@ -515,17 +505,6 @@ export function parseReview(output: string): ReviewReport {
   }
 }
 
-/** Main policy for this round, sent to quarterd to enforce/report. */
-function continuationPolicy(task: Task) {
-  return task.continuation
-    ? {
-        round: task.continuation.round,
-        maxRounds: task.continuation.maxRounds,
-        cancelKey: task.id,
-      }
-    : undefined;
-}
-
 export async function runAdapter(
   config: AppConfig,
   model: ModelConfig,
@@ -535,56 +514,22 @@ export async function runAdapter(
   opts?: { sessionEligible?: boolean },
 ): Promise<RunResult> {
   const prompt = buildPrompt(employee, task);
-  // Remote-host brains (including the host's labeled demo brain) run
-  // on that host's quarterd over the tunnel; offline fails plainly.
-  if (model.remoteHostId) {
-    return remoteHosts.dispatch(model, prompt, {
-      taskId: task.id,
-      phase: task.phase,
-      outward: task.outward,
-      approvalId: task.outward && task.phase === 'execute' ? `task:${task.id}` : undefined,
-      employee: employee.name,
-      continuation: continuationPolicy(task),
-    });
-  }
   if (model.adapter === 'mock') return runMock(employee, task);
   if (model.adapter === 'openai-compatible') return runOpenAiCompatible(config, model, prompt);
-  if (model.adapter === 'remote-host') {
-    return {
-      ok: false,
-      output: '',
-      error:
-        `"${model.name}" is a remote-host brain whose host is no longer registered here. ` +
-        'Connect the host again from the Connect screen, or give this employee a different brain. Nothing was run.',
-    };
-  }
-  // Subscription CLI brains run in quarterd (background daemon), the
-  // same execution path in local-only and remote mode. Main checks
-  // the draft policy and template presence for plain errors first;
-  // quarterd enforces both again at run time.
+  // Subscription CLI brains run through the bundled Paseo daemon.
+  // Draft policy is checked here for a plain error first; the
+  // executor enforces it again with the provider's actual modes.
   if (task.phase === 'draft') {
     const plan = resolveDraftPlan(config, model);
     if (plan.kind === 'blocked') return { ok: false, output: '', error: plan.error };
-  } else {
-    const template = config.adapters[model.adapter];
-    if (!template || !template.command) {
-      return {
-        ok: false,
-        output: '',
-        error: `Adapter ${model.adapter} has no command configured (config.local.json)`,
-      };
-    }
   }
-  // Per-employee session continuity: one employee = one continuing
-  // CLI conversation where the CLI supports resume (Claude Code,
-  // Cursor — flags verified from --help, see shared/session.ts).
-  // Main stores the record on the employee; quarterd applies the
-  // resume flags. Confidential work uses its own slot, never the
-  // ordinary conversation, and the record is bound to this brain +
+  // Per-employee session continuity: one employee = one Paseo agent
+  // per slot (confidential work gets its own background agent, never
+  // the ordinary conversation). The record is bound to brain +
   // department + workspace, so a switch anywhere starts fresh
-  // instead of resuming under new rules. Isolated draft folders are
-  // not session-eligible (a per-task throwaway cwd cannot carry the
-  // employee's conversation into the execute phase).
+  // instead of resuming under new rules. Draft runs never reuse the
+  // session agent (its mode was fixed for normal work); isolated
+  // draft folders are not session-eligible either.
   const slot = sessionSlotFor(task.confidential);
   const binding = {
     brainId: model.id,
@@ -593,45 +538,31 @@ export async function runAdapter(
     departmentId: employee.departmentId,
     cwd,
   };
-  let descriptor: SessionDescriptor | undefined;
+  const sessionEligible =
+    sessionSupported(model.adapter) && opts?.sessionEligible !== false && task.phase !== 'draft';
+  let sessionAgentId: string | null = null;
   let priorRuns = 0;
-  if (sessionSupported(model.adapter) && opts?.sessionEligible !== false) {
+  if (sessionEligible) {
     const existing = matchingSession(employee, slot, binding);
-    if (existing?.unsupported) {
-      // Quarterd already found this setup cannot carry a session;
-      // run one-shot (labeled on the card) until reset/brain switch.
-      descriptor = undefined;
-    } else if (existing) {
+    if (existing && !existing.unsupported) {
       priorRuns = existing.runs;
-      descriptor = {
-        adapter: model.adapter,
-        sessionId: existing.sessionId,
-        established: existing.established,
-      };
-    } else {
-      // Claude ids are minted here (UUID per its --help); Cursor ids
-      // come from quarterd's create-chat and return in the outcome.
-      descriptor = {
-        adapter: model.adapter,
-        sessionId: model.adapter === 'claude-code' ? randomUUID() : null,
-        established: false,
-      };
+      sessionAgentId = existing.sessionId;
     }
   }
-  const result = await localQuarterd.dispatchLocal(config, {
-    brain: model.adapter,
+  paseoExecutor.bind(config);
+  const result = await paseoExecutor.run({
+    adapter: model.adapter,
+    model: model.model ?? '',
     prompt,
-    model: model.model,
-    phase: task.phase,
-    outward: task.outward,
-    approvalId: task.outward && task.phase === 'execute' ? `task:${task.id}` : undefined,
     cwd,
-    employee: employee.name,
+    phase: task.phase,
+    confidential: task.confidential,
+    employeeName: employee.name,
     taskId: task.id,
-    session: descriptor,
-    continuation: continuationPolicy(task),
+    sessionAgentId,
+    sessionEligible,
   });
-  if (descriptor && result.session) {
+  if (sessionEligible && result.session) {
     const outcome = result.session;
     const now = new Date().toISOString();
     employee.cliSessions = { ...(employee.cliSessions ?? {}) };
@@ -657,19 +588,19 @@ export async function runAdapter(
         updatedAt: now,
       };
     }
-    // No outcome (quarterd unreachable / older daemon): keep whatever
-    // record existed; nothing ran, so nothing is claimed.
+    // No outcome (executor unreachable): keep whatever record
+    // existed; nothing ran, so nothing is claimed.
   }
   return result;
 }
 
 /**
- * One planning call for the AI architect: same tool restrictions as an
- * outward draft, because the architect must only propose — a brain with
- * unrestricted tools could edit files or act before the boss approves
- * the preview. Mock never plans (demo honesty is handled by the caller).
- * CLI planning runs in quarterd with its draft restriction; remote-host
- * planning runs on the host's quarterd the same way.
+ * One planning call for the AI architect: same draft restrictions as
+ * an outward draft, because the architect must only propose — a brain
+ * with unrestricted tools could edit files or act before the boss
+ * approves the preview. Mock never plans (demo honesty is handled by
+ * the caller). CLI planning runs as an ephemeral restricted agent in
+ * the Paseo executor.
  */
 export async function runBrainPrompt(
   config: AppConfig,
@@ -677,36 +608,21 @@ export async function runBrainPrompt(
   prompt: string,
   cwd: string,
 ): Promise<RunResult> {
-  if (model.remoteHostId && model.adapter !== 'mock') {
-    return remoteHosts.dispatch(model, prompt, {
-      taskId: 'architect',
-      phase: 'draft',
-      employee: 'AI architect',
-    });
-  }
   if (model.adapter === 'mock') {
     return { ok: false, output: '', error: 'Demo mode cannot make a real plan.' };
   }
   if (model.adapter === 'openai-compatible') return runOpenAiCompatible(config, model, prompt);
-  if (model.adapter === 'remote-host') {
-    return {
-      ok: false,
-      output: '',
-      error: `"${model.name}" belongs to a remote host that is no longer registered here, so it cannot plan.`,
-    };
-  }
   const plan = resolveDraftPlan(config, model);
   if (plan.kind === 'blocked') return { ok: false, output: '', error: plan.error };
-  if (plan.kind === 'template') {
-    return localQuarterd.dispatchLocal(config, {
-      brain: model.adapter,
-      prompt,
-      model: model.model,
-      phase: 'draft',
-      cwd,
-      employee: 'AI architect',
-      taskId: 'architect',
-    });
-  }
-  return { ok: false, output: '', error: `Adapter ${model.adapter} cannot plan safely.` };
+  paseoExecutor.bind(config);
+  return paseoExecutor.run({
+    adapter: model.adapter,
+    model: model.model ?? '',
+    prompt,
+    cwd,
+    phase: 'draft',
+    employeeName: 'AI architect',
+    taskId: 'architect',
+    sessionEligible: false,
+  });
 }

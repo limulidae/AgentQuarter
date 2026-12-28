@@ -1,72 +1,50 @@
 import type { AdapterKind, CliSessionRecord, Employee, EmployeeSessionState, ModelConfig } from './types.js';
 
 /**
- * Per-employee CLI session continuity: one employee = one continuing
- * CLI conversation, where the CLI verifiably supports resuming one.
- *
- * Support was checked against each CLI's own --help on a real machine
- * (2026-12-26), never guessed:
- * - Claude Code 2.1.355: `--session-id <uuid>` ("Use a specific
- *   session ID for the conversation (must be a valid UUID)") creates
- *   the conversation under an id we mint; `-r, --resume [value]`
- *   ("Resume a conversation by session ID or name") continues it.
- * - Cursor (cursor-agent 2026.12.15): `create-chat` ("Create a new
- *   empty chat and return its ID") mints the id; `--resume [chatId]`
- *   ("Select a session to resume") continues it.
- * - Antigravity (agy 1.6.4): `--conversation` / `--resume` resume a
- *   previous conversation by ID, but print mode offers no verified
- *   way to learn the new conversation's ID (no create flag; the
- *   --output-format json schema is not documented in --help), and
- *   picking "the latest conversation" could steal a colleague's.
- *   Honestly one-shot until that changes.
- * - Muse Code: docs say `muse exec --session-id <uuid>` continues a
- *   session, but no verified way to learn a new session's id from
- *   headless output was available when this was written (the CLI was
- *   not installed on the checking machine). Honestly one-shot until
- *   that is verified against the real CLI.
- * - Codex (codex-cli 0.164.0 --help, checked 2026-12-27): `codex
- *   exec resume <id>` continues a thread, and `--json` events carry
- *   the thread_id — but AQ runs the plain-text template so the
- *   AQ_RESULT marker stays readable, and no signed-in dispatch was
- *   available to verify id capture end to end. Honestly one-shot
- *   until that is verified with a real subscription.
- * - GitHub Copilot / Grok Build: docs describe --resume / -r, but
- *   neither CLI was installed on the checking machine and no
- *   verified way to learn a new session's id from headless output
- *   was available. Honestly one-shot.
- * - Gemini CLI / OpenCode: not installed on the checking machine, so
- *   no flag could be verified. Honestly one-shot; do not add resume
- *   flags from memory — re-check --help on a machine that has them.
- * - Demo (mock), API-key (openai-compatible) and remote-host brains
- *   have no local CLI session to resume: one-shot, labeled as such.
+ * Per-employee agent session continuity: one employee = one continuing
+ * Paseo agent per slot (ordinary / confidential), resumed by agent id
+ * through the bundled Paseo daemon (server/paseoExecutor.ts). Every
+ * subscription-CLI adapter gets a session this way — Paseo owns the
+ * provider conversation, so AQ no longer needs per-CLI resume flags.
+ * Demo (mock) and API-key (openai-compatible) brains run in main and
+ * have no agent to resume: one-shot, labeled as such.
  *
  * Division of labour: main owns the per-employee record (stored in
- * the office state file); quarterd owns execution — it receives the
- * session descriptor over local IPC, applies the CLI's resume flags
- * (creating a Cursor chat first when needed), and reports the outcome
- * back. Main never spawns a subscription CLI to manage sessions.
+ * the office state file, bound to brain + department + workspace);
+ * the executor creates/resumes/deletes the Paseo agent and reports
+ * the outcome back. Pre-Paseo session ids (Claude UUIDs, Cursor chat
+ * ids) are invalid here and are cleared by state migration.
  */
 
-export const SESSION_SUPPORTED_ADAPTERS: readonly AdapterKind[] = ['claude-code', 'cursor'];
+export const SESSION_SUPPORTED_ADAPTERS: readonly AdapterKind[] = [
+  'claude-code',
+  'cursor',
+  'antigravity',
+  'gemini',
+  'opencode',
+  'muse-code',
+  'codex',
+  'copilot',
+  'grok',
+];
 
 export function sessionSupported(adapter: AdapterKind): boolean {
   return SESSION_SUPPORTED_ADAPTERS.includes(adapter);
 }
 
-/** What main asks quarterd to run with (local IPC only). */
+/** What main asks the executor to run with. */
 export interface SessionDescriptor {
   adapter: AdapterKind;
-  /** Existing session id, or null when quarterd must establish one
-   *  (Cursor create-chat; Claude ids are minted by main, see below). */
+  /** Existing Paseo agent id, or null when a fresh agent is needed. */
   sessionId: string | null;
-  /** True when the conversation already exists in the CLI. */
+  /** True when the agent already exists in Paseo. */
   established: boolean;
 }
 
-/** What quarterd reports back after the run. */
+/** What the executor reports back after the run. */
 export interface SessionOutcome {
   status: 'active' | 'unsupported' | 'none';
-  /** Session id in use after the run (new Cursor chat id included). */
+  /** Paseo agent id in use after the run. */
   sessionId?: string;
   established?: boolean;
   /** Plain reason when status is 'unsupported'. */
@@ -74,12 +52,9 @@ export interface SessionOutcome {
 }
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{2,199}$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function validSessionId(adapter: AdapterKind, id: unknown): id is string {
-  if (typeof id !== 'string') return false;
-  // Claude Code requires a valid UUID (--session-id help text).
-  return adapter === 'claude-code' ? UUID.test(id) : SESSION_ID.test(id);
+export function validSessionId(_adapter: AdapterKind, id: unknown): id is string {
+  return typeof id === 'string' && SESSION_ID.test(id);
 }
 
 /** A stored record is usable only if every field is the right shape —
@@ -167,7 +142,7 @@ export function employeeSessionState(employee: Employee, models: ModelConfig[]):
   const adapter = brain?.adapter ?? 'mock';
   const confidential = sanitizeSessionRecord(employee.cliSessions?.confidential);
   const confidentialActive = Boolean(confidential?.established && !confidential.unsupported);
-  if (!sessionSupported(adapter) || brain?.remoteHostId) {
+  if (!sessionSupported(adapter)) {
     return { status: 'unsupported', adapter, runs: 0, confidentialActive, updatedAt: null };
   }
   const normal = sanitizeSessionRecord(employee.cliSessions?.normal);

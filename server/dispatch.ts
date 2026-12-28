@@ -32,7 +32,7 @@ import {
   type TaskVerification,
 } from '../shared/verification.js';
 import { demoteServiceVerified, markServiceVerified, missingSpecificModels } from './services.js';
-import { localQuarterd } from './quarterdManager.js';
+import { paseoExecutor } from './paseoExecutor.js';
 import { isDemoMode, isInsideAllowlist, type AppConfig } from './config.js';
 import { resolveCandidates } from './routing.js';
 import {
@@ -234,12 +234,12 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
   }
   // Daily budget guardrail, enforced here in the main program
   // before the task exists and before any runtime (local adapter
-  // or quarterd/remote brain) is handed the work. Counting at
+  // or Paseo-executor brain) is handed the work. Counting at
   // acceptance means queued work already holds its slot, so a
   // burst cannot queue past the cap; a task cancelled before it
   // starts releases the reservation (see cancelTask/passTask).
   // Verification policy snapshot (main-program org settings;
-  // quarterd never sees it): the tier's evidence/reviewer rules are
+  // the executor never sees it): the tier's evidence/reviewer rules are
   // stamped on the task now, so changing settings mid-task cannot
   // weaken a task already in flight. A limited (weaker) brain
   // upgrades any tier to evidence + reviewer — its "complete"
@@ -363,7 +363,7 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
       task.error =
         `Heads-up: ${employee.name}'s only tool-capable runtime(s) (${blockedDraftNames(config, candidates)}) ` +
         'have drafts blocked by default, because their draft tool restriction cannot be guaranteed, so this outward task cannot write a real draft yet. ' +
-        'Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give the employee Claude Code.';
+        'Add the runtime to acknowledgeDraftRisk in config.local.json, or give the employee Claude Code, Codex, or OpenCode.';
     }
   }
   store.state.tasks.unshift(task);
@@ -487,28 +487,14 @@ async function executeRun(entry: QueuedRun): Promise<void> {
 }
 
 /**
- * The round's continuation report. For CLI/remote brains quarterd
- * already parsed AQ_STATUS and counted the round on the host — main
- * uses that verdict (mechanics) and only cleans the marker line for
- * display. API/demo brains run in main, so main parses with the
- * same shared parser. Either way main policy decides what the
- * claim means (next round, budget, verification hold).
+ * The round's continuation report. AQ_STATUS parsing and round
+ * counting live in main (the Paseo executor only runs one prompt and
+ * returns text); main policy decides what the claim means (next
+ * round, budget, verification hold).
  */
-function continuationReport(
-  task: Task,
-  result: { output: string; continuation?: import('../shared/continuation.js').ContinuationVerdict },
-): ContinuationReport {
-  const parsed = parseContinuation(result.output);
-  const verdict = result.continuation;
-  if (!verdict) return parsed;
-  if (task.continuation) task.continuation.hostRoundsRun = verdict.roundsRun;
-  return {
-    status: verdict.status,
-    nextStep: verdict.nextStep,
-    markerFound: verdict.markerFound,
-    invalid: verdict.invalid,
-    cleaned: parsed.cleaned,
-  };
+function continuationReport(task: Task, result: { output: string }): ContinuationReport {
+  void task;
+  return parseContinuation(result.output);
 }
 
 /** Continuation state, created on first use for pre-loop tasks. */
@@ -674,8 +660,8 @@ function settleIncomplete(
  * claim, not proof: when the task's tier (or a limited brain)
  * requires it, the result must carry an Evidence section and a
  * reviewer employee must approve before the task finishes.
- * quarterd is not involved in any of this decision-making — it only
- * executes the author/reviewer runs main queues, exactly like any
+ * The executor is not involved in any of this decision-making — it
+ * only executes the author/reviewer runs main queues, exactly like any
  * other dispatch, so budget caps, the queue, sessions, and cancel
  * all apply to verification rounds too.
  */
@@ -1510,7 +1496,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
       const blocked = blockedDraftNames(config, candidates);
       returnToApproval(
         blocked
-          ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give this employee Claude Code, then approve again \u2014 a real draft will be written first for your approval.`
+          ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Add the runtime to acknowledgeDraftRisk in config.local.json, or give this employee Claude Code, Codex, or OpenCode, then approve again \u2014 a real draft will be written first for your approval.`
           : `Demo mode: ${MOCK_DRAFT_WAITING}`,
         `"${task.title}" cannot execute a pretend demo draft yet; awaiting a fresh approval to write a real draft first`,
       );
@@ -1578,7 +1564,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
   }
 
   // The run is really starting (next stop: the adapter, local or
-  // quarterd/remote). The reservation counted at dispatch is now
+  // Paseo executor). The reservation counted at dispatch is now
   // spent; a task with none (queued before guardrails existed, or
   // approved in an older version) is counted now so usage stays
   // honest — the cap stops the next dispatch, not this one.
@@ -1632,6 +1618,10 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
     }
   };
   for (const [candidateIndex, model] of candidates.entries()) {
+    if (candidateIndex > 0 && task.continuation?.stopRequested) {
+      // Boss cancelled mid-round: no fallback brain may start.
+      break;
+    }
     if (candidateIndex > 0 && !demoMode) {
       // A fallback attempt has not started yet, so current policy —
       // not the policy at run start — decides whether it may run
@@ -1860,7 +1850,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
   }
 
   if (task.continuation?.stopRequested && !outwardExecute) {
-    // The boss cancelled mid-round (quarterd stopped the CLI, or an
+    // The boss cancelled mid-round (the executor stopped the agent, or an
     // API/demo run failed after the stop flag): park honestly with
     // the partial result preserved, never plain "failed".
     const cont = task.continuation;
@@ -2438,7 +2428,7 @@ export function decideApproval(
     task.status = 'awaiting_approval';
     const blocked = blockedDraftNames(config, candidates);
     const waitingError = blocked
-      ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Configure a read-only draftAdapters command or acknowledgeDraftRisk in config.local.json, or give this employee Claude Code, then approve again \u2014 a real draft will be written first for your approval.`
+      ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Add the runtime to acknowledgeDraftRisk in config.local.json, or give this employee Claude Code, Codex, or OpenCode, then approve again \u2014 a real draft will be written first for your approval.`
       : routingError
         ? `Nothing was sent. This draft is pretend (demo), so it will never be executed as written. Fix the setup first (${routingError}), then approve again \u2014 a real draft will be written first for your approval.`
         : `Demo mode: ${MOCK_DRAFT_WAITING}`;
@@ -2592,12 +2582,14 @@ export function cancelTask(store: Store, taskId: string): Task {
         `"${task.title}": boss cancelled during ${isReviewRun(task) ? 'verification review' : `round ${task.continuation.round} of ${task.continuation.maxRounds}`}; the loop stops after this round`,
       );
       store.save();
-      // Mechanics live in quarterd: mark the task cancelled there
-      // (further rounds refused) and stop the current CLI run for
-      // ordinary execute work. Draft/review runs finish first —
-      // main parks the task when they report. API/demo brains run
-      // in main; the stop flag above parks them the same way.
-      void localQuarterd.cancelTask(task.id, !task.outward && !isReviewRun(task)).catch(() => undefined);
+      // Stop the current agent run for ordinary execute work;
+      // draft/review runs finish first — main parks the task when
+      // they report, and the candidate loop refuses fallback runs
+      // once stopRequested is set. API/demo brains run in main; the
+      // stop flag above parks them the same way.
+      if (!task.outward && !isReviewRun(task)) {
+        void paseoExecutor.cancel(task.id).catch(() => undefined);
+      }
       return task;
     }
     throw new Error(

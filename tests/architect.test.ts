@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Store } from '../server/store.js';
@@ -14,6 +14,7 @@ import {
   type ArchitectPlan,
 } from '../server/architect.js';
 import { startTestServer } from './server-harness.js';
+import { stubBrain, stubBrainModel } from './stub-brain.js';
 
 process.env.AQ_MOCK_DELAY_MS = '5';
 
@@ -239,13 +240,6 @@ test('architect: garbage brain output is a plain error, fenced JSON parses', () 
   assert.equal(fenced.reply, 'ok');
 });
 
-function fakeBrain(dir: string, body: string): string {
-  const path = join(dir, 'claude');
-  writeFileSync(path, `#!/bin/sh\n${body}\n`);
-  chmodSync(path, 0o755);
-  return path;
-}
-
 test('architect routes: chat proposes, approve applies, demo stays honest', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'aq-arch-route-'));
   const planJson = JSON.stringify({
@@ -265,10 +259,9 @@ test('architect routes: chat proposes, approve applies, demo stays honest', asyn
       ],
     },
   });
-  const command = fakeBrain(dir, `cat <<'JSON'\n${planJson}\nJSON`);
-  const server = await startTestServer({
-    adapters: { 'claude-code': { command, args: ['-p', '{prompt}', '--model', '{model}'] } },
-  });
+  void dir;
+  const brain = await stubBrain(planJson);
+  const server = await startTestServer();
   try {
     // No joined brain yet: honest noBrain, no fake plan.
     let res = await server.api('/api/architect/chat', {
@@ -280,11 +273,11 @@ test('architect routes: chat proposes, approve applies, demo stays honest', asyn
     assert.equal(body.noBrain, true);
     assert.equal(body.plan, null);
 
-    // Add a custom Claude brain (user-configured, not a seed entry).
+    // Add a custom brain (user-configured, not a seed entry).
     res = await server.api('/api/models', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'My Claude', adapter: 'claude-code', model: '' }),
+      body: JSON.stringify(stubBrainModel(brain.endpoint)),
     });
     assert.equal(res.status, 200);
     const model = (await res.json()) as { id: string };
@@ -321,20 +314,18 @@ test('architect routes: chat proposes, approve applies, demo stays honest', asyn
     assert.ok(!state.departments.some((d) => d.name === 'Media'));
   } finally {
     server.close();
+    await brain.close();
   }
 });
 
 test('architect routes: garbage brain answer changes nothing', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'aq-arch-garbage-'));
-  const command = fakeBrain(dir, 'echo "I would rather not."');
-  const server = await startTestServer({
-    adapters: { 'claude-code': { command, args: ['-p', '{prompt}'] } },
-  });
+  const brain = await stubBrain('I would rather not.');
+  const server = await startTestServer();
   try {
     const res = await server.api('/api/models', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'My Claude', adapter: 'claude-code', model: '' }),
+      body: JSON.stringify(stubBrainModel(brain.endpoint)),
     });
     const model = (await res.json()) as { id: string };
     const chat = await chatAndWait(server, { message: 'rename the company', brainId: model.id });
@@ -343,6 +334,7 @@ test('architect routes: garbage brain answer changes nothing', async () => {
     assert.match(body.error, /Nothing was changed/);
   } finally {
     server.close();
+    await brain.close();
   }
 });
 

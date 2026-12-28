@@ -122,19 +122,14 @@
   border-radius: 999px;
   background: var(--muted);
 }
-.notif-dot.kind-task_done,
-.notif-dot.kind-host_online,
-.notif-dot.kind-host_started,
-.notif-dot.kind-daemon_started {
+.notif-dot.kind-task_done {
   background: var(--accent);
 }
 .notif-dot.kind-task_approval {
   background: var(--gold, #c9a86a);
 }
 .notif-dot.kind-task_error,
-.notif-dot.kind-task_needs_verification,
-.notif-dot.kind-host_offline,
-.notif-dot.kind-daemon_stopped {
+.notif-dot.kind-task_needs_verification {
   background: #c0392b;
 }
 .notif-item-main {

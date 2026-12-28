@@ -9,11 +9,7 @@ export type AdapterKind =
   | 'codex'
   | 'copilot'
   | 'grok'
-  | 'openai-compatible'
-  /** Brain on a registered remote host, run by that host's quarterd
-   *  over the tunnel (see docs/cloud-quarterd.md). Created only by
-   *  connecting a host, never by hand. */
-  | 'remote-host';
+  | 'openai-compatible';
 
 export interface Department {
   id: string;
@@ -36,8 +32,9 @@ export interface Department {
 export type EmployeeStatus = 'idle' | 'working' | 'waiting' | 'error';
 
 /**
- * One employee's continuing CLI conversation ("one employee = one CLI
- * session" where the CLI supports resuming). The id is a credential of
+ * One employee's continuing agent conversation ("one employee = one
+ * Paseo agent" per slot; see server/paseoExecutor.ts). The id is a
+ * credential of
  * sorts — anyone local who knows it could resume that conversation —
  * so it lives only in the saved state file on this computer: it is
  * stripped from the browser push, config export/import, and the AI
@@ -59,14 +56,14 @@ export interface CliSessionRecord {
   departmentId: string;
   /** Working directory the CLI session was created in. */
   cwd: string;
-  /** CLI session/chat id; '' only on an unsupported marker (below). */
+  /** Paseo agent id; '' only on an unsupported marker (below). */
   sessionId: string;
-  /** True once the CLI has actually created the conversation. */
+  /** True once the agent has actually been created in Paseo. */
   established: boolean;
   /**
-   * Set when quarterd found this setup cannot carry a session (custom
-   * command, create-chat refused, …): tasks run one-shot, honestly
-   * labeled, until the boss resets the session or switches brain.
+   * Set when the executor found this setup cannot carry a session:
+   * tasks run one-shot, honestly labeled, until the boss resets the
+   * session or switches brain.
    */
   unsupported?: boolean;
   /** Runs that used (or tried to establish) this session. */
@@ -114,10 +111,11 @@ export interface Employee {
    */
   dailyTaskCap?: number;
   /**
-   * Continuing CLI sessions, one ordinary + one confidential, so the
-   * employee remembers earlier tasks where their CLI supports resume
-   * (Claude Code, Cursor). Absent until the first supported run, and
-   * absent in state files written before sessions existed.
+   * Continuing agent sessions (Paseo agent ids), one ordinary + one
+   * confidential, so the employee remembers earlier tasks. Absent
+   * until the first CLI-brain run, and absent in older state files
+   * (pre-Paseo session ids are cleared by migration — they name
+   * conversations the new executor cannot resume).
    */
   cliSessions?: { normal?: CliSessionRecord; confidential?: CliSessionRecord };
   /**
@@ -142,10 +140,6 @@ export interface ModelConfig {
   endpoint?: string;
   /** Name of the environment variable holding the API key; never the key itself. */
   apiKeyEnv?: string;
-  /** Remote-host brains only: the registered host record id. */
-  remoteHostId?: string;
-  /** Remote-host brains only: brain id that host's quarterd offered. */
-  remoteBrainId?: string;
   /**
    * Boss-marked weaker brain. Its "complete" report is never trusted
    * alone: when the verification policy is on, work that ran on a
@@ -272,9 +266,9 @@ export interface TaskContinuation {
   /** Finished rounds, oldest first (bounded by the round cap). */
   rounds: ContinuationRound[];
   /**
-   * Rounds quarterd reports having executed for this task on the
-   * host (its own count, cross-checked against main's budget
-   * ledger). Absent for API/demo brains that run in main.
+   * Rounds the executor reports having executed for this task
+   * (cross-checked against main's budget ledger). Absent in current
+   * builds: continuation parsing/counting lives in main.
    */
   hostRoundsRun?: number;
   /**
@@ -454,7 +448,7 @@ export interface OfficeState {
   defaultMaxRounds?: number;
   /**
    * Verification rules (task tiers, evidence, reviewer assignment),
-   * set in Organization settings — main-program policy; quarterd
+   * set in Organization settings — main-program policy; the executor
    * never sees it. Absent = defaults (routine ungated, important /
    * critical gated). See shared/verification.ts.
    */

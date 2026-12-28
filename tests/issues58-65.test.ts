@@ -30,7 +30,6 @@ function makeWorld(): { store: Store; config: AppConfig; dir: string } {
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
@@ -242,8 +241,8 @@ test('#60 added services probe in parallel, not one slow CLI after another', asy
   assert.equal(report.services.find((s) => s.id === 'claude-code')!.account?.email, 'a@example.com');
   assert.equal(report.services.find((s) => s.id === 'grok')!.account?.email, 'a@example.com');
   // Sequential probing would take ~6s+ (version+account+models per
-  // service, one service after the other, plus quarterd start);
-  // parallel probing through quarterd stays well under that.
+  // service, one service after the other);
+  // parallel in-main probing stays well under that.
   assert.ok(elapsed < 4500, `status took ${elapsed}ms — probing is not parallel`);
 });
 
@@ -253,11 +252,13 @@ test('#62 setup status reports which adapters may write a real draft', () => {
   assert.ok(status.draftCapableAdapters.includes('claude-code'));
   assert.ok(status.draftCapableAdapters.includes('cursor'));
   assert.ok(status.draftCapableAdapters.includes('openai-compatible'));
-  assert.ok(!status.draftCapableAdapters.includes('antigravity'));
-  assert.ok(!status.draftCapableAdapters.includes('gemini'));
-  assert.ok(!status.draftCapableAdapters.includes('opencode'));
-  config.draftRiskAcknowledged = ['gemini'];
-  assert.ok(setupStatus(config, store.state).draftCapableAdapters.includes('gemini'));
+  // Paseo executor: every CLI adapter may draft — Claude/Codex/
+  // OpenCode via named restrictions, the rest only when the
+  // provider lists a plan/strict mode (checked at run time, blocked
+  // plainly otherwise).
+  for (const adapter of ['antigravity', 'gemini', 'opencode', 'codex', 'copilot', 'grok']) {
+    assert.ok(status.draftCapableAdapters.includes(adapter as never), adapter);
+  }
 });
 
 test('#63 floorOverrides patch replaces the whole map, {} clears', () => {

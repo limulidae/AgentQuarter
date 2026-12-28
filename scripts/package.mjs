@@ -120,7 +120,14 @@ async function fetchNodeRuntime() {
 
 /** Production modules the server actually imports, with their closure. */
 function copyServerModules(destModules) {
-  const wanted = ['fastify', '@fastify/static', '@fastify/websocket', 'cross-spawn'];
+  const wanted = [
+    'fastify',
+    '@fastify/static',
+    '@fastify/websocket',
+    'cross-spawn',
+    '@getpaseo/cli',
+    '@getpaseo/client',
+  ];
   const seen = new Set();
   const queue = [...wanted];
   while (queue.length > 0) {
@@ -135,6 +142,23 @@ function copyServerModules(destModules) {
     });
     const manifest = JSON.parse(readFileSync(join(src, 'package.json'), 'utf8'));
     for (const dep of Object.keys(manifest.dependencies ?? {})) queue.push(dep);
+    // Optional deps carry the platform binaries (Claude Agent SDK,
+    // esbuild, sherpa-onnx): copy the ones npm installed for this
+    // machine when they match the package target; a build machine
+    // for another OS simply will not have them installed, and the
+    // release CI builds each target on its own OS.
+    for (const dep of Object.keys(manifest.optionalDependencies ?? {})) {
+      if (!existsSync(join(root, 'node_modules', dep))) continue;
+      const platformTag =
+        dep.match(/-(win32|win|darwin|linux)-(x64|arm64|ia32)(-|$)/) ??
+        dep.match(/\/(win32|darwin|linux)-(x64|arm64|ia32)$/);
+      if (platformTag) {
+        const wantPlatform = targetName.startsWith('win') ? ['win32', 'win'] : [targetName.split('-')[0]];
+        const wantArch = targetName.split('-')[1];
+        if (!wantPlatform.includes(platformTag[1]) || platformTag[2] !== wantArch) continue;
+      }
+      queue.push(dep);
+    }
   }
   return [...seen];
 }
@@ -344,7 +368,11 @@ Agent Quarter ${version} — 從這裡開始
 }
 
 async function main() {
-  for (const required of ['dist/index.html', 'dist-server/server/index.js', 'dist-server/quarterd/main.js']) {
+  for (const required of [
+    'dist/index.html',
+    'dist-server/server/index.js',
+    'node_modules/@getpaseo/cli/bin/paseo',
+  ]) {
     if (!existsSync(join(root, required))) {
       throw new Error(`${required} missing; run npm run build first.`);
     }
@@ -368,9 +396,9 @@ async function main() {
   cpSync(join(root, 'scripts', 'launcher.mjs'), join(payload, 'launcher.mjs'));
   cpSync(join(root, 'dist'), join(payload, 'app', 'dist'), { recursive: true });
   mkdirSync(join(payload, 'app', 'dist-server'), { recursive: true });
-  // Main and quarterd ship together at the same version: the office
-  // supervises the daemon from dist-server/quarterd at runtime.
-  for (const part of ['server', 'shared', 'quarterd']) {
+  // The bundled Paseo daemon ships in node_modules (copyServerModules
+  // closure below); the office supervises it at runtime.
+  for (const part of ['server', 'shared']) {
     cpSync(join(root, 'dist-server', part), join(payload, 'app', 'dist-server', part), {
       recursive: true,
     });
@@ -381,6 +409,17 @@ async function main() {
   );
   const modules = copyServerModules(join(payload, 'app', 'node_modules'));
   cpSync(join(root, 'LICENSE'), join(stage, 'LICENSE.txt'));
+  // Paseo is Apache-2.0: ship its license + attribution with the bundle.
+  const paseoLicense = join(root, 'node_modules', '@getpaseo', 'cli', 'LICENSE');
+  if (existsSync(paseoLicense)) {
+    cpSync(paseoLicense, join(stage, 'PASEO-LICENSE.txt'));
+    writeFileSync(
+      join(stage, 'THIRD-PARTY-NOTICES.txt'),
+      'Agent Quarter bundles Paseo (@getpaseo/cli and @getpaseo/client, ' +
+        'https://github.com/getpaseo/paseo), licensed under the Apache ' +
+        'License 2.0. See PASEO-LICENSE.txt for the full text.\n',
+    );
+  }
   writeLaunchers(stage);
   if (targetName.startsWith('win')) buildWindowsExe(stage);
   writeReadme(stage);

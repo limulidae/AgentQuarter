@@ -147,7 +147,8 @@ export interface ServiceDef {
   baseUrl?: string;
   defaultModel?: string;
   modelSuggestions?: string[];
-  /** Outward tasks need extra settings for this service (draft blocked). */
+  /** Draft restriction is this program's plan/read-only mode (best-effort);
+   *  cards say so, and drafts block if no such mode exists. */
   outwardNeedsSetup?: boolean;
 }
 

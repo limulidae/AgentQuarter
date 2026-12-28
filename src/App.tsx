@@ -4429,8 +4429,8 @@ const EMPLOYEE_PAGE_SIZE = 10;
 
 /**
  * Verification rules card (Organization settings): per-tier evidence
- * and reviewer requirements. Main-program policy only — quarterd
- * never sees it; it just executes the runs main queues.
+ * and reviewer requirements. Main-program policy only — the
+ * executor never sees it; it just runs what main queues.
  */
 function VerificationSettings({ state, run }: { state: OfficeState; run: RunFn }) {
   const t = useT();

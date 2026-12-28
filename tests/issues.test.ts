@@ -18,6 +18,7 @@ import { applyTemplate, resolveSetupInput, saveSetup, setupStatus } from '../ser
 import { hasExistingData, seedState } from '../server/seed.js';
 import { normalizeLoadedState, Store } from '../server/store.js';
 import type { Task } from '../shared/types.js';
+import { installFakeExecutor } from './fake-executor.js';
 
 function makeWorld(setup: AppConfig['setup'] = null): { store: Store; config: AppConfig } {
   const dataDir = mkdtempSync(join(tmpdir(), 'aq-issues-'));
@@ -35,7 +36,6 @@ function makeWorld(setup: AppConfig['setup'] = null): { store: Store; config: Ap
         timeoutMs: 5000,
       },
     },
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
@@ -249,14 +249,16 @@ test('#20 chat-only default with CLI fallback executes via the CLI (nothing atte
   apiModel.internal = false;
   employee.defaultModelId = apiModel.id;
   employee.allowedModelIds = store.state.models.map((m) => m.id);
-  // Grok adapter in makeWorld prints "second model ran" (exit 0, no
-  // AQ_RESULT marker) — reaching it proves the tool-less default was
-  // skipped before anything ran.
+  // Fake executor answers "second model ran" (no AQ_RESULT marker) —
+  // reaching it proves the tool-less default was skipped before
+  // anything ran.
+  const fake = installFakeExecutor(() => 'second model ran');
   employee.fallbackModelIds = ['grok'];
   decideApproval(store, config, task.id, true);
   await waitFor(task, ['needs_verification', 'done', 'failed', 'awaiting_approval']);
   assert.equal(task.status, 'needs_verification');
   assert.ok(String(task.result ?? '').includes('second model ran'));
+  fake.restore();
 });
 
 test('#20 approve again: needs_verification task gets a fresh pending approval', async () => {
@@ -536,22 +538,11 @@ test('#26 pretend demo draft is never executed; approving writes a real draft fi
   employee.defaultModelId = 'claude-sonnet';
   employee.allowedModelIds = store.state.models.map((m) => m.id);
   employee.fallbackModelIds = [];
-  config.draftAdapters = {
-    'claude-code': {
-      command: process.execPath,
-      args: ['-e', 'console.log("REAL DRAFT TEXT")'],
-      timeoutMs: 5000,
-    },
-  };
-  config.adapters['claude-code'] = {
-    command: process.execPath,
-    args: [
-      '-e',
-      'console.log(process.argv.slice(1).join(" ")); console.log(\'AQ_RESULT: {"performed": true, "evidence": "test"}\')',
-      '{prompt}',
-    ],
-    timeoutMs: 5000,
-  };
+  const fake = installFakeExecutor((input) =>
+    input.phase === 'draft'
+      ? 'REAL DRAFT TEXT'
+      : `${input.prompt}\nAQ_RESULT: {"performed": true, "evidence": "test"}`,
+  );
   // Approving again must write a real draft, not execute the mock one.
   decideApproval(store, config, task.id, true);
   await waitForDraft(task);
@@ -566,6 +557,7 @@ test('#26 pretend demo draft is never executed; approving writes a real draft fi
   assert.ok(String(task.result).includes('REAL DRAFT TEXT'));
   assert.ok(!String(task.result).includes('[Mock draft]'), 'mock draft never reached the runtime');
   assert.equal(task.executeAttempted, true);
+  fake.restore();
 });
 
 test('#26 queued execute with a mock draft is converted to a real draft phase', async () => {
@@ -585,13 +577,7 @@ test('#26 queued execute with a mock draft is converted to a real draft phase', 
   employee.defaultModelId = 'claude-sonnet';
   employee.allowedModelIds = store.state.models.map((m) => m.id);
   employee.fallbackModelIds = [];
-  config.draftAdapters = {
-    'claude-code': {
-      command: process.execPath,
-      args: ['-e', 'console.log("REAL DRAFT TEXT")'],
-      timeoutMs: 5000,
-    },
-  };
+  const fake = installFakeExecutor(() => 'REAL DRAFT TEXT');
   for (const a of store.state.approvals) if (a.taskId === task.id) a.status = 'approved';
   task.phase = 'execute';
   task.status = 'queued';
@@ -600,6 +586,7 @@ test('#26 queued execute with a mock draft is converted to a real draft phase', 
   assert.equal(task.draftIsMock, false);
   assert.ok(String(task.draft).includes('REAL DRAFT TEXT'));
   assert.equal(task.executeAttempted, false);
+  fake.restore();
 });
 
 test('#27 restart during execute needs verification; queued approved waits again', () => {
@@ -685,25 +672,34 @@ test('#28 rejecting after an execute attempt does not claim nothing happened', a
   assert.ok(freshEntry.detail.includes('no outward action taken'));
 });
 
-test('#29 outward task warns at creation when only draft-blocked runtimes exist', async () => {
+test('#29 outward draft on a mode-required runtime is blocked plainly when no plan mode exists', async () => {
   const { store, config } = makeWorld();
   const employee = store.state.employees.find((e) => e.defaultModelId === 'mock')!;
   employee.defaultModelId = 'antigravity';
   employee.allowedModelIds = store.state.models.map((m) => m.id);
   employee.fallbackModelIds = [];
-  const task = createTask(store, config, {
-    title: 'send mail',
-    prompt: 'mail',
-    employeeId: employee.id,
-    outward: true,
-  });
-  // Warning is present immediately at creation, before the draft fails.
-  assert.ok(String(task.error).includes('drafts blocked by default'), String(task.error));
-  assert.ok(String(task.error).includes('Antigravity'));
-  assert.ok(String(task.error).includes('give the employee Claude Code'));
-  await waitFor(task, ['failed', 'awaiting_approval']);
-  assert.equal(task.status, 'failed');
-  assert.ok(String(task.error).includes('Draft phase blocked for antigravity'));
+  // The executor checks the provider's listed modes at run time; with
+  // no plan/strict mode it refuses the draft before anything runs.
+  const fake = installFakeExecutor(() => ({
+    ok: false,
+    output: '',
+    error:
+      'Draft phase blocked for antigravity: the provider lists no plan/strict mode, so an outward-action draft could act before your approval. Nothing ran.',
+  }));
+  try {
+    const task = createTask(store, config, {
+      title: 'send mail',
+      prompt: 'mail',
+      employeeId: employee.id,
+      outward: true,
+    });
+    await waitFor(task, ['failed', 'awaiting_approval']);
+    assert.equal(task.status, 'failed');
+    assert.ok(String(task.error).includes('Draft phase blocked for antigravity'));
+    assert.equal(task.executeAttempted, false);
+  } finally {
+    fake.restore();
+  }
 });
 
 test('#29 chat-only warning no longer suggests Antigravity; CLI fallback clears blocked warning', async () => {
@@ -725,13 +721,11 @@ test('#29 chat-only warning no longer suggests Antigravity; CLI fallback clears 
   assert.ok(String(chatTask.error).includes('Claude Code or Grok Build'), String(chatTask.error));
   assert.ok(!String(chatTask.error).includes('Antigravity'));
   await waitFor(chatTask, ['failed', 'awaiting_approval']);
-  // Antigravity default with a Grok Build fallback + configured draft adapter, so
-  // no blocked warning at creation.
+  // Antigravity default with a Grok Build fallback: no blocked
+  // warning at creation (mode check happens in the executor).
   employee.defaultModelId = 'antigravity';
   employee.fallbackModelIds = ['grok'];
-  config.draftAdapters = {
-    grok: { command: process.execPath, args: ['-e', 'console.log("REAL DRAFT")'], timeoutMs: 5000 },
-  };
+  const fake = installFakeExecutor(() => 'REAL DRAFT');
   const okTask = createTask(store, config, {
     title: 'comment on PR',
     prompt: 'comment',
@@ -742,9 +736,10 @@ test('#29 chat-only warning no longer suggests Antigravity; CLI fallback clears 
   await waitFor(okTask, ['awaiting_approval', 'failed']);
   assert.equal(okTask.status, 'awaiting_approval');
   assert.equal(okTask.draftIsMock, false);
+  fake.restore();
 });
 
-test('#29 wizard/cards note outward tasks need extra settings for blocked CLIs', () => {
+test('#29 wizard/cards note draft restrictions are best-effort for plan-mode CLIs', () => {
   const catalog = readFileSync(join(process.cwd(), 'shared/services.ts'), 'utf8');
   for (const id of ['antigravity', 'gemini-cli', 'opencode']) {
     const block = catalog.slice(catalog.indexOf(`id: '${id}'`), catalog.indexOf(`id: '${id}'`) + 900);
@@ -757,6 +752,6 @@ test('#29 wizard/cards note outward tasks need extra settings for blocked CLIs',
   const i18n =
     readFileSync(join(process.cwd(), 'src/i18n.ts'), 'utf8') +
     readFileSync(join(process.cwd(), 'src/i18n-zh.ts'), 'utf8');
-  assert.ok(i18n.includes('outward tasks (send/comment) need extra settings'));
-  assert.ok(i18n.includes('對外任務（寄信／留言）需額外設定'));
+  assert.ok(i18n.includes('best-effort, not a sandbox'));
+  assert.ok(i18n.includes('盡力而為，不是沙箱'));
 });

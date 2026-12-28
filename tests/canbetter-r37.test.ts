@@ -79,15 +79,14 @@ process.env.AQ_MOCK_DELAY_MS = '5';
 import { createTask } from '../server/dispatch.js';
 import { Store } from '../server/store.js';
 import type { AppConfig } from '../server/config.js';
-import { parseQuarterdTask } from '../quarterd/protocol.js';
+import { modelNameError } from '../shared/modelName.js';
 import { startTestServer } from './server-harness.js';
 
-test('quarterd tunnel refuses flag-shaped model names', () => {
-  const base = { type: 'task', taskId: 't1', brain: 'claude-code', prompt: 'hi' };
-  assert.ok(parseQuarterdTask({ ...base, model: 'claude-sonnet-4-5' }));
-  assert.equal(parseQuarterdTask({ ...base, model: '--dangerously-skip-permissions' }), null);
-  assert.equal(parseQuarterdTask({ ...base, model: '  --model' }), null);
-  assert.equal(parseQuarterdTask({ ...base, model: 'bad\nname' }), null);
+test('flag-shaped model names are refused', () => {
+  assert.equal(modelNameError('claude-sonnet-4-5'), null);
+  assert.ok(modelNameError('--dangerously-skip-permissions'));
+  assert.ok(modelNameError('  --model'));
+  assert.ok(modelNameError('bad\nname'));
 });
 
 test('paired device cannot restructure org, weaken policy, or override budget', async () => {
@@ -146,7 +145,6 @@ test('a mock reviewer cannot verify real work; the gate parks honestly', async (
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftAdapters: {},
     draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],

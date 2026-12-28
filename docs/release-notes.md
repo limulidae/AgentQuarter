@@ -6,10 +6,10 @@ workflow uses this file as the GitHub Release body. -->
 
 Pick the file for your computer, unzip it, and double-click:
 
-- **Windows:** `AgentQuarter-0.3.3-win-x64.zip` → double-click `Agent Quarter.exe`
-- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.3.3-darwin-arm64.zip` → double-click `Agent Quarter.app`
-- **Mac (Intel):** `AgentQuarter-0.3.3-darwin-x64.zip` → double-click `Agent Quarter.app`
-- **Linux:** `AgentQuarter-0.3.3-linux-x64.tar.gz` → double-click `Agent Quarter`
+- **Windows:** `AgentQuarter-0.4.0-win-x64.zip` → double-click `Agent Quarter.exe`
+- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.4.0-darwin-arm64.zip` → double-click `Agent Quarter.app`
+- **Mac (Intel):** `AgentQuarter-0.4.0-darwin-x64.zip` → double-click `Agent Quarter.app`
+- **Linux:** `AgentQuarter-0.4.0-linux-x64.tar.gz` → double-click `Agent Quarter`
 
 Debian/Ubuntu (amd64) users can install with apt instead —
 our own signed repository, upgrades via `apt upgrade`:
@@ -66,11 +66,27 @@ beside it are named instead of guessed; copy the one you want
 folder yourself. Delete the old folder only once the office
 opens with your company.
 
-## What's new in 0.3.3
+## What's new in 0.4.0
 
-- **More AI services in the catalog**: Muse Code and the Meta
-  Model API, Codex (ChatGPT subscription), GitHub Copilot,
-  Grok Build (xAI), and the Llama API. Muse Code runs with
-  Contributor mode off, so your content is not used to train
-  Meta models. New services show as unverified until a real
-  task proves them on your computer.
+- **Subscriptions now run through Paseo.** Agent Quarter bundles
+  Paseo 0.22.4 (Apache-2.0 — thank you to its authors) and runs its
+  daemon on this computer only: isolated home, loopback only,
+  generated password, remote relay off by default. Your sign-ins
+  never leave this computer. The devices drawer shows the
+  executor's status and version, with a restart button.
+- **Every subscription employee keeps a continuing session**, and
+  drafts run on a fresh single-use agent under each program's
+  read-only/plan restrictions. Honest limit: that restriction is
+  best-effort — it depends on each program honoring its own
+  read-only mode, so drafts are labeled as such in the app. A
+  program with no read-only mode has drafts blocked unless you
+  explicitly accept the risk in local config.
+- **Remote use is Paseo relay pairing**, off by default and only
+  switchable from this computer, with a plain warning first: a
+  paired device gets full control of this computer's AI, and
+  switching relay off revokes pairing at once.
+- **Upgrading from 0.3.x migrates automatically** (backup first).
+  Employees that used a remote-host brain fall back to the demo
+  brain with an audit note — remote-host brains and the old
+  background daemon are removed. Services, keys, and setup carry
+  over. Downgrading means restoring the pre-upgrade backup.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCommand, resolveDraftPlan, runCli } from '../server/adapters.js';
+import { buildCommand, resolveDraftPlan } from '../server/adapters.js';
 import type { AppConfig } from '../server/config.js';
 import type { ModelConfig } from '../shared/types.js';
 import { isInsideAllowlist } from '../server/config.js';
@@ -35,7 +35,6 @@ const baseConfig = {
   dataDir: '/tmp',
   workspaces: [],
   adapters: {},
-  draftAdapters: {},
   draftRiskAcknowledged: [],
   draftUseEmployeeWorkspace: false,
   allowedHosts: [],
@@ -55,69 +54,40 @@ test('draft plan: mock/openai-compatible have no tools', () => {
   assert.equal(resolveDraftPlan(baseConfig, modelOf('openai-compatible')).kind, 'no-tools');
 });
 
-test('draft plan: claude/cursor use built-in tool-restricted templates', () => {
+test('draft plan: claude/codex/opencode restricted; mode-required adapters checked at run time', () => {
   const claude = resolveDraftPlan(baseConfig, modelOf('claude-code'));
-  assert.equal(claude.kind, 'template');
-  if (claude.kind === 'template') {
-    const args = claude.template.args;
-    assert.ok(args.includes('--tools'));
-    assert.ok(args.includes('--strict-mcp-config'));
-    // #25: plan mode lets Claude Code's classifier approve Bash commands
-    // outside the allowlist, and loaded settings add allow rules/hooks.
-    // dontAsk + no setting sources make the draft allowlist the limit.
-    assert.equal(args[args.indexOf('--permission-mode') + 1], 'dontAsk');
-    assert.ok(!args.includes('plan'));
-    assert.equal(args[args.indexOf('--setting-sources') + 1], '');
+  assert.equal(claude.kind, 'restricted');
+  if (claude.kind === 'restricted') {
+    assert.equal(claude.policy.modeId, 'plan');
+    assert.equal(claude.policy.toolPolicy.unmatched, 'deny');
+    assert.deepEqual(
+      claude.policy.toolPolicy.preapproved.map((t) => t.name),
+      ['Read', 'Grep', 'Glob'],
+    );
+    const denied = claude.policy.options?.disallowedTools as string[];
+    for (const tool of ['Edit', 'Write', 'Bash', 'WebFetch', 'WebSearch']) {
+      assert.ok(denied.includes(tool), `${tool} disallowed`);
+    }
   }
-  const cursor = resolveDraftPlan(baseConfig, modelOf('cursor'));
-  assert.equal(cursor.kind, 'template');
-  if (cursor.kind === 'template') assert.ok(cursor.template.args.includes('ask'));
-});
-
-test('claude draft template reaches the child process with empty --setting-sources and dontAsk', async () => {
-  const plan = resolveDraftPlan(baseConfig, modelOf('claude-code'));
-  assert.equal(plan.kind, 'template');
-  if (plan.kind !== 'template') return;
-  // Run the real template argv through runCli with a stand-in command that
-  // prints its argv, proving the empty-string argument is not dropped or
-  // merged on the way to the child process.
-  const result = await runCli(
-    {
-      command: process.execPath,
-      args: ['-e', 'console.log(JSON.stringify(process.argv.slice(1)))', '--', ...plan.template.args],
-      timeoutMs: 10_000,
-    },
-    { prompt: 'draft it', model: 'opus', cwd: process.cwd(), employee: 'Finn' },
-  );
-  assert.ok(result.ok, result.error ?? 'runCli failed');
-  const argv = JSON.parse(result.output) as string[];
-  assert.equal(argv[argv.indexOf('--setting-sources') + 1], '');
-  assert.equal(argv[argv.indexOf('--permission-mode') + 1], 'dontAsk');
-});
-
-test('draft plan: antigravity/gemini/opencode blocked by default, unblocked by config or acknowledgement', () => {
-  // Antigravity allow rules take precedence in every mode, plan included,
-  // so --mode plan --sandbox cannot guarantee a read-only draft (#25).
-  for (const kind of ['antigravity', 'gemini', 'opencode'] as const) {
-    const blocked = resolveDraftPlan(baseConfig, modelOf(kind));
-    assert.equal(blocked.kind, 'blocked');
-    if (blocked.kind === 'blocked') assert.ok(blocked.error.includes('Draft phase blocked'));
+  const codex = resolveDraftPlan(baseConfig, modelOf('codex'));
+  assert.equal(codex.kind, 'restricted');
+  if (codex.kind === 'restricted') {
+    assert.equal(codex.policy.options?.sandbox_mode, 'read-only');
+    assert.equal(codex.policy.options?.web_search, 'disabled');
   }
-  const configured: AppConfig = {
-    ...baseConfig,
-    draftAdapters: {
-      opencode: { command: 'opencode', args: ['run', '{prompt}', '--agent', 'plan'], timeoutMs: 1000 },
-    },
-  };
-  assert.equal(resolveDraftPlan(configured, modelOf('opencode')).kind, 'template');
+  const opencode = resolveDraftPlan(baseConfig, modelOf('opencode'));
+  assert.equal(opencode.kind, 'restricted');
+  if (opencode.kind === 'restricted') assert.equal(opencode.policy.modeId, 'plan');
+  // Antigravity/gemini/cursor(grok): restricted only when the
+  // provider lists a plan/strict mode — enforced in the executor.
+  for (const kind of ['antigravity', 'gemini', 'cursor'] as const) {
+    assert.equal(resolveDraftPlan(baseConfig, modelOf(kind)).kind, 'restricted', kind);
+  }
   const acked: AppConfig = {
     ...baseConfig,
-    adapters: { gemini: { command: 'gemini', args: ['-p', '{prompt}'], timeoutMs: 1000 } },
     draftRiskAcknowledged: ['gemini'],
   };
-  const plan = resolveDraftPlan(acked, modelOf('gemini'));
-  assert.equal(plan.kind, 'template');
-  if (plan.kind === 'template') assert.equal(plan.source, 'acknowledged');
+  assert.equal(resolveDraftPlan(acked, modelOf('gemini')).kind, 'acknowledged');
 });
 
 test('buildCommand preserves $ patterns and literal placeholders in the prompt verbatim', () => {
@@ -129,18 +99,14 @@ test('buildCommand preserves $ patterns and literal placeholders in the prompt v
   assert.deepEqual(r.args, ['-p', draft, '--model', 'gpt-x']);
 });
 
-test('claude draft template has read-only tools, no write/outward tools', async () => {
+test('claude draft policy has read-only tools, no write/outward tools', async () => {
   const { parseExecuteReport } = await import('../server/adapters.js');
   const plan = resolveDraftPlan(baseConfig, modelOf('claude-code'));
-  assert.equal(plan.kind, 'template');
-  if (plan.kind === 'template') {
-    const args = plan.template.args;
-    assert.equal(args[args.indexOf('--tools') + 1], 'Read,Grep,Glob,Bash');
-    assert.ok(args.includes('Bash(gh pr view *)'));
-    assert.ok(args.includes('Bash(gh pr diff *)'));
-    const allowed = args.slice(args.indexOf('--allowedTools') + 1, args.indexOf('--disallowedTools'));
+  assert.equal(plan.kind, 'restricted');
+  if (plan.kind === 'restricted') {
+    const allowed = plan.policy.toolPolicy.preapproved.map((t) => t.name);
     assert.ok(!allowed.includes('Edit') && !allowed.includes('Write') && !allowed.includes('WebFetch'));
-    assert.ok(args.includes('--strict-mcp-config'));
+    assert.ok(!allowed.includes('Bash'));
   }
   assert.deepEqual(parseExecuteReport('done\nAQ_RESULT: {"performed": true, "evidence": "https://x/1"}'), {
     performed: true,
