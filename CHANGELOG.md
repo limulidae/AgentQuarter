@@ -6,6 +6,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
+### Fixed
+
+- **Packages are a sane size again, and the apt repository
+  works.** The first 0.4.0 packages accidentally bundled parts of
+  the Paseo dependency tree the office never runs — most notably
+  a ~310 MB copy of the Claude Code binary (Paseo uses the
+  `claude` you already installed and signed in to), plus local
+  speech-transcription and build-time tools. Downloads drop from
+  280-440 MB to roughly 70-100 MB, and the .deb fits the apt
+  repository again. No behavior change.
+- **Windows one-line install unpacks faster** (uses the built-in
+  tar when available instead of the much slower Expand-Archive).
+
 ## [0.4.0] - 2026-12-28
 
 ### Changed

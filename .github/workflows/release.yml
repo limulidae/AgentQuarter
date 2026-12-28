@@ -125,6 +125,21 @@ jobs:
       - name: Build the .deb (Linux)
         if: matrix.target == 'linux-x64'
         run: node scripts/package-deb.mjs
+      - name: Guard package sizes (apt repo file limit)
+        if: matrix.target == 'linux-x64'
+        shell: bash
+        run: |
+          # The apt repository lives in a git branch, so the .deb
+          # must stay under GitHub's 100 MB per-file limit. The
+          # first 0.4.0 build was 342 MB and apt publishing failed
+          # after the release was already out; fail here instead.
+          deb="$(ls release/agent-quarter_*_amd64.deb)"
+          size="$(stat -c%s "$deb")"
+          echo "$deb: $size bytes"
+          if [ "$size" -ge 100000000 ]; then
+            echo "::error::$deb is $size bytes, over the 100 MB apt-repo limit; prune the package closure (scripts/package.mjs PRUNED_MODULES)."
+            exit 1
+          fi
       - name: Verify .deb through a real apt repository (Linux)
         if: matrix.target == 'linux-x64'
         shell: bash

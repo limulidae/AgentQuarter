@@ -103,3 +103,23 @@ test('release workflow packages every OS on tag and smoke-tests natively', () =>
   assert.match(notes, /SmartScreen/);
   assert.match(notes, /Upgrading/);
 });
+
+test('package closure prunes what the office never runs; .deb size is guarded', () => {
+  // 0.4.0 shipped 280-440 MB packages: the closure copied the
+  // Claude Agent SDK's ~310 MB platform binary (Paseo uses the
+  // user's installed `claude`), speech transcription, and build
+  // tools. The .deb then exceeded GitHub's 100 MB file limit and
+  // apt publishing failed after the release was already out.
+  const pack = read('scripts/package.mjs');
+  assert.match(pack, /PRUNED_MODULES/);
+  assert.match(pack, /claude-agent-sdk-\(linux\|darwin\|win32\)-/);
+  assert.match(pack, /sherpa-onnx/);
+  const wf = read('.github/workflows/release.yml');
+  assert.match(wf, /Guard package sizes/);
+  assert.match(wf, /100000000/);
+  // Windows one-liner unpacks with the built-in tar when present;
+  // Expand-Archive on thousands of small files took ~20 minutes.
+  const ps1 = read('site/install.ps1');
+  assert.match(ps1, /System32\\tar\.exe/);
+  assert.match(ps1, /Expand-Archive/);
+});

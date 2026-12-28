@@ -118,6 +118,26 @@ async function fetchNodeRuntime() {
   return { bin, license: join(extractDir, 'LICENSE') };
 }
 
+/**
+ * Closure members the office never runs, pruned to keep packages
+ * downloadable (the unpruned 0.4.0 .deb was 342 MB, over GitHub's
+ * 100 MB file limit for the apt repository):
+ * - The Claude Agent SDK's per-platform binary packages (~310 MB):
+ *   Paseo resolves the user's own installed `claude` from PATH for
+ *   sessions, so the bundled copy would never be executed.
+ * - sherpa-onnx: Paseo's local speech transcription; the office
+ *   has no voice input.
+ * - esbuild / typescript: build-time tools of bundled packages,
+ *   not runtime imports of the daemon's agent paths.
+ */
+const PRUNED_MODULES = [
+  /^@anthropic-ai\/claude-agent-sdk-(linux|darwin|win32)-/,
+  /^sherpa-onnx(-|$)/,
+  /^@esbuild\//,
+  /^esbuild$/,
+  /^typescript$/,
+];
+
 /** Production modules the server actually imports, with their closure. */
 function copyServerModules(destModules) {
   const wanted = [
@@ -134,11 +154,23 @@ function copyServerModules(destModules) {
     const name = queue.shift();
     if (seen.has(name)) continue;
     seen.add(name);
+    if (PRUNED_MODULES.some((re) => re.test(name))) continue;
     const src = join(root, 'node_modules', name);
     if (!existsSync(src)) throw new Error(`Missing node_modules/${name}; run npm ci first.`);
+    // node-pty ships prebuilds for every platform (24 MB of Windows
+    // binaries in a Linux package); keep only the target's.
+    const ptyKeep = `${join('prebuilds', targetName.startsWith('win') ? 'win32-x64' : targetName)}`;
     cpSync(src, join(destModules, name), {
       recursive: true,
-      filter: (p) => !p.includes(`${join('node_modules', '.bin')}`),
+      filter: (p) => {
+        if (p.includes(`${join('node_modules', '.bin')}`)) return false;
+        if (p.endsWith('.map')) return false;
+        if (name === 'node-pty' && p.includes(`${join('prebuilds')}`)) {
+          const rel = p.slice(src.length + 1);
+          if (rel !== 'prebuilds' && !rel.startsWith(ptyKeep)) return false;
+        }
+        return true;
+      },
     });
     const manifest = JSON.parse(readFileSync(join(src, 'package.json'), 'utf8'));
     for (const dep of Object.keys(manifest.dependencies ?? {})) queue.push(dep);

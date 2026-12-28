@@ -121,7 +121,19 @@ try {
 
         # --- Unpack and swap the program folder (data untouched) ---
         $extract = Join-Path $work 'extract'
-        Expand-Archive -Path $zipPath -DestinationPath $extract -Force
+        New-Item -ItemType Directory -Force $extract | Out-Null
+        # The package holds thousands of small files; the tar built
+        # into Windows 10 1803+ unpacks it far faster than
+        # Expand-Archive. Fall back when tar is missing or fails.
+        $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+        $unpacked = $false
+        if (Test-Path $tar) {
+            & $tar -xf $zipPath -C $extract
+            $unpacked = ($LASTEXITCODE -eq 0)
+        }
+        if (-not $unpacked) {
+            Expand-Archive -Path $zipPath -DestinationPath $extract -Force
+        }
         $newApp = Join-Path $extract 'Agent Quarter'
         $exe = Join-Path $newApp 'Agent Quarter.exe'
         if (-not (Test-Path $exe)) { Fail 'the package does not contain Agent Quarter.exe; nothing was installed.' }

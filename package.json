@@ -1,9 +1,9 @@
 {
   "name": "agent-quarter",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
-  "description": "A pretty virtual office for your AI company \u2014 departments, a full org chart, and agents on any model, including your own.",
+  "description": "A pretty virtual office for your AI company — departments, a full org chart, and agents on any model, including your own.",
   "scripts": {
     "build": "tsc -p tsconfig.server.json && vite build && node scripts/precompress.mjs",
     "dev": "cross-env AQ_DEV=1 tsx watch server/index.ts",

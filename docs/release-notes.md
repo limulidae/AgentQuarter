@@ -6,10 +6,10 @@ workflow uses this file as the GitHub Release body. -->
 
 Pick the file for your computer, unzip it, and double-click:
 
-- **Windows:** `AgentQuarter-0.4.0-win-x64.zip` → double-click `Agent Quarter.exe`
-- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.4.0-darwin-arm64.zip` → double-click `Agent Quarter.app`
-- **Mac (Intel):** `AgentQuarter-0.4.0-darwin-x64.zip` → double-click `Agent Quarter.app`
-- **Linux:** `AgentQuarter-0.4.0-linux-x64.tar.gz` → double-click `Agent Quarter`
+- **Windows:** `AgentQuarter-0.4.1-win-x64.zip` → double-click `Agent Quarter.exe`
+- **Mac (Apple Silicon M1/M2/M3/M4):** `AgentQuarter-0.4.1-darwin-arm64.zip` → double-click `Agent Quarter.app`
+- **Mac (Intel):** `AgentQuarter-0.4.1-darwin-x64.zip` → double-click `Agent Quarter.app`
+- **Linux:** `AgentQuarter-0.4.1-linux-x64.tar.gz` → double-click `Agent Quarter`
 
 Debian/Ubuntu (amd64) users can install with apt instead —
 our own signed repository, upgrades via `apt upgrade`:
@@ -65,6 +65,16 @@ beside it are named instead of guessed; copy the one you want
 (its `data` contents + `config.local.json`) into the user data
 folder yourself. Delete the old folder only once the office
 opens with your company.
+
+## What's new in 0.4.1
+
+- **Much smaller downloads, apt fixed.** 0.4.0's packages
+  accidentally bundled a ~310 MB copy of the Claude Code binary
+  (the office uses the `claude` you already installed) and other
+  parts it never runs. 0.4.1 drops them: downloads are roughly
+  70-100 MB instead of 280-440 MB, and the Debian/Ubuntu apt
+  repository serves this version. Everything below from 0.4.0
+  still applies.
 
 ## What's new in 0.4.0
 
