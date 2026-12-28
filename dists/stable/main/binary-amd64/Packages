@@ -67,3 +67,26 @@ MD5sum: 8e53ac7b0be96a56de87a71d234d5707
 SHA1: 5f62211da414577f20e562a12c64f2e3472b7e9d
 SHA256: 984f3cbb4c64873c5694a5c692a65f0541bd905658a8e29e45ed5f1a227c0814
 
+Package: agent-quarter
+Version: 0.4.1
+Architecture: amd64
+Maintainer: Agent Quarter <limulidae@users.noreply.github.com>
+Installed-Size: 343149
+Depends: libc6 (>= 2.28), libstdc++6
+Section: utils
+Priority: optional
+Homepage: https://limulidae.github.io/agent-quarter/
+Description: Your AI company office, self-hosted
+ A pretty virtual office for your AI company: departments, a
+ full org chart, and employees running on the AI subscriptions,
+ API keys, or internal models you already have. Everything runs
+ on your own computer; subscriptions and keys never leave it.
+ The Node.js runtime is bundled, so no system Node is needed.
+ Company data lives in ~/.local/share/agent-quarter and is
+ never touched by apt upgrades or removal.
+Filename: pool/main/a/agent-quarter/agent-quarter_0.4.1_amd64.deb
+Size: 76353662
+MD5sum: 8b97ad74d3e7ec5e581bd4616bd52708
+SHA1: 5bd619c5f4ff4e0a0ca7839b13b3a179870511dd
+SHA256: 63993a8422f75e916a8338a37422449f089a91925e7bc98a479c15949fc355e4
+
