@@ -1,9 +1,9 @@
 cask "agent-quarter" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.3.4"
-  sha256 arm:   "4632f7b5fdf3448861ee2667794cdbe0364d0c637ffa6a07ca890e5a7ba97fed",
-         intel: "c9d10c0976799cc1a761307ead79478962f32e4e10408f6bead5a14752384ffd"
+  version "0.4.0"
+  sha256 arm:   "cd3b70c60b37d217d43434e3ba403724b4da6b6169fe63f676b09ed71d212e16",
+         intel: "1a9b943b90afe7d07fd974f5ed4755d313cb85f553e72ae0273cc4a1915cd23f"
 
   url "https://github.com/limulidae/agent-quarter/releases/download/v#{version}/AgentQuarter-#{version}-darwin-#{arch}.zip",
       verified: "github.com/limulidae/agent-quarter/"
