@@ -11,7 +11,7 @@ winget install Limulidae.AgentQuarter
 > passed validation and is waiting for a moderator to merge it.
 > Until it merges, `winget install Limulidae.AgentQuarter` does
 > **not** work and must not be advertised in the README or on the
-> homepage. The 0.4.0 manifests in this folder are prepared ahead
+> homepage. The 0.4.1 manifests in this folder are prepared ahead
 > of time; submit them only after #518610 merges (as an update PR,
 > or with `wingetcreate update` as described below). Do not open a
 > second "new package" PR while the first is pending.
