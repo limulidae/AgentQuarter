@@ -32,6 +32,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 renders Invoke-WebRequest progress so
+# slowly that downloads crawl; silence it.
+$ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $repo = 'limulidae/agent-quarter'
@@ -108,7 +111,17 @@ try {
         } else {
             $zipPath = Join-Path $work $zipName
             Say "Downloading $zipName..."
-            Invoke-WebRequest -Uri $zipUrl -Headers $headers -OutFile $zipPath -UseBasicParsing
+            # The curl built into Windows 10 1803+ downloads far
+            # faster than Windows PowerShell 5.1's Invoke-WebRequest.
+            $curl = Join-Path $env:SystemRoot 'System32\curl.exe'
+            $downloaded = $false
+            if (Test-Path $curl) {
+                & $curl -fsSL -A 'AgentQuarter-Install' -o $zipPath $zipUrl
+                $downloaded = ($LASTEXITCODE -eq 0)
+            }
+            if (-not $downloaded) {
+                Invoke-WebRequest -Uri $zipUrl -Headers $headers -OutFile $zipPath -UseBasicParsing
+            }
             $sumText = (Invoke-WebRequest -Uri $sumUrl -Headers $headers -UseBasicParsing).Content
         }
         if ($sumText -is [byte[]]) { $sumText = [Text.Encoding]::UTF8.GetString($sumText) }

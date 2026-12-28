@@ -121,5 +121,9 @@ test('package closure prunes what the office never runs; .deb size is guarded', 
   // Expand-Archive on thousands of small files took ~20 minutes.
   const ps1 = read('site/install.ps1');
   assert.match(ps1, /System32\\tar\.exe/);
+  // Same for the download: curl.exe + silenced progress, or
+  // Windows PowerShell 5.1 crawls (CI install job timed out).
+  assert.match(ps1, /System32\\curl\.exe/);
+  assert.match(ps1, /ProgressPreference = 'SilentlyContinue'/);
   assert.match(ps1, /Expand-Archive/);
 });
