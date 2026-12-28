@@ -145,7 +145,7 @@ export function SignInGate({
             <p>
               <a
                 className="primary big gate-download"
-                href="https://github.com/limulidae/agent-quarter/releases"
+                href="https://github.com/limulidae/AgentQuarter/releases"
                 target="_blank"
                 rel="noreferrer"
               >

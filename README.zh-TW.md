@@ -2,7 +2,7 @@
 
 [English](README.md) | **繁體中文**
 
-[![CI](https://github.com/limulidae/agent-quarter/actions/workflows/ci.yml/badge.svg)](https://github.com/limulidae/agent-quarter/actions/workflows/ci.yml)
+[![CI](https://github.com/limulidae/AgentQuarter/actions/workflows/ci.yml/badge.svg)](https://github.com/limulidae/AgentQuarter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **你的 AI 公司，跑在你自己的電腦上。**
@@ -12,20 +12,20 @@
 
 ![Agent Quarter 3D 辦公室](docs/screenshot.png)
 
-[專案首頁](https://limulidae.github.io/agent-quarter/) · [English](README.md) · [更新紀錄](CHANGELOG.md)
+[專案首頁](https://limulidae.github.io/AgentQuarter/) · [English](README.md) · [更新紀錄](CHANGELOG.md)
 
 ## 一行安裝
 
 **Windows**（PowerShell）：
 
 ```powershell
-irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
+irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex
 ```
 
 **Mac**（Homebrew）：
 
 ```bash
-brew tap limulidae/agent-quarter https://github.com/limulidae/agent-quarter
+brew tap limulidae/agent-quarter https://github.com/limulidae/AgentQuarter
 brew trust limulidae/agent-quarter
 brew install --cask agent-quarter
 ```
@@ -33,12 +33,12 @@ brew install --cask agent-quarter
 **Debian / Ubuntu**（我們自己的簽章 apt repo）：
 
 ```bash
-curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+curl -fsSL https://limulidae.github.io/AgentQuarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/AgentQuarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
 sudo apt update && sudo apt install agent-quarter
 ```
 
-不想用終端機？到[最新 release](https://github.com/limulidae/agent-quarter/releases/latest)
+不想用終端機？到[最新 release](https://github.com/limulidae/AgentQuarter/releases/latest)
 下載 Windows、Mac（Apple Silicon / Intel）或 Linux 的點兩下安裝包
 ——不用 Node、不用 npm、不用 Docker。第一次設定約一分鐘，在你
 自己的電腦上完成；訂閱與金鑰永遠不離開這台電腦。

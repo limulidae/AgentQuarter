@@ -241,7 +241,7 @@ jobs:
         run: |
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
           $script = Join-Path $env:RUNNER_TEMP 'install.ps1'
-          Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'AgentQuarter-CI' } -Uri 'https://limulidae.github.io/agent-quarter/install.ps1' -OutFile $script
+          Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'AgentQuarter-CI' } -Uri 'https://limulidae.github.io/AgentQuarter/install.ps1' -OutFile $script
           $installDir = Join-Path $env:RUNNER_TEMP 'aq-online-install'
           & $script -InstallDir $installDir -NoLaunch -NoShortcut
           $exe = Join-Path $installDir 'Agent Quarter\Agent Quarter.exe'
@@ -263,7 +263,7 @@ jobs:
         run: |
           [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
           $script = Join-Path $env:RUNNER_TEMP 'install.ps1'
-          Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'AgentQuarter-CI' } -Uri 'https://limulidae.github.io/agent-quarter/install.ps1' -OutFile $script
+          Invoke-WebRequest -UseBasicParsing -Headers @{ 'User-Agent' = 'AgentQuarter-CI' } -Uri 'https://limulidae.github.io/AgentQuarter/install.ps1' -OutFile $script
           $installDir = Join-Path $env:RUNNER_TEMP 'aq-online-install'
           & $script -InstallDir $installDir -NoLaunch -NoShortcut
           $exe = Join-Path $installDir 'Agent Quarter\Agent Quarter.exe'
@@ -294,11 +294,11 @@ jobs:
             *) echo "unknown arch $arch"; exit 1 ;;
           esac
           # Resolve the tag without the API (rate-limit proof).
-          tag="$(curl -fsSI https://github.com/limulidae/agent-quarter/releases/latest | tr -d '\r' | awk -F/ '/^[Ll]ocation:/{print $NF}')"
+          tag="$(curl -fsSI https://github.com/limulidae/AgentQuarter/releases/latest | tr -d '\r' | awk -F/ '/^[Ll]ocation:/{print $NF}')"
           version="${tag#v}"
           echo "latest: $tag ($asset_arch)"
-          curl -fsSL -o aq.zip "https://github.com/limulidae/agent-quarter/releases/download/$tag/AgentQuarter-$version-darwin-$asset_arch.zip"
-          curl -fsSL -o aq.zip.sha256 "https://github.com/limulidae/agent-quarter/releases/download/$tag/AgentQuarter-$version-darwin-$asset_arch.zip.sha256"
+          curl -fsSL -o aq.zip "https://github.com/limulidae/AgentQuarter/releases/download/$tag/AgentQuarter-$version-darwin-$asset_arch.zip"
+          curl -fsSL -o aq.zip.sha256 "https://github.com/limulidae/AgentQuarter/releases/download/$tag/AgentQuarter-$version-darwin-$asset_arch.zip.sha256"
           echo "$(cut -d' ' -f1 aq.zip.sha256)  aq.zip" | shasum -a 256 -c -
           unzip -q aq.zip
           test -d "Agent Quarter/Agent Quarter.app"
@@ -313,8 +313,8 @@ jobs:
       - name: apt repository install, upgrade, remove
         run: |
           set -euo pipefail
-          curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+          curl -fsSL https://limulidae.github.io/AgentQuarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/AgentQuarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
           sudo apt-get update
           sudo apt-get install -y -o Acquire::Retries=3 agent-quarter
           AQ_SMOKE=1 PORT=4695 HOME="$RUNNER_TEMP/aq-home" agent-quarter
@@ -324,10 +324,10 @@ jobs:
       - name: tar.gz download and launch smoke
         run: |
           set -euo pipefail
-          tag="$(curl -fsSI https://github.com/limulidae/agent-quarter/releases/latest | tr -d '\r' | awk -F/ '/^[Ll]ocation:/{print $NF}')"
+          tag="$(curl -fsSI https://github.com/limulidae/AgentQuarter/releases/latest | tr -d '\r' | awk -F/ '/^[Ll]ocation:/{print $NF}')"
           version="${tag#v}"
-          curl -fsSL -o aq.tar.gz "https://github.com/limulidae/agent-quarter/releases/download/$tag/AgentQuarter-$version-linux-x64.tar.gz"
-          curl -fsSL -o aq.tar.gz.sha256 "https://github.com/limulidae/agent-quarter/releases/download/$tag/AgentQuarter-$version-linux-x64.tar.gz.sha256"
+          curl -fsSL -o aq.tar.gz "https://github.com/limulidae/AgentQuarter/releases/download/$tag/AgentQuarter-$version-linux-x64.tar.gz"
+          curl -fsSL -o aq.tar.gz.sha256 "https://github.com/limulidae/AgentQuarter/releases/download/$tag/AgentQuarter-$version-linux-x64.tar.gz.sha256"
           echo "$(cut -d' ' -f1 aq.tar.gz.sha256)  aq.tar.gz" | sha256sum -c -
           tar xzf aq.tar.gz
           cd "Agent Quarter"

@@ -1,6 +1,6 @@
 # Agent Quarter - one-line install for Windows (PowerShell)
 #
-#   irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
+#   irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex
 #
 # Downloads the latest Windows package from GitHub Releases,
 # verifies its SHA256 checksum, installs it under
@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$repo = 'limulidae/agent-quarter'
+$repo = 'limulidae/AgentQuarter'
 $headers = @{ 'User-Agent' = 'AgentQuarter-Install' }
 
 function Say($message) { Write-Host $message }

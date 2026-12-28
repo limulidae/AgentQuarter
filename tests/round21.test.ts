@@ -398,7 +398,7 @@ test('round21: GUI copy and reachability fixes are wired', () => {
   const gate = read('src/Gate.tsx');
   assert.ok(gate.includes('t.gateCodeMismatch') && gate.includes('t.gateCodeExpired'));
   assert.ok(gate.includes('t.gateCodeTooMany') && gate.includes('t.gateWrongKey'));
-  assert.ok(gate.includes('https://github.com/limulidae/agent-quarter/releases'));
+  assert.ok(gate.includes('https://github.com/limulidae/AgentQuarter/releases'));
   assert.ok(gate.includes('t.devicesLoading'));
   const app = read('src/App.tsx');
   assert.ok(app.includes('devices-btn'), 'mobile header keeps a phone button');

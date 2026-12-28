@@ -8,7 +8,7 @@
 Docker，下載的包裹裡什麼都有了。
 
 1. **下載你電腦的版本**：到
-   [最新 release](https://github.com/limulidae/agent-quarter/releases/latest)
+   [最新 release](https://github.com/limulidae/AgentQuarter/releases/latest)
    的 **Assets** 選檔案，解壓縮到你找得到的地方（例如桌面）：
    - Windows：`AgentQuarter-<版本>-win-x64.zip`
    - Mac（Apple Silicon M1/M2/M3/M4）：`AgentQuarter-<版本>-darwin-arm64.zip`
@@ -29,7 +29,7 @@ Docker，下載的包裹裡什麼都有了。
    再跑一次就是升級，公司資料不動）：
 
    ```powershell
-   irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
+   irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex
    ```
 
    Mac 也可以用 Homebrew 從我們放在這個 repo 裡的 tap 安裝
@@ -39,7 +39,7 @@ Docker，下載的包裹裡什麼都有了。
    App 尚未簽名，第一次開啟仍需要上面的 Gatekeeper 步驟：
 
    ```bash
-   brew tap limulidae/agent-quarter https://github.com/limulidae/agent-quarter
+   brew tap limulidae/agent-quarter https://github.com/limulidae/AgentQuarter
    brew trust limulidae/agent-quarter
    brew install --cask agent-quarter
    ```
@@ -49,8 +49,8 @@ Docker，下載的包裹裡什麼都有了。
    `~/.local/share/agent-quarter`，永遠不動：
 
    ```bash
-   curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-   echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+   curl -fsSL https://limulidae.github.io/AgentQuarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+   echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/AgentQuarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
    sudo apt update && sudo apt install agent-quarter
    ```
 

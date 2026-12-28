@@ -12,7 +12,7 @@ ArchiveBinariesDependOnPath: true
 UpgradeBehavior: uninstallPrevious
 Installers:
   - Architecture: x64
-    InstallerUrl: "https://github.com/limulidae/agent-quarter/releases/download/v0.4.1/AgentQuarter-0.4.1-win-x64.zip"
+    InstallerUrl: "https://github.com/limulidae/AgentQuarter/releases/download/v0.4.1/AgentQuarter-0.4.1-win-x64.zip"
     InstallerSha256: "679DC5F77BE3DB8BC4EDE014848196A96534E53475E48D76125D94AF1FAC46A6"
 ManifestType: installer
 ManifestVersion: 1.28.0

@@ -2,7 +2,7 @@
 
 **English** | [繁體中文](README.zh-TW.md)
 
-[![CI](https://github.com/limulidae/agent-quarter/actions/workflows/ci.yml/badge.svg)](https://github.com/limulidae/agent-quarter/actions/workflows/ci.yml)
+[![CI](https://github.com/limulidae/AgentQuarter/actions/workflows/ci.yml/badge.svg)](https://github.com/limulidae/AgentQuarter/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 **Your AI company, running on your own computer.**
@@ -13,20 +13,20 @@ the building. Every employee can run a different brain.
 
 ![Agent Quarter 3D office](docs/screenshot.png)
 
-[Website](https://limulidae.github.io/agent-quarter/) · [繁體中文](README.zh-TW.md) · [Changelog](CHANGELOG.md)
+[Website](https://limulidae.github.io/AgentQuarter/) · [繁體中文](README.zh-TW.md) · [Changelog](CHANGELOG.md)
 
 ## Install in one line
 
 **Windows** (PowerShell):
 
 ```powershell
-irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
+irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex
 ```
 
 **Mac** (Homebrew):
 
 ```bash
-brew tap limulidae/agent-quarter https://github.com/limulidae/agent-quarter
+brew tap limulidae/agent-quarter https://github.com/limulidae/AgentQuarter
 brew trust limulidae/agent-quarter
 brew install --cask agent-quarter
 ```
@@ -34,14 +34,14 @@ brew install --cask agent-quarter
 **Debian / Ubuntu** (our signed apt repo):
 
 ```bash
-curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+curl -fsSL https://limulidae.github.io/AgentQuarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/AgentQuarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
 sudo apt update && sudo apt install agent-quarter
 ```
 
 No terminal? Download the double-click package for Windows, Mac
 (Apple Silicon / Intel), or Linux from the
-[latest release](https://github.com/limulidae/agent-quarter/releases/latest)
+[latest release](https://github.com/limulidae/AgentQuarter/releases/latest)
 — no Node, no npm, no Docker. First setup takes about a minute, on
 your own computer; your subscriptions and keys never leave it.
 Full install guide, upgrades, phone pairing: [docs/install.md](docs/install.md)

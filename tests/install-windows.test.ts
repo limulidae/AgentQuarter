@@ -68,7 +68,7 @@ test('install.ps1 verifies the checksum and never touches company data', () => {
 });
 
 test('homepage and READMEs show the PowerShell one-liner and the exe', () => {
-  const oneLiner = 'irm https://limulidae.github.io/agent-quarter/install.ps1 | iex';
+  const oneLiner = 'irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex';
   assert.ok(read('site/index.html').includes(oneLiner));
   assert.ok(read('README.md').includes(oneLiner));
   assert.ok(read('README.zh-TW.md').includes(oneLiner));

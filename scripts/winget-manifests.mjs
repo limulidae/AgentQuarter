@@ -38,7 +38,7 @@ if (!/^[0-9a-fA-F]{64}$/.test(sha256 ?? '')) {
 }
 sha256 = sha256.toUpperCase();
 
-const url = `https://github.com/limulidae/agent-quarter/releases/download/v${version}/AgentQuarter-${version}-win-x64.zip`;
+const url = `https://github.com/limulidae/AgentQuarter/releases/download/v${version}/AgentQuarter-${version}-win-x64.zip`;
 const schema = '1.28.0';
 const outDir = join(root, 'packaging', 'winget', version);
 mkdirSync(outDir, { recursive: true });
@@ -76,11 +76,11 @@ PackageVersion: "${version}"
 PackageLocale: en-US
 Publisher: Limulidae
 PublisherUrl: https://github.com/limulidae
-PublisherSupportUrl: https://github.com/limulidae/agent-quarter/issues
+PublisherSupportUrl: https://github.com/limulidae/AgentQuarter/issues
 PackageName: Agent Quarter
-PackageUrl: https://github.com/limulidae/agent-quarter
+PackageUrl: https://github.com/limulidae/AgentQuarter
 License: MIT
-LicenseUrl: https://github.com/limulidae/agent-quarter/blob/main/LICENSE
+LicenseUrl: https://github.com/limulidae/AgentQuarter/blob/main/LICENSE
 ShortDescription: A pretty virtual office for your AI company — departments, a full org chart, and agents on any model, including your own.
 Description: Agent Quarter is a local-first virtual office for AI agents. Build an organization chart of departments and employees, connect the AI subscriptions you already pay for (or API keys, or your own internal model), assign tasks, watch employees hand work to each other, and approve outward actions before they happen. Your subscriptions and keys stay on your computer.
 Tags:
@@ -88,7 +88,7 @@ Tags:
   - agent-office
   - automation
   - org-chart
-ReleaseNotesUrl: https://github.com/limulidae/agent-quarter/releases/tag/v${version}
+ReleaseNotesUrl: https://github.com/limulidae/AgentQuarter/releases/tag/v${version}
 ManifestType: defaultLocale
 ManifestVersion: ${schema}
 `,

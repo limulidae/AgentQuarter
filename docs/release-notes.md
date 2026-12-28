@@ -15,13 +15,13 @@ Debian/Ubuntu (amd64) users can install with apt instead —
 our own signed repository, upgrades via `apt upgrade`:
 
 ```bash
-curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+curl -fsSL https://limulidae.github.io/AgentQuarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/AgentQuarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
 sudo apt update && sudo apt install agent-quarter
 ```
 
 Windows PowerShell users can skip the zip:
-`irm https://limulidae.github.io/agent-quarter/install.ps1 | iex`
+`irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex`
 
 Nothing to install first — no Node, no npm, no terminal. Your
 browser opens with your office, already signed in. First-time setup

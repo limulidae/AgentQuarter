@@ -6,6 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The repository is now `limulidae/AgentQuarter`.** Old GitHub
+  links and git remotes redirect, but the website moved to
+  https://limulidae.github.io/AgentQuarter/ without a redirect.
+  If you installed with apt, update the address once so upgrades
+  keep working:
+  `sudo sed -i 's#limulidae.github.io/agent-quarter/#limulidae.github.io/AgentQuarter/#' /etc/apt/sources.list.d/agent-quarter.list`
+  The apt, Homebrew and winget package names stay the same.
+
 ## [0.4.1] - 2026-12-28
 
 ### Fixed

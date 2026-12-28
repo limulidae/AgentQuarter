@@ -8,7 +8,7 @@ Nothing to install first — no Node, no npm, no terminal, no Docker.
 The download bundles everything it needs.
 
 1. **Download Agent Quarter for your computer** from the
-   [latest release](https://github.com/limulidae/agent-quarter/releases/latest)
+   [latest release](https://github.com/limulidae/AgentQuarter/releases/latest)
    **Assets**, and unzip it somewhere you will find again (for
    example your Desktop):
    - Windows: `AgentQuarter-<version>-win-x64.zip`
@@ -31,7 +31,7 @@ The download bundles everything it needs.
    the office; re-run to upgrade, your company is untouched):
 
    ```powershell
-   irm https://limulidae.github.io/agent-quarter/install.ps1 | iex
+   irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex
    ```
 
    Mac can install with Homebrew from our own tap in this
@@ -42,7 +42,7 @@ The download bundles everything it needs.
    still needs the Gatekeeper step above:
 
    ```bash
-   brew tap limulidae/agent-quarter https://github.com/limulidae/agent-quarter
+   brew tap limulidae/agent-quarter https://github.com/limulidae/AgentQuarter
    brew trust limulidae/agent-quarter
    brew install --cask agent-quarter
    ```
@@ -53,8 +53,8 @@ The download bundles everything it needs.
    `~/.local/share/agent-quarter` is never touched:
 
    ```bash
-   curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-   echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+   curl -fsSL https://limulidae.github.io/AgentQuarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+   echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/AgentQuarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
    sudo apt update && sudo apt install agent-quarter
    ```
 

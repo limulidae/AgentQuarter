@@ -249,13 +249,13 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           for i in $(seq 1 30); do
-            if curl -fsSL https://limulidae.github.io/agent-quarter/apt/dists/stable/main/binary-amd64/Packages \
+            if curl -fsSL https://limulidae.github.io/AgentQuarter/apt/dists/stable/main/binary-amd64/Packages \
                  | grep -q "^Version: $version$"; then break; fi
             echo "Waiting for Pages to serve $version ($i)"; sleep 10
           done
-          curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg \
+          curl -fsSL https://limulidae.github.io/AgentQuarter/agent-quarter-archive-keyring.gpg \
             | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg > /dev/null
-          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' \
+          echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/AgentQuarter/apt stable main' \
             | sudo tee /etc/apt/sources.list.d/agent-quarter.list
           sudo apt-get update
           sudo apt-get install -y agent-quarter

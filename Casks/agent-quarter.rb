@@ -5,11 +5,11 @@ cask "agent-quarter" do
   sha256 arm:   "4136ddb0092d0c376242b962d495fbc512dcc635304cae2294631fcff3161c1e",
          intel: "9bdc8a15b32c6448fa41690d5d3ebfe3bf5d2c06767eeeb6a10ca4da338da6f6"
 
-  url "https://github.com/limulidae/agent-quarter/releases/download/v#{version}/AgentQuarter-#{version}-darwin-#{arch}.zip",
-      verified: "github.com/limulidae/agent-quarter/"
+  url "https://github.com/limulidae/AgentQuarter/releases/download/v#{version}/AgentQuarter-#{version}-darwin-#{arch}.zip",
+      verified: "github.com/limulidae/AgentQuarter/"
   name "Agent Quarter"
   desc "Virtual office for your AI company, running on your own computer"
-  homepage "https://limulidae.github.io/agent-quarter/"
+  homepage "https://limulidae.github.io/AgentQuarter/"
 
   livecheck do
     url :url

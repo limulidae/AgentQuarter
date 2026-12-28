@@ -137,7 +137,7 @@ writeFileSync(
   [
     'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/',
     'Upstream-Name: Agent Quarter',
-    'Source: https://github.com/limulidae/agent-quarter',
+    'Source: https://github.com/limulidae/AgentQuarter',
     '',
     'Files: *',
     'Copyright: Agent Quarter contributors',
@@ -155,7 +155,7 @@ const date = new Date().toUTCString().replace('GMT', '+0000');
 writeFileSync(
   join(docDir, 'changelog.gz'),
   gzipSync(
-    `agent-quarter (${version}) stable; urgency=medium\n\n  * Agent Quarter ${version}. See https://github.com/limulidae/agent-quarter/releases\n\n -- Agent Quarter <limulidae@users.noreply.github.com>  ${date}\n`,
+    `agent-quarter (${version}) stable; urgency=medium\n\n  * Agent Quarter ${version}. See https://github.com/limulidae/AgentQuarter/releases\n\n -- Agent Quarter <limulidae@users.noreply.github.com>  ${date}\n`,
   ),
 );
 
@@ -184,7 +184,7 @@ writeFileSync(
     'Depends: libc6 (>= 2.28), libstdc++6',
     'Section: utils',
     'Priority: optional',
-    'Homepage: https://limulidae.github.io/agent-quarter/',
+    'Homepage: https://limulidae.github.io/AgentQuarter/',
     'Description: Your AI company office, self-hosted',
     ' A pretty virtual office for your AI company: departments, a',
     ' full org chart, and employees running on the AI subscriptions,',

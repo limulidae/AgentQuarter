@@ -3,7 +3,7 @@
 Agent Quarter ships its own signed apt repository (the Docker /
 VS Code model), served from GitHub Pages:
 
-- Repository: `https://limulidae.github.io/agent-quarter/apt`
+- Repository: `https://limulidae.github.io/AgentQuarter/apt`
   (`stable main`, amd64 only for now)
 - Public key: `site/agent-quarter-archive-keyring.gpg`
   (fingerprint `F871 85CD FDAA 370D 8C8D 1A64 BF7B F426 5AAB 7F90`)
@@ -35,7 +35,7 @@ re-run the release workflow (or `apt-repo.sh` on the branch) so
 ## User install
 
 ```bash
-curl -fsSL https://limulidae.github.io/agent-quarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
-echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/agent-quarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
+curl -fsSL https://limulidae.github.io/AgentQuarter/agent-quarter-archive-keyring.gpg | sudo tee /usr/share/keyrings/agent-quarter-archive-keyring.gpg >/dev/null
+echo 'deb [arch=amd64 signed-by=/usr/share/keyrings/agent-quarter-archive-keyring.gpg] https://limulidae.github.io/AgentQuarter/apt stable main' | sudo tee /etc/apt/sources.list.d/agent-quarter.list
 sudo apt update && sudo apt install agent-quarter
 ```

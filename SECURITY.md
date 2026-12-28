@@ -9,7 +9,7 @@
 
 Agent Quarter is a young, single-maintainer project. Security fixes land on
 the latest release; please update to the
-[latest release](https://github.com/limulidae/agent-quarter/releases/latest)
+[latest release](https://github.com/limulidae/AgentQuarter/releases/latest)
 before reporting.
 
 ## Reporting a vulnerability
@@ -19,7 +19,7 @@ a security problem.
 
 Use GitHub's private vulnerability reporting: go to the repository's
 **Security** tab →
-[**Report a vulnerability**](https://github.com/limulidae/agent-quarter/security/advisories/new),
+[**Report a vulnerability**](https://github.com/limulidae/AgentQuarter/security/advisories/new),
 and describe the problem there. Only you and the maintainer can see the
 report until a fix is published.
 
