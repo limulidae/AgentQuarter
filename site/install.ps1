@@ -136,19 +136,21 @@ try {
         $extract = Join-Path $work 'extract'
         New-Item -ItemType Directory -Force $extract | Out-Null
         # The package holds thousands of small files; the tar built
-        # into Windows 10 1803+ unpacks it far faster than
-        # Expand-Archive. Fall back when tar is missing or fails.
-        $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
-        $unpacked = $false
-        if (Test-Path $tar) {
-            & $tar -xf $zipPath -C $extract
-            $unpacked = ($LASTEXITCODE -eq 0)
-        }
-        if (-not $unpacked) {
-            Expand-Archive -Path $zipPath -DestinationPath $extract -Force
-        }
+        # into Windows 10 1803+ unpacks it in seconds, while
+        # Expand-Archive takes many minutes. tar may still exit
+        # nonzero over one odd entry deep in a dependency's test
+        # fixtures (a non-ASCII filename); what matters is that the
+        # program itself unpacked, so accept tar's result when the
+        # exe is there and only fall back when it is missing.
         $newApp = Join-Path $extract 'Agent Quarter'
         $exe = Join-Path $newApp 'Agent Quarter.exe'
+        $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+        if (Test-Path $tar) {
+            & $tar -xf $zipPath -C $extract
+        }
+        if (-not (Test-Path $exe)) {
+            Expand-Archive -Path $zipPath -DestinationPath $extract -Force
+        }
         if (-not (Test-Path $exe)) { Fail 'the package does not contain Agent Quarter.exe; nothing was installed.' }
 
         New-Item -ItemType Directory -Force $InstallDir | Out-Null

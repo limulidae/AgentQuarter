@@ -165,6 +165,10 @@ function copyServerModules(destModules) {
       filter: (p) => {
         if (p.includes(`${join('node_modules', '.bin')}`)) return false;
         if (p.endsWith('.map')) return false;
+        // A dependency's test fixture with a non-ASCII filename
+        // (snowman) makes Windows' built-in tar skip the entry and
+        // exit nonzero; nothing the office runs has such a name.
+        if (/[^\x00-\x7F]/.test(p.slice(src.length + 1))) return false;
         if (name === 'node-pty' && p.includes(`${join('prebuilds')}`)) {
           const rel = p.slice(src.length + 1);
           if (rel !== 'prebuilds' && !rel.startsWith(ptyKeep)) return false;

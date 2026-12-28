@@ -125,5 +125,10 @@ test('package closure prunes what the office never runs; .deb size is guarded', 
   // Windows PowerShell 5.1 crawls (CI install job timed out).
   assert.match(ps1, /System32\\curl\.exe/);
   assert.match(ps1, /ProgressPreference = 'SilentlyContinue'/);
+  // tar exits nonzero over one non-ASCII fixture filename; the
+  // script must accept its result when the exe unpacked instead
+  // of re-extracting everything with Expand-Archive (~9 minutes).
+  assert.match(ps1, /if \(-not \(Test-Path \$exe\)\) \{\s+Expand-Archive/);
+  assert.match(pack, /non-ASCII filename/);
   assert.match(ps1, /Expand-Archive/);
 });
