@@ -168,7 +168,7 @@ function copyServerModules(destModules) {
         // A dependency's test fixture with a non-ASCII filename
         // (snowman) makes Windows' built-in tar skip the entry and
         // exit nonzero; nothing the office runs has such a name.
-        if (/[^\x00-\x7F]/.test(p.slice(src.length + 1))) return false;
+        if ([...p.slice(src.length + 1)].some((c) => c.charCodeAt(0) > 127)) return false;
         if (name === 'node-pty' && p.includes(`${join('prebuilds')}`)) {
           const rel = p.slice(src.length + 1);
           if (rel !== 'prebuilds' && !rel.startsWith(ptyKeep)) return false;
