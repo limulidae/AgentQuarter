@@ -3,7 +3,7 @@
 [English](README.md) | **繁體中文**
 
 [![CI](https://github.com/limulidae/AgentQuarter/actions/workflows/ci.yml/badge.svg)](https://github.com/limulidae/AgentQuarter/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 
 **你的 AI 公司，跑在你自己的電腦上。**
 
@@ -88,6 +88,11 @@ sudo apt update && sudo apt install agent-quarter
 
 ## License
 
-MIT——見 [LICENSE](LICENSE)。Agent Quarter 內建
+Copyright (C) 2026 Santino Wang。Agent Quarter 採 GNU Affero
+通用公共授權條款第 3 版（AGPL-3.0-only），見 [LICENSE](LICENSE)。
+改過之後透過網路給別人使用，就必須向使用者提供改過的原始碼。
+0.4.1 以前（含 0.4.1）的版本以 MIT 授權發布，維持 MIT。
+
+Agent Quarter 內建
 [Paseo](docs/paseo.zh-TW.md)（Apache-2.0，Mohamed Boudra 與貢獻者）；
 感謝 Paseo 專案。

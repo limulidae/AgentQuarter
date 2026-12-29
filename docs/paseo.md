@@ -130,7 +130,8 @@ backup.
 
 ## Thanks and licenses
 
-Agent Quarter is MIT-licensed (see [LICENSE](../LICENSE)). It
+Agent Quarter is licensed under AGPL-3.0-only (see
+[LICENSE](../LICENSE)); Paseo keeps its own license. Agent Quarter
 bundles Paseo (`@getpaseo/cli`, `@getpaseo/client`, and their
 `@getpaseo/*` dependencies, pinned at 0.22.4), created by Mohamed
 Boudra and contributors, licensed under the Apache License 2.0.

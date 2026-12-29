@@ -79,7 +79,7 @@ PublisherUrl: https://github.com/limulidae
 PublisherSupportUrl: https://github.com/limulidae/AgentQuarter/issues
 PackageName: Agent Quarter
 PackageUrl: https://github.com/limulidae/AgentQuarter
-License: MIT
+License: AGPL-3.0-only
 LicenseUrl: https://github.com/limulidae/AgentQuarter/blob/main/LICENSE
 ShortDescription: A pretty virtual office for your AI company — departments, a full org chart, and agents on any model, including your own.
 Description: Agent Quarter is a local-first virtual office for AI agents. Build an organization chart of departments and employees, connect the AI subscriptions you already pay for (or API keys, or your own internal model), assign tasks, watch employees hand work to each other, and approve outward actions before they happen. Your subscriptions and keys stay on your computer.

@@ -141,7 +141,7 @@ writeFileSync(
     '',
     'Files: *',
     'Copyright: Agent Quarter contributors',
-    'License: MIT',
+    'License: AGPL-3.0-only',
     '',
     readFileSync(join(root, 'LICENSE'), 'utf8').trim(),
     '',

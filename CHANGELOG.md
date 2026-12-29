@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The license is now AGPL-3.0-only** (it was MIT). Anyone can
+  still read, run, and change Agent Quarter; whoever offers a
+  changed version to others over a network must offer them its
+  source code. Versions up to and including 0.4.1 stay under MIT.
 - **The repository is now `limulidae/AgentQuarter`.** Old GitHub
   links and git remotes redirect, but the website moved to
   https://limulidae.github.io/AgentQuarter/ without a redirect.

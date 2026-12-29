@@ -3,7 +3,7 @@
 **English** | [繁體中文](README.zh-TW.md)
 
 [![CI](https://github.com/limulidae/AgentQuarter/actions/workflows/ci.yml/badge.svg)](https://github.com/limulidae/AgentQuarter/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
 
 **Your AI company, running on your own computer.**
 
@@ -95,6 +95,13 @@ Details: [docs/guide.md](docs/guide.md)
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Agent Quarter bundles
+Copyright (C) 2026 Santino Wang. Agent Quarter is licensed under
+the GNU Affero General Public License, version 3 only
+(AGPL-3.0-only) — see [LICENSE](LICENSE). If you change it and let
+others use it over a network, you must offer them your changed
+source code. Versions up to and including 0.4.1 were released under
+the MIT License and stay under it.
+
+Agent Quarter bundles
 [Paseo](docs/paseo.md) (Apache-2.0, by Mohamed Boudra and
 contributors); thanks to the Paseo project.

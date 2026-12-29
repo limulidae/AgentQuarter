@@ -108,7 +108,8 @@ Quarter（它自己的辦公室），或用 Paseo app 配對那台電腦的 Pase
 
 ## 感謝與授權
 
-Agent Quarter 是 MIT 授權（見 [LICENSE](../LICENSE)）。它內建
+Agent Quarter 採 AGPL-3.0-only 授權（見 [LICENSE](../LICENSE)），
+Paseo 維持它自己的授權。Agent Quarter 內建
 Paseo（`@getpaseo/cli`、`@getpaseo/client` 及其 `@getpaseo/*`
 相依套件，固定 0.22.4），由 Mohamed Boudra 與貢獻者創作，採
 Apache License 2.0。下載套件附 Paseo 的授權文字

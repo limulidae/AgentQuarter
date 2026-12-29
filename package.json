@@ -2,6 +2,7 @@
   "name": "agent-quarter",
   "version": "0.4.1",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "description": "A pretty virtual office for your AI company — departments, a full org chart, and agents on any model, including your own.",
   "scripts": {
