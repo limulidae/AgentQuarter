@@ -101,6 +101,8 @@ export interface RunResult {
    * False/absent when the program never started (not installed…).
    */
   spawned?: boolean;
+  /** The person stopped it where the AI runs, so no other AI should go on with it. */
+  stopped?: boolean;
   /** What answered, as people call it: "Claude · Opus 5.6". */
   ranAs?: string;
   /** The employee's conversation after the run (server/ai). */

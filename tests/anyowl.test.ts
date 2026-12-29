@@ -268,6 +268,48 @@ test('stopping: comes back when AnyOwl says that nothing runs any more', async (
   assert.equal(await ai.cancel('task-1'), 0, 'nothing left to stop');
 });
 
+test('stopped after it was asked: nobody may say that nothing ran', async (t) => {
+  const { owl, ai, input } = await world(t);
+  // AnyOwl has not said a word about the question yet.
+  owl.play = () => undefined;
+  const run = ai.run(input());
+  await until(() => owl.asked.length === 1);
+  await ai.cancelAll();
+  const result = await run;
+  assert.equal(result.ok, false);
+  assert.equal(result.spawned, true, 'the approval must not come back as if nothing was sent');
+});
+
+test('stopped before it was asked: it is never asked', async (t) => {
+  const { owl, ai, input } = await world(t);
+  const run = ai.run(input());
+  assert.equal(await ai.cancel('task-1'), 1);
+  const result = await run;
+  assert.equal(owl.asked.length, 0);
+  assert.equal(result.spawned, false);
+  assert.match(result.error!, /Stopped by the boss/);
+});
+
+test('stopped on the page of AnyOwl: no other AI goes on with it', async (t) => {
+  const { owl, ai, input } = await world(t);
+  owl.play = (_q, say) => {
+    say({ type: 'start' });
+    say({ type: 'error', code: 'stopped', message: 'The question was stopped.' });
+  };
+  const result = await ai.run(input());
+  assert.equal(result.stopped, true);
+  assert.equal(result.spawned, true);
+});
+
+test('a conversation that the program lost is given up, not tried for ever', async (t) => {
+  const { owl, ai, input } = await world(t);
+  owl.play = (_q, say) => say({ type: 'error', code: 'ai_failed', message: 'The AI could not answer.' });
+  const lost = await ai.run(input({ sessionAgentId: 'c_1' }));
+  assert.equal(lost.ok, false);
+  assert.deepEqual(lost.session, { status: 'gone' });
+  assert.equal(owl.asked.length, 1, 'and nothing is asked twice');
+});
+
 test('a broken line: the same question is looked up, never asked twice', async (t) => {
   const { owl, ai, input } = await world(t);
   owl.play = async (_q, say, line) => {

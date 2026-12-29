@@ -587,7 +587,8 @@ export async function runAdapter(
         updatedAt: now,
       };
     }
-    // No outcome (executor unreachable): keep whatever record
+    if (outcome.status === 'gone') delete employee.cliSessions[slot];
+    // No outcome (nothing could be asked): keep whatever record
     // existed; nothing ran, so nothing is claimed.
   }
   return result;

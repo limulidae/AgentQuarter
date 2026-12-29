@@ -96,6 +96,8 @@ interface OwlSays {
 
 interface Going {
   id: string;
+  /** The question is on its way to AnyOwl. */
+  asked: boolean;
   cancelled: boolean;
   waiting: string | null;
 }
@@ -160,6 +162,17 @@ const real = (path: string): string => {
     return path;
   }
 };
+
+/** Where most programs of Windows and Mac keep their sign-ins; AnyOwl opens none of it. */
+function closed(path: string): boolean {
+  const place =
+    process.platform === 'win32'
+      ? (process.env.APPDATA ?? join(homedir(), 'AppData', 'Roaming'))
+      : process.platform === 'darwin'
+        ? join(homedir(), 'Library', 'Application Support')
+        : null;
+  return place !== null && inside(real(path), real(place));
+}
 
 export class AnyOwl implements AiConnection {
   private config: AppConfig | null = null;
@@ -330,6 +343,8 @@ export class AnyOwl implements AiConnection {
       }
       if (!existsSync(folder)) continue;
       const at = real(folder);
+      // One folder that AnyOwl never opens would spoil the whole yes.
+      if (closed(at)) continue;
       // One inside another needs no right of its own.
       if (!out.some((o) => inside(at, o))) out.push(at);
     }
@@ -493,6 +508,23 @@ export class AnyOwl implements AiConnection {
     });
     const ai = ANYOWL_AI[input.adapter];
     if (!ai) return no(`AnyOwl does not run ${input.adapter} yet.`);
+    // From here on it can be stopped, also while AnyOwl is only starting.
+    const going: Going = { id: `aq-${randomUUID()}`, asked: false, cancelled: false, waiting: null };
+    this.going.set(input.taskId, going);
+    try {
+      return await this.work(input, ai, going, no);
+    } finally {
+      if (going.waiting !== null) input.onWaiting?.(null);
+      if (this.going.get(input.taskId) === going) this.going.delete(input.taskId);
+    }
+  }
+
+  private async work(
+    input: RunInput,
+    ai: string,
+    going: Going,
+    no: (error: string, more?: Partial<RunResult>) => RunResult,
+  ): Promise<RunResult> {
     const port = await this.reach();
     if (port === null) return no(this.absent());
     const token = this.token();
@@ -500,6 +532,13 @@ export class AnyOwl implements AiConnection {
       return no(
         'Agent Quarter is not connected to AnyOwl yet, so this task could not run. ' +
           'Open the AI service tab, press Connect to AnyOwl, and allow it there.',
+      );
+    }
+    if (closed(input.cwd)) {
+      return no(
+        `This employee's files are in ${input.cwd}, a place that AnyOwl never opens to an app. ` +
+          'Close the programs that use the folder and start Agent Quarter again, so that it can move it, ' +
+          'or give the employee another folder in the Organization settings.',
       );
     }
     const draft = input.phase === 'draft';
@@ -536,8 +575,6 @@ export class AnyOwl implements AiConnection {
             web: rights.web === true,
           }),
     };
-    const going: Going = { id: `aq-${randomUUID()}`, cancelled: false, waiting: null };
-    this.going.set(input.taskId, going);
     const note = (what: string | null) => {
       if (going.waiting === what) return;
       going.waiting = what;
@@ -550,6 +587,9 @@ export class AnyOwl implements AiConnection {
         ...(keeps ? (after ? { after } : { remember: true }) : {}),
         id: going.id,
       };
+      if (going.cancelled) throw new Refused('stopped', 'It was stopped before it began.');
+      // From here on something may run, and only AnyOwl's own word says otherwise.
+      going.asked = true;
       for await (const event of this.events(port, token, body)) {
         if (event.type !== 'error') started = true;
         if (event.type === 'waiting') {
@@ -571,6 +611,7 @@ export class AnyOwl implements AiConnection {
           // it writes the draft from the words alone. Nothing ran yet.
           delete question.folder;
           question.text = input.prompt + BLIND;
+          going.asked = false;
           going.id = `aq-${randomUUID()}`;
           end = await attempt(null);
         } else {
@@ -579,6 +620,7 @@ export class AnyOwl implements AiConnection {
           if (!keeps || !input.sessionAgentId || !(err instanceof Refused) || err.code !== 'not_found')
             throw err;
           if (going.cancelled) throw err;
+          going.asked = false;
           going.id = `aq-${randomUUID()}`;
           end = await attempt(null);
         }
@@ -606,16 +648,20 @@ export class AnyOwl implements AiConnection {
         ranAs: [end.name, end.modelName ?? end.model].filter(Boolean).join(' · '),
       };
     } catch (err) {
-      if (going.cancelled) return no('Stopped by the boss before it finished.', { spawned: started });
       const code = err instanceof Refused ? err.code : '';
+      const spawned = started || (going.asked && !NOTHING_RAN.has(code));
+      if (going.cancelled) return no('Stopped by the boss before it finished.', { spawned });
       const kind = FAILURES[code];
       return no(this.words(err), {
-        spawned: started || !NOTHING_RAN.has(code),
+        spawned,
         ...(kind ? { failureKind: kind } : {}),
+        // The person stopped it on AnyOwl's page: no other AI goes on with it.
+        ...(code === 'stopped' ? { stopped: true } : {}),
+        // It failed before the AI said a word, and it was to go on with a
+        // conversation: the AI's program may not have that any more. The
+        // next try begins a new one instead of failing for ever.
+        ...(keeps && code === 'ai_failed' && !started ? { session: { status: 'gone' } } : {}),
       });
-    } finally {
-      note(null);
-      if (this.going.get(input.taskId) === going) this.going.delete(input.taskId);
     }
   }
 
@@ -738,10 +784,22 @@ export class AnyOwl implements AiConnection {
     const token = this.token();
     if (!going || !token) return 0;
     going.cancelled = true;
-    const port = await this.locate();
-    if (port === null) return 0;
-    await this.json(port, 'DELETE', `/v1/ask/${going.id}`, { token, timeoutMs: 30_000 });
-    return 1;
+    // Not asked yet: run() sees the mark before it asks.
+    if (!going.asked) return 1;
+    for (let tries = 0; ; tries++) {
+      try {
+        const port = await this.locate();
+        if (port === null) throw new Error('AnyOwl does not answer.');
+        // It also remembers a stop that comes before its question.
+        await this.json(port, 'DELETE', `/v1/ask/${going.id}`, { token, timeoutMs: 30_000 });
+        return 1;
+      } catch (err) {
+        // Over by itself, or AnyOwl is gone and its work with it.
+        if (this.going.get(taskId) !== going) return 0;
+        if (tries >= 5) throw err;
+        await wait(200 * 2 ** tries);
+      }
+    }
   }
 
   async cancelAll(): Promise<number> {

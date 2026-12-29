@@ -56,7 +56,8 @@ folders** in the AI service tab.
   certain that nothing ran, your approval is kept. If it is not
   certain, the task waits for you to check.
 - **Confidential work goes only to the AI you marked for it**, or
-  the task fails. Its text is left out of AnyOwl's history.
+  the task fails. Its text is left out of AnyOwl's history. The AI's
+  own program keeps its record on this computer, as it always does.
 - **Stopping a task stops the AI.** Closing the office stops its
   work in AnyOwl too, and work left over by a crash ends at the next
   start.

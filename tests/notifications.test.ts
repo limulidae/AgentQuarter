@@ -153,22 +153,19 @@ test('notifications: first install baselines history silently; restart dedupes; 
   assert.equal(restarted3.observe(state([old, interrupted]), T2).length, 0);
 });
 
-test('notifications: work that waits for the person rings once in a while, and not for private words', () => {
+test('notifications: every wait for the person rings; the list keeps the newest; private words stay out', () => {
   const { notifications } = fresh();
-  const work = task({ status: 'running', waitingFor: 'Bash: npm publish\n\ndescription:\nx' });
-  const at = (minute: number) => new Date(Date.UTC(2026, 11, 29, 9, minute));
-  const [told] = notifications.observe(state([work]), at(0));
+  const work = task({ status: 'running', waitingFor: 'Bash: npm test' });
+  const [told] = notifications.observe(state([work]), T0);
   assert.equal(told.kind, 'task_waiting');
-  assert.equal(told.detail, 'Bash: npm publish');
-  assert.equal(notifications.observe(state([work]), at(1)).length, 0, 'still the same wait');
-  // It went on and waits again: a second bell only after some minutes.
-  notifications.observe(state([{ ...work, waitingFor: undefined }]), at(2));
-  assert.equal(notifications.observe(state([work]), at(3)).length, 0);
-  notifications.observe(state([{ ...work, waitingFor: undefined }]), at(8));
-  assert.equal(notifications.observe(state([work]), at(9)).length, 1);
+  assert.equal(notifications.observe(state([work]), T0).length, 0, 'still the same wait');
+  notifications.observe(state([{ ...work, waitingFor: undefined }]), T0);
+  const next = { ...work, waitingFor: 'Bash: npm publish\n\ndescription:\nx' };
+  assert.equal(notifications.observe(state([next]), T0)[0].detail, 'Bash: npm publish');
+  assert.equal(notifications.list().notifications.length, 1);
   // Confidential work says only that it waits.
   const secret = task({ status: 'running', confidential: true, waitingFor: '' });
-  const [quiet] = notifications.observe(state([work, secret]), at(10));
+  const [quiet] = notifications.observe(state([next, secret]), T1);
   assert.equal(quiet.detail, '');
 });
 

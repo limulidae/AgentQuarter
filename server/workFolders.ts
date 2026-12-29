@@ -7,8 +7,11 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
@@ -51,39 +54,107 @@ export interface MoveDeps {
   rename?: (from: string, to: string) => void;
 }
 
+/**
+ * An old folder whose files are complete in the new place gets this in
+ * front of its name before it is removed. The new name comes in one
+ * step, so a removal that is cut off, or that waits for a program to
+ * close a file, never looks like a folder that somebody works in.
+ */
+const DONE = '.moved-';
+
+const words = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** Best effort: what is left is tried again at the next start. */
+function remove(path: string): void {
+  try {
+    rmSync(path, { recursive: true, force: true });
+  } catch {
+    /* A program has one of the files open. */
+  }
+}
+
 /** One folder, moved whole or not at all. Returns why it stayed. */
-function moveOne(from: string, to: string, rename: NonNullable<MoveDeps['rename']>): string | null {
-  if (existsSync(to)) {
-    // A start that was cut off after the copy and before the old one
-    // was removed. Only a copy that is complete lets the old one go.
-    if (folderFingerprint(from) !== folderFingerprint(to)) {
+function moveOne(
+  from: string,
+  to: string,
+  name: string,
+  rename: NonNullable<MoveDeps['rename']>,
+): string | null {
+  const old = join(from, name);
+  const now = join(to, name);
+  const done = join(from, DONE + name);
+  if (lstatSync(old).isSymbolicLink()) return moveLink(old, now);
+  if (existsSync(now)) {
+    if (folderFingerprint(old) !== folderFingerprint(now)) {
       return 'a different folder of the same name is already in the new place';
     }
-    rmSync(from, { recursive: true, force: true });
-    return null;
-  }
-  try {
-    rename(from, to);
-    return null;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EXDEV') {
-      return err instanceof Error ? err.message : String(err);
+  } else {
+    try {
+      rename(old, now);
+      return null;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EXDEV') return words(err);
     }
+    // Another disk: copy beside the target and compare. The old one
+    // steps aside before the copy takes its place, so at every moment
+    // there is exactly one folder that counts.
+    const half = `${now}.moving`;
+    try {
+      rmSync(half, { recursive: true, force: true });
+      cpSync(old, half, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+      if (folderFingerprint(old) !== folderFingerprint(half)) throw new Error('the copy was not complete');
+      remove(done);
+      renameSync(old, done);
+    } catch (err) {
+      remove(half);
+      return words(err);
+    }
+    try {
+      renameSync(half, now);
+    } catch (err) {
+      renameSync(done, old);
+      remove(half);
+      return words(err);
+    }
+    remove(done);
+    return null;
   }
-  // Another disk: copy beside the target, compare, and only then let
-  // the finished copy take its place and the old one go.
-  const half = `${to}.moving`;
+  // The same files in both places: the old ones can go.
   try {
-    rmSync(half, { recursive: true, force: true });
-    cpSync(from, half, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
-    if (folderFingerprint(from) !== folderFingerprint(half)) throw new Error('the copy was not complete');
-    renameSync(half, to);
+    remove(done);
+    renameSync(old, done);
   } catch (err) {
-    rmSync(half, { recursive: true, force: true });
-    return err instanceof Error ? err.message : String(err);
+    return words(err);
   }
-  rmSync(from, { recursive: true, force: true });
+  remove(done);
   return null;
+}
+
+/** A link to a folder elsewhere: the link moves, the folder does not. */
+function moveLink(old: string, now: string): string | null {
+  try {
+    const target = realpathSync(old);
+    if (!existsSync(now)) symlinkSync(target, now, 'junction');
+    else if (realpathSync(now) !== target) {
+      return 'a different folder of the same name is already in the new place';
+    }
+    unlinkSync(old);
+    return null;
+  } catch (err) {
+    return words(err);
+  }
+}
+
+/** What a start that was cut off left behind. */
+function finishOld(from: string, to: string): void {
+  for (const entry of readdirSync(from)) {
+    if (!entry.startsWith(DONE)) continue;
+    const name = entry.slice(DONE.length);
+    const done = join(from, entry);
+    // Cut off before the copy took its place: this is still the one that counts.
+    if (!existsSync(join(to, name)) && !existsSync(join(from, name))) renameSync(done, join(from, name));
+    else remove(done);
+  }
 }
 
 export interface MoveReport {
@@ -106,9 +177,11 @@ export function moveWorkFolders(
   if (resolve(from) === resolve(to) || !existsSync(from)) return report;
   const rename = deps.rename ?? renameSync;
   mkdirSync(to, { recursive: true, mode: 0o700 });
+  finishOld(from, to);
   for (const entry of readdirSync(from, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const why = moveOne(join(from, entry.name), join(to, entry.name), rename);
+    if (entry.name.startsWith(DONE)) continue;
+    if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+    const why = moveOne(from, to, entry.name, rename);
     if (why) report.stayed.push({ name: entry.name, why });
     else report.moved.push(entry.name);
   }
@@ -122,6 +195,7 @@ export function moveWorkFolders(
     }
     const inside = relative(resolve(from), resolve(employee.workspace));
     if (!inside || inside.startsWith('..') || resolve(inside) === inside) continue;
+    if (stayed.has(inside.split(sep)[0])) continue;
     const next = join(to, inside);
     // Only where the folder really went: a setting must never point
     // at an empty place while the files are in the old one.

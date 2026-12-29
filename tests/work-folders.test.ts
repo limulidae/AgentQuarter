@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   symlinkSync,
@@ -92,6 +93,46 @@ test('a folder that cannot move stays, and its employee goes on there', () => {
     join(from, 'emp-1', 'repo'),
     'a setting never points at an empty place',
   );
+});
+
+test('a folder that stays: the next starts change nothing', () => {
+  const { from, to, state, put } = world();
+  put(join(to, 'emp-1', 'other.md'), 'something else');
+  moveWorkFolders(from, to, state);
+  const settings = state.employees.map((e) => e.workspace);
+  for (let start = 0; start < 2; start++) {
+    assert.equal(moveWorkFolders(from, to, state).stayed[0]?.name, 'emp-1');
+    assert.deepEqual(
+      state.employees.map((e) => e.workspace),
+      settings,
+    );
+  }
+});
+
+test('cut off between the two renames, or while the old one is removed', () => {
+  const { from, to, state, put } = world();
+  // The old one had stepped aside, and the copy had not taken its place.
+  renameSync(join(from, 'emp-1'), join(from, '.moved-emp-1'));
+  put(join(to, 'emp-1.moving', 'report.md'), 'a week of work');
+  // The copy was in place, somebody worked on, and half of the old one was gone.
+  renameSync(join(from, 'emp-2'), join(from, '.moved-emp-2'));
+  put(join(to, 'emp-2', 'newer.txt'), 'later work');
+  const report = moveWorkFolders(from, to, state, { rename: otherDisk });
+  assert.deepEqual(report, { moved: ['emp-1'], stayed: [] });
+  assert.equal(readFileSync(join(to, 'emp-1', 'report.md'), 'utf8'), 'a week of work');
+  assert.ok(existsSync(join(to, 'emp-1', 'repo', '.git', 'HEAD')));
+  assert.equal(readFileSync(join(to, 'emp-2', 'newer.txt'), 'utf8'), 'later work');
+  assert.deepEqual(readdirSync(from), ['MOVED.txt']);
+});
+
+test('an employee folder that is a link: the link moves, the folder does not', () => {
+  const { from, to, state, root, put } = world();
+  put(join(root, 'projects', 'shop', 'a.txt'), 'mine');
+  symlinkSync(join(root, 'projects', 'shop'), join(from, 'emp-5'), 'junction');
+  assert.ok(moveWorkFolders(from, to, state, { rename: otherDisk }).moved.includes('emp-5'));
+  assert.equal(readFileSync(join(to, 'emp-5', 'a.txt'), 'utf8'), 'mine');
+  assert.equal(readFileSync(join(root, 'projects', 'shop', 'a.txt'), 'utf8'), 'mine');
+  assert.ok(!existsSync(join(from, 'emp-5')));
 });
 
 test('the same place, or no old place: nothing happens', () => {

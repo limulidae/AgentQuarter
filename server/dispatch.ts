@@ -1860,6 +1860,9 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
       return;
     }
     store.audit('task.fallback', `「${task.title}」${message}`);
+    // Stopped by the person where the AI runs: they want it to end, not
+    // another AI to go on in the same half-changed folder.
+    if (result.stopped) break;
     // The fallback is another real run spending quota: count it.
     // No cap check mid-task — the cap stops the next dispatch.
     if (candidates.indexOf(model) < candidates.length - 1) {
