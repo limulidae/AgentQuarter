@@ -32,6 +32,8 @@ import {
   type SetupInput,
 } from './setup.js';
 import type { Store } from './store.js';
+import { ANYOWL_AI, runsOnAnyOwl } from '../shared/anyowl.js';
+import { anyOwl } from './ai/index.js';
 import { probeKnownCli } from './cliProbe.js';
 import { CONFIG_SCHEMA_VERSION } from './migrate.js';
 import { modelNameError, moveEmployeeToBrain } from './routing.js';
@@ -71,6 +73,8 @@ export interface ServiceInfo {
   isDefaultBrain: boolean;
   /** User said it runs on their own machines; confidential work may use it. */
   internal?: boolean;
+  /** True when AnyOwl runs this AI, so `account.signedIn` is what AnyOwl says. */
+  viaAnyOwl?: boolean;
   /** Account facts the CLI reported about itself (cli services, local only). */
   account?: CliAccountInfo;
   /** Models this account currently offers, from the last live probe. */
@@ -975,6 +979,7 @@ export async function serviceStatuses(
   bindProbeCommands(config);
   const legacy = legacyServiceId(config);
   const defaultBrain = defaultBrainModelId(config, state);
+  const owl = await anyOwl.status();
   // Every service in parallel (#60): one slow CLI must not queue the
   // whole page behind it.
   const services = await Promise.all(
@@ -993,7 +998,12 @@ export async function serviceStatuses(
       } else if (def.kind === 'cli') {
         joined = isJoined(connection) || legacy === def.id;
         const found = findOnPath(cliCommandFor(config, def));
-        info.installed = Boolean(found);
+        // Where AnyOwl runs this AI, AnyOwl knows whether it can work: it
+        // may use another copy of the program, or a sign-in of its own.
+        const told = runsOnAnyOwl(def.adapter)
+          ? owl?.ai.find((a) => a.id === ANYOWL_AI[def.adapter])
+          : undefined;
+        info.installed = Boolean(found) || told?.ready === true;
         // #60: never run a program the user has not added. Detection is
         // a PATH lookup only; version/account/model probing starts on
         // Add (or Test/Refresh, which the user pressed explicitly).
@@ -1002,6 +1012,10 @@ export async function serviceStatuses(
             cliVersionForStatus(found),
             cliAccountForStatus(def.id, found),
           ]);
+        }
+        if (told && joined) {
+          info.viaAnyOwl = true;
+          info.account = { ...info.account, signedIn: told.ready };
         }
         info.model = connection?.model ?? (legacy === def.id ? config.setup?.model : undefined);
         info.internal =
@@ -1027,7 +1041,7 @@ export async function serviceStatuses(
           const demotedHere =
             connection?.demotedAt && (!connection.verifiedAt || connection.demotedAt > connection.verifiedAt);
           info.status =
-            !found || info.account?.signedIn === false
+            !info.installed || info.account?.signedIn === false
               ? 'joined-unverified'
               : testFailedHere || demotedHere
                 ? 'test-failed'
@@ -1044,7 +1058,7 @@ export async function serviceStatuses(
             info.demotedAt = connection.demotedAt;
             info.demotedReason = connection.demotedReason;
           }
-        } else info.status = found ? 'installed' : 'not-installed';
+        } else info.status = info.installed ? 'installed' : 'not-installed';
       } else {
         const legacyHere = legacy === def.id ? config.setup : null;
         const key = connection?.apiKey ?? legacyHere?.apiKey;
@@ -1403,7 +1417,10 @@ export async function connectService(
     connection.internal = input.internal === true && (def.id === 'custom' || def.id === 'opencode');
   }
   if (def.kind === 'cli') {
-    if (!findOnPath(cliCommandFor(config, def))) {
+    const inOwl =
+      runsOnAnyOwl(def.adapter) &&
+      (await anyOwl.status()).ai.some((a) => a.id === ANYOWL_AI[def.adapter] && a.ready);
+    if (!inOwl && !findOnPath(cliCommandFor(config, def))) {
       throw new Error(
         `${def.name} was not found on this computer yet. Install it, sign in once, then come back and press Connect.`,
       );
@@ -1597,6 +1614,17 @@ export interface ServiceTestResult {
   message: string;
 }
 
+/** Keeps the outcome of a Test on a service that the user added. */
+export function noteCliTest(config: AppConfig, id: ServiceId, ok: boolean): void {
+  const current = config.services?.[id];
+  if (!isJoined(current)) return;
+  // A passing probe clears a failed-Test mark, never a dispatch
+  // demotion: it spent no quota and proved no task can run.
+  if (ok) current!.testFailedAt = undefined;
+  else current!.testFailedAt = new Date().toISOString();
+  writeServicesToConfigFile(config);
+}
+
 /**
  * The Test button. CLI: version probe only — no prompt, no quota spent,
  * and the message says sign-in is still unverified. API: one tiny real
@@ -1616,15 +1644,7 @@ export async function testService(
   if (def.kind === 'cli') {
     // Record the outcome on a joined service so a failed Test demotes
     // a stale "verified working" label instead of leaving it standing.
-    const recordCliTest = (ok: boolean) => {
-      const current = config.services?.[def.id];
-      if (!isJoined(current)) return;
-      // A passing probe clears a failed-Test mark, never a dispatch
-      // demotion: it spent no quota and proved no task can run.
-      if (ok) current!.testFailedAt = undefined;
-      else current!.testFailedAt = new Date().toISOString();
-      writeServicesToConfigFile(config);
-    };
+    const recordCliTest = (ok: boolean) => noteCliTest(config, def.id, ok);
     const found = findOnPath(cliCommandFor(config, def));
     if (!found) {
       recordCliTest(false);

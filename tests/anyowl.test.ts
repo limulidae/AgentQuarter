@@ -143,6 +143,21 @@ test('a task may work in its folder; what answered is written down', async (t) =
   assert.equal(q.minutes, 2, 'whole minutes, never fewer than asked');
 });
 
+test('the Test button says what AnyOwl says, and asks the AI nothing', async (t) => {
+  const { owl, ai } = await world(t);
+  assert.equal((await ai.test('claude-code', 'Claude Code')).ok, true);
+  const codex = await ai.test('codex', 'Codex');
+  assert.equal(codex.ok, false);
+  assert.match(codex.message, /not ready in AnyOwl/);
+  owl.paused = true;
+  assert.match((await ai.test('claude-code', 'Claude Code')).message, /Press Resume/);
+  await ai.disconnect();
+  const none = await ai.test('claude-code', 'Claude Code');
+  assert.equal(none.ok, false);
+  assert.match(none.message, /Press Connect to AnyOwl/);
+  assert.equal(owl.asked.length, 0);
+});
+
 test('commands and web are asked for only as far as the person allowed them', async (t) => {
   const { owl, ai, input } = await world(t);
   owl.rights = { ...owl.rights, commands: 'no', web: false };

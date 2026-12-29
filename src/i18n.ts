@@ -823,6 +823,7 @@ const en = {
   svcVerified: '● Verified working',
   svcAccountSignedIn: (email: string, plan: string) =>
     `Signed in${email ? ` as ${email}` : ''}${plan ? ` · ${plan}` : ''}`,
+  svcNotReadyInOwl: 'Not ready in AnyOwl. Open AnyOwl to see what is missing.',
   svcAccountSignedOut: 'Not signed in — open it once in a terminal and sign in',
   svcAccountUnknown: 'This CLI does not report its account; sign-in is proven by a real task',
   svcLoginExpires: (date: string) => `Sign-in valid until ${date}`,

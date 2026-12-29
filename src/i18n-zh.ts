@@ -755,6 +755,7 @@ export const zh: Messages = {
   subsDemoOnly: '只有示範模式，尚未加入真正的 AI',
   svcVerified: '● 已驗證可用',
   svcAccountSignedIn: (email, plan) => `已登入${email ? `：${email}` : ''}${plan ? ` · ${plan}` : ''}`,
+  svcNotReadyInOwl: '在 AnyOwl 裡還不能用。打開 AnyOwl 看缺什麼。',
   svcAccountSignedOut: '尚未登入——在終端機打開一次並登入',
   svcAccountUnknown: '這個 CLI 不回報帳號，登入狀態要真任務才證明',
   svcLoginExpires: (date) => `登入有效至 ${date}`,

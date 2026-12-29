@@ -56,6 +56,8 @@ export async function startTestServer(config: Record<string, unknown> = {}): Pro
       AQ_DATA_DIR: dataDir,
       AQ_CONFIG_PATH: configPath,
       AQ_EXECUTOR: 'off',
+      // Never the AnyOwl of whoever runs the tests.
+      ANYOWL_HOME: join(dir, 'anyowl'),
       AQ_TOKEN: token,
     },
     stdio: ['ignore', 'pipe', 'pipe'],

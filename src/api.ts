@@ -490,6 +490,7 @@ export interface ServiceInfo {
   demotedReason?: 'auth' | 'quota';
   version?: string;
   installed?: boolean;
+  viaAnyOwl?: boolean;
   keyMasked?: string;
   model?: string;
   baseUrl?: string;

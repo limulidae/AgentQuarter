@@ -280,6 +280,12 @@ try {
     if (s.missingFolders.length) return `folders missing: ${s.missingFolders}`;
     return s.commands === 'ask_or_box' ? '' : `commands: ${s.commands}`;
   });
+  await step('the Test button and the service card agree with AnyOwl', async () => {
+    const said = await api('POST', '/api/services/test', { id: 'claude-code' });
+    if (!said.ok) return said.message;
+    const card = (await api('GET', '/api/services')).services.find((s) => s.id === 'claude-code');
+    return card.account?.signedIn === true ? '' : 'the card says that it is not signed in';
+  });
   if (process.argv.includes('keep')) {
     console.log(`office  http://127.0.0.1:${port}/?token=${token}`);
     console.log(`page    ${execFileSync(exe, ['page'], { env: owlEnv, encoding: 'utf8' }).split('\n')[0]}`);
@@ -456,7 +462,9 @@ try {
     await person('PATCH', '/ui/settings', { paused: true });
     const t = await rests(await give(ada, say('never')));
     const s = await api('GET', '/api/anyowl');
+    const said = await api('POST', '/api/services/test', { id: 'claude-code' });
     await person('PATCH', '/ui/settings', { paused: false });
+    if (said.ok) return 'the Test button says that it works';
     if (s.state !== 'paused') return `it is ${s.state}`;
     return t.status === 'failed' && /paused/.test(t.error) ? '' : `${t.status}: ${t.error}`;
   });

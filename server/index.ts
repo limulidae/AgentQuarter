@@ -102,6 +102,7 @@ import {
   restoreConnectedServiceBrains,
   serviceStatuses,
   setDefaultBrain,
+  noteCliTest,
   testService,
   writeServicesToConfigFile,
   type ConnectInput,
@@ -1013,14 +1014,15 @@ app.post('/api/services/test', async (req) => {
     return { ok: false, message: TEST_BURST_MESSAGE };
   }
   try {
-    const tested = await testService(config, input);
     const def = serviceDef(input.id ?? '');
-    if (!tested.ok || !def || !runsOnAnyOwl(def.adapter)) return tested;
-    // Signed in is not enough: without AnyOwl no employee can use it.
-    const owl = await anyOwl.status();
-    return owl.state === 'ready'
-      ? tested
-      : { ok: false, message: `${tested.message} ${anyOwl.notReady(owl.state)}` };
+    // Whether an employee can use it is for AnyOwl to say, not for the
+    // program itself: it may be signed in and still have no way here.
+    if (def && runsOnAnyOwl(def.adapter)) {
+      const said = await anyOwl.test(def.adapter, def.name);
+      noteCliTest(config, def.id, said.ok);
+      return said;
+    }
+    return await testService(config, input);
   } catch (err) {
     return { ok: false, message: String(err instanceof Error ? err.message : err) };
   }

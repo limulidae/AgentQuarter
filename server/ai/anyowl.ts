@@ -13,6 +13,7 @@ import {
 import { request, type IncomingMessage } from 'node:http';
 import { homedir } from 'node:os';
 import { delimiter, join, relative, sep } from 'node:path';
+import type { AdapterKind } from '../../shared/types.js';
 import { ANYOWL_AI, type AnyOwlRights, type AnyOwlState, type AnyOwlStatus } from '../../shared/anyowl.js';
 import type { SessionOutcome } from '../../shared/session.js';
 import { childEnv, type FailureKind, type RunResult } from '../cliProbe.js';
@@ -696,21 +697,25 @@ export class AnyOwl implements AiConnection {
     return [err.message, err.fix, err.said ? `(${err.said})` : ''].filter(Boolean).join(' ');
   }
 
-  /** Why no employee can use a signed-in AI now, and what to do. */
-  notReady(state: AnyOwlState): string {
-    switch (state) {
-      case 'ready':
-        return '';
+  /** The Test button: asks AnyOwl whether this AI could work now. Asks the AI nothing. */
+  async test(adapter: AdapterKind, name: string): Promise<{ ok: boolean; message: string }> {
+    const now = await this.status();
+    const no = (message: string) => ({ ok: false, message });
+    switch (now.state) {
       case 'missing':
       case 'stopped':
-        return this.absent();
+        return no(this.absent());
       case 'paused':
-        return 'But AnyOwl is paused, so your employees cannot use it. Press Resume on the AnyOwl page.';
-      case 'no-ai':
-        return 'But AnyOwl has no AI ready, so your employees cannot use it. The AnyOwl page says what is missing.';
-      default:
-        return 'But Agent Quarter is not connected to AnyOwl yet, so your employees cannot use it. Press Connect to AnyOwl on this page.';
+        return no('AnyOwl is paused, so your employees start no new work. Press Resume on the AnyOwl page.');
+      case 'unlinked':
+      case 'asking':
+        return no(
+          'Agent Quarter is not connected to AnyOwl yet, so your employees cannot work. Press Connect to AnyOwl on this page.',
+        );
     }
+    return now.ai.some((a) => a.id === ANYOWL_AI[adapter] && a.ready)
+      ? { ok: true, message: `${name} is ready in AnyOwl. This test used none of your plan.` }
+      : no(`${name} is not ready in AnyOwl. Open AnyOwl to see what is missing.`);
   }
 
   private absent(): string {

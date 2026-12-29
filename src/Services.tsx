@@ -56,7 +56,9 @@ export function AccountLines({
           {t.svcAccountSignedIn(account.email ?? '', account.plan ?? '')}
         </p>
       ) : account?.signedIn === false ? (
-        <p className="tile-meta svc-account-warn">{t.svcAccountSignedOut}</p>
+        <p className="tile-meta svc-account-warn">
+          {info.viaAnyOwl ? t.svcNotReadyInOwl : t.svcAccountSignedOut}
+        </p>
       ) : (
         <p className="tile-meta">{t.svcAccountUnknown}</p>
       )}
