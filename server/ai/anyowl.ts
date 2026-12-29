@@ -91,7 +91,7 @@ interface OwlSays {
   paused: boolean;
   left: number;
   rights: AnyOwlRights;
-  ai: { id: string; name: string; ready: boolean }[];
+  ai: { id: string; name: string; ready: boolean; can?: { connected?: boolean } }[];
 }
 
 interface Going {
@@ -547,12 +547,20 @@ export class AnyOwl implements AiConnection {
       input.timeoutMs && input.timeoutMs > 0
         ? input.timeoutMs
         : (this.config?.adapters[input.adapter]?.timeoutMs ?? 300_000);
-    let rights: AnyOwlRights;
+    let now: OwlSays;
     try {
-      rights = ((await this.json(port, 'GET', '/v1/status', { token })) as unknown as OwlSays).rights;
+      now = (await this.json(port, 'GET', '/v1/status', { token })) as unknown as OwlSays;
     } catch (err) {
       return no(this.words(err));
     }
+    const { rights } = now;
+    // The person's own mail and other tools that they connected to this
+    // AI. AnyOwl asks them before each use.
+    const connected =
+      !draft &&
+      rights.commands !== 'no' &&
+      rights.commands !== 'box' &&
+      now.ai.some((a) => a.id === ai && a.can?.connected === true);
     const wants = draft && !input.emptyFolder;
     // The office's own keys are not for any draft.
     const reads = wants && !this.holdsOffice(input.cwd);
@@ -572,6 +580,7 @@ export class AnyOwl implements AiConnection {
             folder: input.cwd,
             write: true,
             commands: rights.commands !== 'no',
+            ...(connected ? { connected: true } : {}),
             web: rights.web === true,
           }),
     };
@@ -606,7 +615,14 @@ export class AnyOwl implements AiConnection {
         // A conversation that Paseo kept cannot go on here.
         end = await attempt(OWN.test(input.sessionAgentId ?? '') ? input.sessionAgentId! : null);
       } catch (err) {
-        if (reads && err instanceof Refused && err.code === 'cannot' && !going.cancelled) {
+        if (question.connected && err instanceof Refused && err.code === 'cannot' && !going.cancelled) {
+          // The person chose another AI for this office, and that one has
+          // no such tools. It can still do the rest. Nothing ran yet.
+          delete question.connected;
+          going.asked = false;
+          going.id = `aq-${randomUUID()}`;
+          end = await attempt(null);
+        } else if (reads && err instanceof Refused && err.code === 'cannot' && !going.cancelled) {
           // This AI cannot be held to reading here (Codex on Windows), so
           // it writes the draft from the words alone. Nothing ran yet.
           delete question.folder;

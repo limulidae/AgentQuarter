@@ -23,7 +23,7 @@ export class StandInOwl {
   readonly connects: { body: Said; token: string | null }[] = [];
   token = 'owl_first';
   rights: Said = { commands: 'ask', folders: [], web: true, daily: 1000 };
-  ai = [{ id: 'claude', name: 'Claude', ready: true }];
+  ai: Said[] = [{ id: 'claude', name: 'Claude', ready: true }];
   paused = false;
   /** The person's answer to being asked. */
   answer: 'waiting' | 'yes' | 'no' = 'waiting';

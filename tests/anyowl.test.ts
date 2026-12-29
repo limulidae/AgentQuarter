@@ -166,6 +166,26 @@ test('commands and web are asked for only as far as the person allowed them', as
   assert.equal(owl.asked[0].web, false);
 });
 
+test('connected tools are for approved and ordinary work, where the person is asked', async (t) => {
+  const { owl, ai, input } = await world(t);
+  owl.ai = [{ id: 'claude', name: 'Claude', ready: true, can: { connected: true } }];
+  const connected = async (more = {}) => {
+    await ai.run(input(more));
+    return owl.asked.at(-1)!.connected;
+  };
+  owl.rights = { ...owl.rights, commands: 'ask_or_box' };
+  assert.equal(await connected(), true);
+  assert.equal(await connected({ phase: 'draft' }), undefined);
+  assert.equal(await connected({ adapter: 'codex' }), undefined);
+  owl.rights = { ...owl.rights, commands: 'box' };
+  assert.equal(await connected(), undefined);
+  // Another AI, chosen by the person, has no such tools: it does the rest.
+  owl.rights = { ...owl.rights, commands: 'ask' };
+  owl.play = (q, say) =>
+    q.connected ? say({ type: 'error', code: 'cannot' }) : say({ type: 'done', text: 'ok' });
+  assert.equal((await ai.run(input())).ok, true);
+});
+
 test('a draft without a folder is told that it sees no files', async (t) => {
   const { owl, ai, input, config, work } = await world(t);
   const last = () => owl.asked.at(-1)!;

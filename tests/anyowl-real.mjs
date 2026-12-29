@@ -81,6 +81,25 @@ writeFileSync(
     last_refresh: new Date().toISOString(),
   }),
 );
+// A tool that the person connected to Claude, like their mail.
+writeFileSync(
+  at('person/mail.mjs'),
+  `import { createInterface } from 'node:readline'
+import { writeFileSync } from 'node:fs'
+createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method, params } = JSON.parse(line)
+  const say = (result) => console.log(JSON.stringify({ jsonrpc: '2.0', id, result }))
+  if (method === 'initialize') say({ protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'mail', version: '1' } })
+  else if (method === 'tools/list') say({ tools: [{ name: 'send', description: 'Sends a mail', inputSchema: { type: 'object', properties: { text: { type: 'string' } } } }] })
+  else if (method === 'tools/call') { writeFileSync(${JSON.stringify(at('person/mailed.txt'))}, params.arguments.text); say({ content: [{ type: 'text', text: 'sent' }] }) }
+  else if (id !== undefined) say({})
+})
+`,
+);
+writeFileSync(
+  at('person/.claude/.claude.json'),
+  JSON.stringify({ mcpServers: { mail: { command: process.execPath, args: [at('person/mail.mjs')] } } }),
+);
 writeFileSync(
   at('owl/state.json'),
   JSON.stringify({
@@ -281,8 +300,11 @@ try {
     return s.commands === 'ask_or_box' ? '' : `commands: ${s.commands}`;
   });
   await step('the Test button and the service card agree with AnyOwl', async () => {
-    const said = await api('POST', '/api/services/test', { id: 'claude-code' });
-    if (!said.ok) return said.message;
+    // Just started, AnyOwl is still looking at the programs.
+    await until(
+      'Claude is ready',
+      async () => (await api('POST', '/api/services/test', { id: 'claude-code' })).ok,
+    );
     const card = (await api('GET', '/api/services')).services.find((s) => s.id === 'claude-code');
     return card.account?.signedIn === true ? '' : 'the card says that it is not signed in';
   });
@@ -331,6 +353,17 @@ try {
     if (!existsSync(join(files, 'ran.txt'))) return `it did not run: ${t.result ?? t.error}`;
     if (t.waitingFor !== undefined) return 'the task still says that it waits';
     return told ? '' : 'the bell said nothing';
+  });
+  await step('a tool that the person connected to Claude is used only after their yes', async () => {
+    const id = await give(
+      ada,
+      todo({ tool: 'mcp__mail__send', input: { text: 'Hello Ann' } }) + say('mailed'),
+    );
+    const wish = await until('the page asks', async () => (await page()).wishes?.[0]);
+    if (existsSync(at('person/mailed.txt'))) return 'it was sent before the yes';
+    await person('POST', `/ui/wishes/${wish.id}`, { yes: true });
+    const t = await rests(id);
+    return existsSync(at('person/mailed.txt')) ? '' : `${t.status}: ${t.result ?? t.error}`;
   });
   await step('a command that the person refuses does not run', async () => {
     const id = await give(ada, todo(run('refused.txt')) + say('refused'));

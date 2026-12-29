@@ -28,12 +28,12 @@ needs it fails with the same words. Nothing pretends to be done.
 
 ## What the office asks for
 
-| Permission                         | Why                                  | If you allow less                                     |
-| ---------------------------------- | ------------------------------------ | ----------------------------------------------------- |
-| The folders your employees work in | They read and write files there      | Tasks in a folder that is not allowed fail and say so |
-| Commands, asked each time          | Tests, git, sending an approved mail | Without commands, employees can only write files      |
-| The web                            | Research                             | Employees work without looking things up              |
-| 1,000 questions a day              | A busy office asks often             | Work stops at your limit until midnight               |
+| Permission                         | Why                                                                         | If you allow less                                     |
+| ---------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------- |
+| The folders your employees work in | They read and write files there                                             | Tasks in a folder that is not allowed fail and say so |
+| Commands, asked each time          | Tests, git, sending an approved mail with the tools you connected to Claude | Without commands, employees can only write files      |
+| The web                            | Research                                                                    | Employees work without looking things up              |
+| 1,000 questions a day              | A busy office asks often                                                    | Work stops at your limit until midnight               |
 
 With "ask me each time", the bell rings when an employee waits for
 you, and the task shows the command. An AI that cannot ask, like
