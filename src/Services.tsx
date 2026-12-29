@@ -11,7 +11,7 @@ import {
   type ServiceDef,
   type ServiceId,
 } from '../shared/services';
-import { aiAvailable, runsOnAnyOwl } from '../shared/anyowl';
+import { aiAvailable, runsOnAnyOwl, whyUnavailable } from '../shared/anyowl';
 import type { ModelConfig, OfficeState } from '../shared/types';
 import { AnyOwlPanel } from './AnyOwlPanel';
 import { postJson, refreshServiceModels, type ServiceInfo, type ServicesReport } from './api';
@@ -198,8 +198,9 @@ function ServiceCard({ def, info, state, t, locale, onReport, onChanged, hasReal
         isJoinedStatus(info?.status) &&
         !state.models.some((m) => m.id === def.modelId)),
   );
-  const notYet = info?.status === 'not-yet';
-  const joined = isJoinedStatus(info?.status) || info?.status === 'demo' || (notYet && info?.joined === true);
+  const unavailable = info?.status === 'unavailable';
+  const joined =
+    isJoinedStatus(info?.status) || info?.status === 'demo' || (unavailable && info?.joined === true);
   const hasForm = def.kind === 'api' || def.id === 'opencode';
   // Fill fields from the CURRENT service info when Edit opens (#46): the
   // card first renders before the service list loads, so initial state
@@ -285,7 +286,11 @@ function ServiceCard({ def, info, state, t, locale, onReport, onChanged, hasReal
       {def.kind === 'cli' && <AccountLines info={info} t={t} locale={locale} />}
       {info?.keyMasked && <p className="tile-meta">{t.aiKeySaved(info.keyMasked)}</p>}
       {joined && <ModelsLine info={info} t={t} locale={locale} onReport={onReport} />}
-      {notYet && <p className="tile-meta">{t.svcNotYetBody}</p>}
+      {unavailable && (
+        <p className="tile-meta">
+          {whyUnavailable(def.adapter, locale === 'zh-TW')} {t.svcUnavailableBody}
+        </p>
+      )}
       {def.kind === 'demo' && joined && <p className="tile-meta">{t.svcDemoNote}</p>}
       <button type="button" className="link svc-users" onClick={() => setShowUsers(!showUsers)}>
         {t.svcUsedBy(users.length)}
@@ -385,18 +390,18 @@ function ServiceCard({ def, info, state, t, locale, onReport, onChanged, hasReal
                 {def.kind === 'demo' ? t.svcTurnOn : t.svcConnect}
               </button>
             )}
-            {joined && !notYet && hasForm && (
+            {joined && !unavailable && hasForm && (
               <button disabled={busy} onClick={openEdit}>
                 {t.edit}
               </button>
             )}
             {/* Demo has nothing to test — a Test button there only confuses. */}
-            {def.kind !== 'demo' && !notYet && (
+            {def.kind !== 'demo' && !unavailable && (
               <button disabled={busy} onClick={() => void test()}>
                 {busy ? t.svcTesting : t.svcTest}
               </button>
             )}
-            {joined && !notYet && !info?.isDefaultBrain && (
+            {joined && !unavailable && !info?.isDefaultBrain && (
               <button
                 disabled={busy}
                 onClick={() =>
@@ -460,7 +465,7 @@ function PickerRow({
   const [message, setMessage] = useState('');
   const [messageOk, setMessageOk] = useState(false);
   const joined = isJoinedStatus(info?.status) || info?.status === 'demo';
-  const notYet = !aiAvailable(def.adapter);
+  const unavailable = !aiAvailable(def.adapter);
   const hasForm = def.kind === 'api' || def.id === 'opencode';
   const payload = () => ({
     id: def.id,
@@ -522,7 +527,11 @@ function PickerRow({
             {locale === 'zh-TW' ? def.descZh : def.descEn}
           </span>
           <span className="svc-row-how">
-            {notYet ? t.svcNotYetAdd : locale === 'zh-TW' ? def.howZh : def.howEn}
+            {unavailable
+              ? whyUnavailable(def.adapter, locale === 'zh-TW')
+              : locale === 'zh-TW'
+                ? def.howZh
+                : def.howEn}
           </span>
           {def.kind === 'cli' && info?.account?.signedIn && (
             <span className="svc-row-how svc-account">
@@ -533,7 +542,7 @@ function PickerRow({
         <span className={`pill ${info?.status === 'verified' ? 'done' : joined ? 'awaiting_approval' : ''}`}>
           {statusText(t, info, def)}
         </span>
-        {notYet ? null : joined ? (
+        {unavailable ? null : joined ? (
           <span className="svc-added">{t.svcAdded}</span>
         ) : hasForm ? (
           <button
@@ -562,7 +571,7 @@ function PickerRow({
           </button>
         )}
       </div>
-      {expanded && !joined && !notYet && hasForm && (
+      {expanded && !joined && !unavailable && hasForm && (
         <div className="svc-form svc-row-form">
           {def.kind === 'api' && (
             <>
@@ -977,7 +986,7 @@ export function DefaultBrainPicker({
     <option key={model.id} value={model.id}>
       {serviceNameForModel(model) ?? model.name}
       {model.model ? ` · ${model.model}` : ''}
-      {aiAvailable(model.adapter) ? '' : ` (${t.brainNotYet})`}
+      {aiAvailable(model.adapter) ? '' : ` (${t.brainUnavailable})`}
     </option>
   );
   return (
@@ -1001,7 +1010,7 @@ export function DefaultBrainPicker({
               .finally(() => setBusy(false));
           }}
         >
-          {groups.notYet.filter((m) => m.id === current).map(option)}
+          {groups.unavailable.filter((m) => m.id === current).map(option)}
           {groups.joined.length > 0 && (
             <optgroup label={t.brainConnectedGroup}>{groups.joined.map(option)}</optgroup>
           )}

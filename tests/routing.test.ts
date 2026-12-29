@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { internalModelConfigError, resolveCandidates } from '../server/routing.js';
 import { cronMatches } from '../server/scheduler.js';
 import { seedState } from '../server/seed.js';
-import './later-ai.js';
+import './every-ai.js';
 
 const state = seedState('zh-TW');
 const dept = (id: string) => state.departments.find((d) => d.id === id)!;

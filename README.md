@@ -55,8 +55,8 @@ Full install guide, upgrades, phone pairing: [docs/install.md](docs/install.md)
 
 Connect them all at once — different employees, different brains:
 
-- **Subscriptions:** Claude Code · Codex, through
-  [AnyOwl](docs/anyowl.md). Others follow as AnyOwl learns to run them
+- **Subscriptions:** Claude Code · Codex · GitHub Copilot ·
+  Grok Build · OpenCode, through [AnyOwl](docs/anyowl.md)
 - **API keys:** OpenAI · Anthropic · Gemini · Meta Model API ·
   Llama API · OpenRouter
 - **Your own server:** any OpenAI-compatible endpoint, including your
@@ -89,7 +89,7 @@ Details: [docs/guide.md](docs/guide.md)
 - [Install & upgrade](docs/install.md) — packages, data locations, phone pairing
 - [Using your office](docs/guide.md) — org chart, models, routines, approvals, handoffs, architect
 - [Architecture & development](docs/architecture.md) — how it is built, tests, honest limitations
-- [AnyOwl](docs/anyowl.md) — how your Claude and Codex work here, and what you allow
+- [AnyOwl](docs/anyowl.md) — how your signed-in AIs work here, and what you allow
 - [Verification](docs/verification.md) · [Continuation](docs/continuation.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 

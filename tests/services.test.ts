@@ -300,7 +300,7 @@ import {
   parseOpencodeAuth,
 } from '../server/services.js';
 import { resolveCandidates } from '../server/routing.js';
-import './later-ai.js';
+import './every-ai.js';
 
 test('CLI account parsers: signed in, signed out, malformed', () => {
   const claude = parseClaudeAuth(

@@ -11,7 +11,7 @@ import { setupStatus } from '../server/setup.js';
 import { connectService, migrateAssumedInternalMarks } from '../server/services.js';
 import type { OfficeState } from '../shared/types.js';
 import { startTestServer } from './server-harness.js';
-import './later-ai.js';
+import './every-ai.js';
 
 const FAKE_KEY = 'sk-test-52-not-real';
 

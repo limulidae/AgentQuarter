@@ -16,15 +16,17 @@ Everything is configured in the web UI's **Organization** tab — no JSON editin
 
 An adapter is a connector: **one adapter per runtime kind**, not one per model. An employee is bound to a model-catalog entry (adapter + model name) and can be switched at any time:
 
-| Adapter             | How it runs                                              | Notes                                                                                                                                                 |
-| ------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `mock`              | Built-in fake reports                                    | Works out of the box, for validating the flow                                                                                                         |
-| `claude-code`       | Your Claude subscription, through [AnyOwl](./anyowl.md)  | Requires Claude Code installed and signed in                                                                                                          |
-| `codex`             | Your ChatGPT subscription, through [AnyOwl](./anyowl.md) | It can write only in the employee's folder                                                                                                            |
-| `openai-compatible` | `POST {endpoint}/chat/completions`                       | Endpoint and key stay on your machine; the way to a company-internal model                                                                            |
-| all others          | [Not available yet](./anyowl.md#other-subscriptions)     | `antigravity`, `copilot`, `gemini`, `grok`, `muse-code`, `opencode`: their employees keep everything and take no tasks until AnyOwl can run these AIs |
+| Adapter                              | How it runs                                                     | Notes                                                                      |
+| ------------------------------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `mock`                               | Built-in fake reports                                           | Works out of the box, for validating the flow                              |
+| `claude-code`                        | Your Claude subscription, through [AnyOwl](./anyowl.md)         | Requires Claude Code installed and signed in                               |
+| `codex`                              | Your ChatGPT subscription, through [AnyOwl](./anyowl.md)        | It can write only in the employee's folder                                 |
+| `openai-compatible`                  | `POST {endpoint}/chat/completions`                              | Endpoint and key stay on your machine; the way to a company-internal model |
+| `copilot`                            | Your GitHub Copilot subscription, through [AnyOwl](./anyowl.md) | It runs no commands unless you allow it every one                          |
+| `grok`, `opencode`                   | Your Grok or OpenCode, through [AnyOwl](./anyowl.md)            | They work in a folder only if you allow them every command                 |
+| `antigravity`, `gemini`, `muse-code` | [Not available](./anyowl.md#not-available)                      | Their employees keep everything and take no tasks                          |
 
-**Model routing** (enforced server-side): dispatch can specify a model, otherwise the employee's default is used; if the primary fails, the fallback list is tried automatically. An AI that is not available yet is no failure of one run: its employee's tasks stop with a note instead of going to another AI. Employee allowlists, department runtime restrictions, and "confidential tasks use internal models only" are all checked on the server — a violating assignment errors out instead of being silently swapped.
+**Model routing** (enforced server-side): dispatch can specify a model, otherwise the employee's default is used; if the primary fails, the fallback list is tried automatically. An AI that is not available is no failure of one run: its employee's tasks stop with a note instead of going to another AI. Employee allowlists, department runtime restrictions, and "confidential tasks use internal models only" are all checked on the server — a violating assignment errors out instead of being silently swapped.
 
 **No fake completion**: mock is never an implicit fallback. If a real model fails and no real fallback succeeds, the task ends as `failed` with the real error visible. Mock only runs when you explicitly configure it (default, override, or fallback list), and mock output is always labeled — including a warning when it follows a real failure.
 

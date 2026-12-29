@@ -1,8 +1,9 @@
-# AnyOwl: how your Claude and Codex work here
+# AnyOwl: how your signed-in AIs work here
 
 [← Back to README](../README.md) · [繁體中文](anyowl.zh-TW.md)
 
-Employees with Claude Code or Codex work through
+Employees with Claude Code, Codex, GitHub Copilot, Grok Build
+(formerly Cursor) or OpenCode work through
 [AnyOwl](https://github.com/limulidae/AnyOwl), a free program on
 your computer that lets apps use the AI you already have. It is your
 program, not a part of Agent Quarter. You decide there what the
@@ -10,18 +11,44 @@ office may do, and you can change that or stop it at any time.
 
 Demo and API-key brains need no AnyOwl.
 
-## Other subscriptions
+## Which AI may do what
 
-Grok Build (formerly Cursor), Antigravity, Gemini CLI, GitHub
-Copilot, Muse Code and OpenCode are not available for now, because
-AnyOwl cannot run them yet. Version 0.4 ran them through a program
-of its own that is no longer a part of Agent Quarter.
+They are not equally careful, and the office does not hide that:
+
+| AI             | Commands in ordinary and approved work            | Drafts               |
+| -------------- | ------------------------------------------------- | -------------------- |
+| Claude Code    | Asks you before each one                          | Reads the folder     |
+| Codex          | In its own sandbox, without a network             | Reads the folder [1] |
+| GitHub Copilot | None, unless you allow it every command           | Reads the folder     |
+| Grok Build     | Works in a folder only with every command allowed | Sees no files        |
+| OpenCode       | Works in a folder only with every command allowed | Sees no files        |
+
+[1] On Windows, a draft with Codex sees no files.
+
+Nothing can keep Grok Build and OpenCode inside a folder. So if an
+employee uses one of them, the office asks you for one permission
+more, for that AI alone: to run every command without asking. Until
+you allow it, their tasks stop and say so. The others go on asking.
+If you already connected, press **Ask in AnyOwl** in the AI service
+tab.
+
+GitHub Copilot, Grok Build and OpenCode were tried here with their
+real programs, but not yet with a real plan. GitHub's program does
+not start on Macs with an Intel processor.
+
+## Not available
+
+- **Gemini CLI:** Google has closed it to personal plans. Gemini works
+  with an API key.
+- **Muse Code:** Meta does not allow another program to use it for
+  you. The Meta Model API works with a key.
+- **Antigravity:** Google's rules leave open whether another program
+  may use it for you. Gemini works with an API key.
 
 An employee who has one of them keeps every setting, all history and
 all files. Their tasks stop and say why. No other AI takes over by
 itself, also not one from the fallback list, and confidential work
-goes nowhere else. To go on now, choose another AI for the employee.
-When AnyOwl can run theirs, they go on where they are.
+goes nowhere else. To go on, choose another AI for the employee.
 
 ## Connect once
 
@@ -50,8 +77,8 @@ you, and the task shows the command. An AI that cannot ask, like
 Codex, works in its own sandbox instead: only in the folder, and
 without a network.
 
-If you add a folder for an employee later, press **Ask for these
-folders** in the AI service tab.
+If you add a folder for an employee later, press **Ask in
+AnyOwl** in the AI service tab.
 
 ## What stays the same, whatever you allow
 

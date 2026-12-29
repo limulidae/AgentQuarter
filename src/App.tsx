@@ -75,7 +75,7 @@ import { Icon } from './Icon';
 import { DevicesDrawer, SignInGate } from './Gate';
 import { NotificationCenter } from './NotificationCenter';
 import { LocaleContext, LocaleNameContext, useT } from './locale';
-import { brainLabel, brainNotYet, groupBrains, useServices } from './servicesLite';
+import { brainLabel, brainUnavailable, groupBrains, useServices } from './servicesLite';
 import { aiAvailable } from '../shared/anyowl';
 // On-demand surfaces ship as lazy chunks: the subscriptions panel,
 // the setup wizard and the theme studio are not first paint.
@@ -1169,7 +1169,7 @@ function CommandPalette({
     ...filterCatalog(SERVICES, query, 'all').map((def) => ({
       kind: t.paletteService,
       label: locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name,
-      detail: !aiAvailable(def.adapter) ? t.svcNotYet : locale === 'zh-TW' ? def.descZh : def.descEn,
+      detail: !aiAvailable(def.adapter) ? t.svcUnavailable : locale === 'zh-TW' ? def.descZh : def.descEn,
       // Round 37: land in the picker with this service preselected,
       // not just on the page (the picker already supported initialId).
       run: () => onAction('add-service', undefined, def.id),
@@ -1590,7 +1590,7 @@ function EmployeeCard({
             ))}
         </select>
       </label>
-      <NotYetWarning state={state} employee={employee} />
+      <UnavailableWarning state={state} employee={employee} />
       <p>
         <small>
           {t.fallback}：{employee.fallbackModelIds.map(modelName).join(', ') || t.none}。{t.fullSettings}
@@ -1609,10 +1609,12 @@ function EmployeeCard({
 }
 
 /** Says that this employee's AI cannot be used yet, and what to do. */
-function NotYetWarning({ state, employee }: { state: OfficeState; employee: Employee }) {
+function UnavailableWarning({ state, employee }: { state: OfficeState; employee: Employee }) {
   const t = useT();
-  const brain = brainNotYet(state.models, employee.defaultModelId);
-  return brain ? <p className="svc-account-warn">{t.brainNotYetWarn(employee.name, brain.name)}</p> : null;
+  const brain = brainUnavailable(state.models, employee.defaultModelId);
+  return brain ? (
+    <p className="svc-account-warn">{t.brainUnavailableWarn(employee.name, brain.name)}</p>
+  ) : null;
 }
 
 function tierLabel(t: Messages, tier: TaskTier): string {
@@ -1883,7 +1885,9 @@ function TaskForm({
       })()}
       {(() => {
         const chosen = state.employees.find((e) => e.id === effectiveEmployeeId);
-        return chosen && !effectiveModelOverrideId ? <NotYetWarning state={state} employee={chosen} /> : null;
+        return chosen && !effectiveModelOverrideId ? (
+          <UnavailableWarning state={state} employee={chosen} />
+        ) : null;
       })()}
       <BudgetWarnings state={state} employee={state.employees.find((e) => e.id === effectiveEmployeeId)} />
       <button className="primary" disabled={busy} onClick={() => void submit()}>
@@ -2347,14 +2351,14 @@ function OrgChart({
                   {(() => {
                     // Fixed-height card: the warning rides the model
                     // line itself instead of adding a clipped row.
-                    const notYet = brainNotYet(state.models, employee.defaultModelId);
-                    if (notYet) {
+                    const unavailable = brainUnavailable(state.models, employee.defaultModelId);
+                    if (unavailable) {
                       return (
                         <small
                           className="svc-account-warn"
-                          title={t.brainNotYetWarn(employee.name, notYet.name)}
+                          title={t.brainUnavailableWarn(employee.name, unavailable.name)}
                         >
-                          {notYet.name} · {t.brainNotYet}
+                          {unavailable.name} · {t.brainUnavailable}
                         </small>
                       );
                     }
@@ -4270,7 +4274,9 @@ function ModelsPanel({ state, onChanged }: { state: OfficeState; onChanged: () =
                   )}
                   {model.model ? ` · ${model.model}` : ''}
                 </p>
-                {!aiAvailable(model.adapter) && <p className="tile-meta svc-account-warn">{t.svcNotYet}</p>}
+                {!aiAvailable(model.adapter) && (
+                  <p className="tile-meta svc-account-warn">{t.svcUnavailable}</p>
+                )}
                 {!configured && <p className="error">{t.internalUnconfigured}</p>}
                 <p className="tile-meta">{t.modelUsedBy(usedBy(model.id))}</p>
                 <div className="tile-actions">
@@ -4382,7 +4388,7 @@ function ModelForm({
             {ADAPTERS.filter((a) => aiAvailable(a) || a === adapter).map((a) => (
               <option key={a} value={a}>
                 {a}
-                {aiAvailable(a) ? '' : ` (${t.brainNotYet})`}
+                {aiAvailable(a) ? '' : ` (${t.brainUnavailable})`}
               </option>
             ))}
           </select>
@@ -5110,10 +5116,10 @@ function SettingsPanel({
                           <td className="col-manager">{manager?.name ?? t.boss}</td>
                           <td className="col-model">
                             {modelName(employee.defaultModelId)}
-                            {brainNotYet(state.models, employee.defaultModelId) && (
+                            {brainUnavailable(state.models, employee.defaultModelId) && (
                               <>
                                 <br />
-                                <small className="svc-account-warn">{t.brainNotYet}</small>
+                                <small className="svc-account-warn">{t.brainUnavailable}</small>
                               </>
                             )}
                             {(() => {
@@ -5742,7 +5748,7 @@ function EmployeeForm({
                 setAllowed((prev) => (prev.includes(e.target.value) ? prev : [...prev, e.target.value]));
               }}
             >
-              {brainGroups.notYet.filter((m) => m.id === defaultModelId).map(brainOption)}
+              {brainGroups.unavailable.filter((m) => m.id === defaultModelId).map(brainOption)}
               {brainGroups.joined.length > 0 && (
                 <optgroup label={t.brainConnectedGroup}>{brainGroups.joined.map(brainOption)}</optgroup>
               )}

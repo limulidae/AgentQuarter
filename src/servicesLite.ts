@@ -48,8 +48,8 @@ export function statusText(t: Messages, info: ServiceInfo | undefined, def?: Ser
       return t.svcNotInstalled;
     case 'demo':
       return t.svcDemoOn;
-    case 'not-yet':
-      return t.svcNotYet;
+    case 'unavailable':
+      return t.svcUnavailable;
     default:
       return t.svcNotJoined;
   }
@@ -61,11 +61,11 @@ export function isJoinedStatus(status: string | undefined): boolean {
 
 /** The name of a brain, with a plain note when the office cannot use it yet. */
 export function brainLabel(t: Messages, model: ModelConfig): string {
-  return aiAvailable(model.adapter) ? model.name : `${model.name} (${t.brainNotYet})`;
+  return aiAvailable(model.adapter) ? model.name : `${model.name} (${t.brainUnavailable})`;
 }
 
 /** Can this employee's own AI not be used yet? Their tasks then stop with a note. */
-export function brainNotYet(models: ModelConfig[], modelId: string): ModelConfig | null {
+export function brainUnavailable(models: ModelConfig[], modelId: string): ModelConfig | null {
   const model = models.find((m) => m.id === modelId);
   return model && !aiAvailable(model.adapter) ? model : null;
 }
@@ -83,7 +83,7 @@ export function serviceNameForModel(model: ModelConfig): string | null {
 export function groupBrains(
   models: ModelConfig[],
   report: ServicesReport | null,
-): { joined: ModelConfig[]; other: ModelConfig[]; demo: ModelConfig[]; notYet: ModelConfig[] } {
+): { joined: ModelConfig[]; other: ModelConfig[]; demo: ModelConfig[]; unavailable: ModelConfig[] } {
   const joinedIds = new Set(
     (report?.services ?? []).filter((s) => isJoinedStatus(s.status)).map((s) => s.modelId),
   );
@@ -92,14 +92,14 @@ export function groupBrains(
   const joined: ModelConfig[] = [];
   const other: ModelConfig[] = [];
   const demo: ModelConfig[] = [];
-  const notYet: ModelConfig[] = [];
+  const unavailable: ModelConfig[] = [];
   for (const model of models) {
-    if (!aiAvailable(model.adapter)) notYet.push(model);
+    if (!aiAvailable(model.adapter)) unavailable.push(model);
     else if (model.adapter === 'mock') demo.push(model);
     else if (joinedIds.has(model.id)) joined.push(model);
     else other.push(model);
   }
-  return { joined, other, demo, notYet };
+  return { joined, other, demo, unavailable };
 }
 
 export function categoryLabel(t: Messages, category: ServiceCategory | 'all'): string {

@@ -1,8 +1,9 @@
-# AnyOwl：你的 Claude 和 Codex 怎麼在這裡工作
+# AnyOwl：你訂閱的 AI 怎麼在這裡工作
 
 [← 回 README](../README.zh-TW.md) · [English](anyowl.md)
 
-用 Claude Code 或 Codex 的員工，透過
+用 Claude Code、Codex、GitHub Copilot、Grok Build（原 Cursor）或
+OpenCode 的員工，透過
 [AnyOwl](https://github.com/limulidae/AnyOwl) 工作。它是你電腦上的
 免費程式，讓應用程式用你已經有的 AI。它是你的程式，不是 Agent
 Quarter 的一部分。辦公室能做什麼由你在那裡決定，隨時可以改，也
@@ -10,16 +11,40 @@ Quarter 的一部分。辦公室能做什麼由你在那裡決定，隨時可以
 
 Demo 和 API key 的大腦不需要 AnyOwl。
 
-## 其他訂閱
+## 哪個 AI 能做什麼
 
-Grok Build（原 Cursor）、Antigravity、Gemini CLI、GitHub Copilot、
-Muse Code 和 OpenCode 目前還不能用，因為 AnyOwl 還不支援它們。0.4 版
-用自己內建的程式執行它們，現在 Agent Quarter 已經沒有那個程式了。
+它們能受到的限制不一樣，辦公室會直接告訴你：
+
+| AI             | 一般和已批准的工作裡執行指令         | 草稿         |
+| -------------- | ------------------------------------ | ------------ |
+| Claude Code    | 每次先問你                           | 讀資料夾     |
+| Codex          | 在它自己的沙盒裡，沒有網路           | 讀資料夾 [1] |
+| GitHub Copilot | 不執行，除非你允許它執行所有指令     | 讀資料夾     |
+| Grok Build     | 允許執行所有指令，才能在資料夾裡工作 | 看不到檔案   |
+| OpenCode       | 允許執行所有指令，才能在資料夾裡工作 | 看不到檔案   |
+
+[1] 在 Windows，Codex 寫草稿時看不到檔案。
+
+沒有東西能把 Grok Build 和 OpenCode 限制在資料夾裡。所以有員工用
+它們時，辦公室會多請求一個權限，只給那個 AI：不問你就執行所有
+指令。你允許之前，他們的任務會停下來並說明原因，其他 AI 還是會先
+問你。已經連線過的話，到「AI 服務」分頁按**到 AnyOwl 請求**。
+
+GitHub Copilot、Grok Build 和 OpenCode 已經用真的程式試過，但還沒有
+用真的訂閱試過。GitHub 的程式在 Intel 處理器的 Mac 上無法啟動。
+
+## 不能用的 AI
+
+- **Gemini CLI：** Google 已經不讓個人方案使用它。Gemini 可以改用
+  API 金鑰。
+- **Muse Code：** Meta 不允許別的程式替你使用它。Meta Model API
+  可以用金鑰。
+- **Antigravity：** Google 的規定沒有說清楚，別的程式能不能替你使用
+  它。Gemini 可以改用 API 金鑰。
 
 用這些 AI 的員工，設定、紀錄和檔案全都留著，任務會停下來並說明原因。
 不會有別的 AI 自己接手，備援清單裡的也不會；機密工作不會送去別的地方。
-想現在就繼續，替員工換一個 AI。等 AnyOwl 支援了，他們就從原來的地方
-繼續。
+想繼續的話，替員工換一個 AI。
 
 ## 連線一次就好
 
@@ -44,7 +69,7 @@ AnyOwl 裝了但沒開時，辦公室會自己啟動它。如果它沒裝、暫�
 不會問的 AI（像 Codex）改在它自己的沙盒裡工作：只限那個資料夾，
 也沒有網路。
 
-之後幫員工換了新資料夾，到「AI 服務」分頁按**請求這些資料夾**。
+之後幫員工換了新資料夾，到「AI 服務」分頁按**到 AnyOwl 請求**。
 
 ## 不管你允許多少，這些都不變
 

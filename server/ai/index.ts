@@ -1,5 +1,5 @@
 import type { AdapterKind } from '../../shared/types.js';
-import { aiAvailable, notAvailableYet } from '../../shared/anyowl.js';
+import { aiAvailable, ANYOWL_AI, NEEDS_EVERY_COMMAND, notAvailable } from '../../shared/anyowl.js';
 import { AnyOwl } from './anyowl.js';
 import type { AiConnection, DraftPlan } from './types.js';
 
@@ -25,13 +25,14 @@ export const ai: AiConnection = anyOwl;
 export function resolveDraftPlan(model: { adapter: AdapterKind; name?: string }): DraftPlan {
   if (model.adapter === 'mock' || model.adapter === 'openai-compatible') return { kind: 'no-tools' };
   if (!aiAvailable(model.adapter)) {
-    return { kind: 'blocked', error: notAvailableYet(model.name ?? 'This AI') };
+    return { kind: 'blocked', error: notAvailable(model.adapter, model.name ?? 'This AI') };
   }
   return {
     kind: 'restricted',
     policy: {
-      label:
-        'AnyOwl lets a draft read the folder and nothing more: no change, no command, no web, no key files',
+      label: NEEDS_EVERY_COMMAND.includes(ANYOWL_AI[model.adapter] ?? '')
+        ? 'AnyOwl gives a draft with this AI words alone: no folder, no command, no web'
+        : 'AnyOwl lets a draft read the folder and nothing more: no change, no command, no web, no key files',
     },
   };
 }

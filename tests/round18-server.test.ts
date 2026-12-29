@@ -18,7 +18,7 @@ import { buildTaskHistoryExport, taskHistoryToCsv, CSV_CELL_MAX_CHARS } from '..
 import { Store } from '../server/store.js';
 import type { AppConfig } from '../server/config.js';
 import type { Department, Employee, ModelConfig, OfficeState, Task } from '../shared/types.js';
-import './later-ai.js';
+import './every-ai.js';
 
 /**
  * Round 18 server cluster: GitHub #71 (redispatch archived), #74

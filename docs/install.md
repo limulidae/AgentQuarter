@@ -64,7 +64,8 @@ apps). To start it at login instead:
 disabled; installing never auto-starts anything).
 
 3. **Connect your AI subscriptions — as many as you have.** The wizard
-   shows every service as a checklist: Claude Code, Codex,
+   shows every service as a checklist: Claude Code, Codex, GitHub
+   Copilot, Grok Build, OpenCode,
    API keys (OpenAI, Anthropic, Gemini,
    Meta Model API, Llama API, OpenRouter),
    your own company's AI server, or **demo mode** to look around first.

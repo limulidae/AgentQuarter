@@ -16,11 +16,13 @@ import { delimiter, join, relative, sep } from 'node:path';
 import type { AdapterKind } from '../../shared/types.js';
 import {
   ANYOWL_AI,
+  NEEDS_EVERY_COMMAND,
   isAnyOwlConversation,
-  notAvailableYet,
+  notAvailable,
   type AnyOwlRights,
   type AnyOwlState,
   type AnyOwlStatus,
+  type CommandsWay,
 } from '../../shared/anyowl.js';
 import type { SessionOutcome } from '../../shared/session.js';
 import { childEnv, type FailureKind, type RunResult } from '../cliProbe.js';
@@ -37,7 +39,7 @@ import type { AiConnection, RunInput } from './types.js';
  * that, whatever the office asks. The office talks to it as any
  * program can: plain HTTP on 127.0.0.1 and one token.
  *
- * Two promises are kept here:
+ * Three promises are kept here:
  * - A draft may read the employee's folder and nothing more: it never
  *   asks for the right to write, to run a command or to use the web,
  *   and it never goes into the employee's own conversation.
@@ -95,7 +97,12 @@ interface OwlSays {
   paused: boolean;
   left: number;
   rights: AnyOwlRights;
-  ai: { id: string; name: string; ready: boolean; can?: { connected?: boolean } }[];
+  ai: {
+    id: string;
+    name: string;
+    ready: boolean;
+    can?: { commands?: CommandsWay[] | null; connected?: boolean; web?: boolean };
+  }[];
 }
 
 interface Going {
@@ -178,8 +185,12 @@ function closed(path: string): boolean {
   return place !== null && inside(real(path), real(place));
 }
 
+/** How commands may run with one AI: its own right counts before the one for all. */
+const wayFor = (rights: AnyOwlRights, ai: string): CommandsWay => rights.commandsFor?.[ai] ?? rights.commands;
+
 export class AnyOwl implements AiConnection {
   private config: AppConfig | null = null;
+  private uses: () => AdapterKind[] = () => [];
   private readonly home: () => string;
   private readonly find: () => string | null;
   private readonly startProgram: (exe: string) => Promise<void>;
@@ -201,6 +212,17 @@ export class AnyOwl implements AiConnection {
 
   bind(config: AppConfig): void {
     this.config = config;
+  }
+
+  /** Tells which AIs the office works with, so that it asks for no more than they need. */
+  bindUses(uses: () => AdapterKind[]): void {
+    this.uses = uses;
+  }
+
+  /** Those the office uses that can work in a folder only with every command allowed. */
+  private needEveryCommand(): string[] {
+    const used = this.uses().map((adapter) => ANYOWL_AI[adapter]);
+    return NEEDS_EVERY_COMMAND.filter((id) => used.includes(id));
   }
 
   // ---- The token --------------------------------------------------
@@ -377,6 +399,7 @@ export class AnyOwl implements AiConnection {
     }
     this.refused = false;
     const token = this.token();
+    const every = this.needEveryCommand();
     const body = {
       app: APP,
       about: ABOUT,
@@ -386,6 +409,9 @@ export class AnyOwl implements AiConnection {
         // stays inside the folder. They can choose more, or less, on
         // the page where they allow it.
         commands: 'ask_or_box',
+        // Some can do neither. Only they, and only if somebody here uses
+        // them, are asked for in the open, so that the others go on asking.
+        ...(every.length ? { commandsFor: Object.fromEntries(every.map((id) => [id, 'yes'])) } : {}),
         web: true,
         daily: DAILY,
       },
@@ -451,6 +477,7 @@ export class AnyOwl implements AiConnection {
       waiting: [...this.going.values()].filter((g) => g.waiting !== null).length,
       ai: [] as AnyOwlStatus['ai'],
       missingFolders: [] as string[],
+      missingCommands: [] as string[],
       commands: null as AnyOwlStatus['commands'],
       left: null as number | null,
       trouble: null as string | null,
@@ -472,6 +499,11 @@ export class AnyOwl implements AiConnection {
       const about = {
         ai: said.ai.map(({ id, name, ready }) => ({ id, name, ready })),
         missingFolders: this.missing(said.rights),
+        // One that is not on this computer is not in its list, and it
+        // could not be allowed anything yet.
+        missingCommands: said.ai
+          .filter(({ id }) => this.needEveryCommand().includes(id) && wayFor(said.rights, id) !== 'yes')
+          .map(({ name }) => name),
         commands: said.rights.commands,
         left: said.left,
       };
@@ -511,7 +543,7 @@ export class AnyOwl implements AiConnection {
       ...more,
     });
     const ai = ANYOWL_AI[input.adapter];
-    if (!ai) return no(notAvailableYet('This AI'));
+    if (!ai) return no(notAvailable(input.adapter, 'This AI'));
     // From here on it can be stopped, also while AnyOwl is only starting.
     const going: Going = { id: `aq-${randomUUID()}`, asked: false, cancelled: false, waiting: null };
     this.going.set(input.taskId, going);
@@ -558,16 +590,32 @@ export class AnyOwl implements AiConnection {
       return no(this.words(err));
     }
     const { rights } = now;
+    const here = now.ai.find((a) => a.id === ai);
+    const way = wayFor(rights, ai);
+    const can = here?.can?.commands ?? [];
+    // Nothing keeps this one inside a folder, so it gets one only where
+    // the person allowed it every command. A draft it writes blind.
+    const loose = NEEDS_EVERY_COMMAND.includes(ai);
+    if (loose && !draft && here && way !== 'yes') {
+      return no(
+        `${here.name} can work in a folder only if it may run every command without asking you, and you have not allowed that. ` +
+          'Open the AI service tab and press Ask in AnyOwl, or choose another AI for this employee.',
+        // Every task would go to another AI than the one chosen: the person decides.
+        { stopped: true },
+      );
+    }
+    // One that can neither ask nor stay in a sandbox (GitHub Copilot)
+    // still works on the files, with no commands at all.
+    const commands =
+      way === 'no' || (way !== 'yes' && can.includes('no') && !can.includes('ask') && !can.includes('box'))
+        ? false
+        : true;
     // The person's own mail and other tools that they connected to this
     // AI. AnyOwl asks them before each use.
-    const connected =
-      !draft &&
-      rights.commands !== 'no' &&
-      rights.commands !== 'box' &&
-      now.ai.some((a) => a.id === ai && a.can?.connected === true);
+    const connected = !draft && commands && way !== 'box' && here?.can?.connected === true;
     const wants = draft && !input.emptyFolder;
     // The office's own keys are not for any draft.
-    const reads = wants && !this.holdsOffice(input.cwd);
+    const reads = wants && !loose && !this.holdsOffice(input.cwd);
     const question: Record<string, unknown> = {
       text: wants && !reads ? input.prompt + BLIND : input.prompt,
       ai,
@@ -583,9 +631,10 @@ export class AnyOwl implements AiConnection {
         : {
             folder: input.cwd,
             write: true,
-            commands: rights.commands !== 'no',
+            commands,
             ...(connected ? { connected: true } : {}),
-            web: rights.web === true,
+            // Not every AI can search the web, and none is asked for what it cannot do.
+            web: rights.web === true && (!here?.can || here.can.web === true),
           }),
     };
     const note = (what: string | null) => {
@@ -635,13 +684,15 @@ export class AnyOwl implements AiConnection {
           going.id = `aq-${randomUUID()}`;
           end = await attempt(null);
         } else {
-          // The conversation is gone (60 days, or forgotten by the
-          // person): the employee begins a new one. Nothing ran yet.
+          // The conversation is gone (60 days, forgotten by the person,
+          // or cleaned up by the AI's own program): the employee begins
+          // a new one. Nothing ran yet.
           if (!keeps || !input.sessionAgentId || !(err instanceof Refused) || err.code !== 'not_found')
             throw err;
           if (going.cancelled) throw err;
           going.asked = false;
           going.id = `aq-${randomUUID()}`;
+          started = false;
           end = await attempt(null);
         }
       }
@@ -677,10 +728,6 @@ export class AnyOwl implements AiConnection {
         ...(kind ? { failureKind: kind } : {}),
         // The person stopped it on AnyOwl's page: no other AI goes on with it.
         ...(code === 'stopped' ? { stopped: true } : {}),
-        // It failed before the AI said a word, and it was to go on with a
-        // conversation: the AI's program may not have that any more. The
-        // next try begins a new one instead of failing for ever.
-        ...(keeps && code === 'ai_failed' && !started ? { session: { status: 'gone' } } : {}),
       });
     }
   }
@@ -779,9 +826,21 @@ export class AnyOwl implements AiConnection {
           'Agent Quarter is not connected to AnyOwl yet, so your employees cannot work. Press Connect to AnyOwl on this page.',
         );
     }
+    if (now.missingCommands.length && NEEDS_EVERY_COMMAND.includes(ANYOWL_AI[adapter] ?? '')) {
+      const at = now.ai.find((a) => a.id === ANYOWL_AI[adapter]);
+      if (at && now.missingCommands.includes(at.name)) {
+        return no(
+          `${name} may not run commands without asking yet, and it can work in a folder only with that. Press Ask in AnyOwl on this page.`,
+        );
+      }
+    }
     return now.ai.some((a) => a.id === ANYOWL_AI[adapter] && a.ready)
       ? { ok: true, message: `${name} is ready in AnyOwl. This test used none of your plan.` }
-      : no(`${name} is not ready in AnyOwl. Open AnyOwl to see what is missing.`);
+      : no(
+          adapter === 'copilot' && process.platform === 'darwin' && process.arch === 'x64'
+            ? 'GitHub Copilot is not ready in AnyOwl. GitHub\u2019s own program does not start on Macs with an Intel processor; if this is one, use another AI.'
+            : `${name} is not ready in AnyOwl. Open AnyOwl to see what is missing.`,
+        );
   }
 
   private absent(): string {

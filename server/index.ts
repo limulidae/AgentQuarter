@@ -202,6 +202,13 @@ const pairing = new Pairing(config.dataDir);
 const notifications = new Notifications(config.dataDir);
 notifications.observe(store.state);
 ai.bind(config);
+anyOwl.bindUses(() => {
+  const chosen = new Set(store.state.employees.flatMap((e) => [e.defaultModelId, ...e.fallbackModelIds]));
+  return [
+    ...SERVICES.filter((def) => config.services?.[def.id]?.connectedAt).map((def) => def.adapter),
+    ...store.state.models.filter((m) => chosen.has(m.id)).map((m) => m.adapter),
+  ];
+});
 /** Best-effort: forget an employee's conversations when their
  *  records are cleared (reset, brain/department/workspace change,
  *  deletion) so the old conversation cannot be resumed by id. */

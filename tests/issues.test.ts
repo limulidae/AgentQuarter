@@ -19,7 +19,7 @@ import { hasExistingData, seedState } from '../server/seed.js';
 import { normalizeLoadedState, Store } from '../server/store.js';
 import type { Task } from '../shared/types.js';
 import { installFakeExecutor } from './fake-executor.js';
-import './later-ai.js';
+import './every-ai.js';
 
 function makeWorld(setup: AppConfig['setup'] = null): { store: Store; config: AppConfig } {
   const dataDir = mkdtempSync(join(tmpdir(), 'aq-issues-'));

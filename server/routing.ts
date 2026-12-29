@@ -1,7 +1,7 @@
 import type { Department, Employee, ModelConfig, Task } from '../shared/types.js';
 import { clearEmployeeSessions } from '../shared/session.js';
 import { modelNameError } from '../shared/modelName.js';
-import { aiAvailable, notAvailableYet } from '../shared/anyowl.js';
+import { aiAvailable, notAvailable } from '../shared/anyowl.js';
 
 /**
  * An internal model entry is only usable when it is fully configured.
@@ -101,7 +101,7 @@ export function resolveCandidates(
   const violation = (model: ModelConfig): string | null => {
     if (!aiAvailable(model.adapter)) {
       return (
-        `${notAvailableYet(model.name)} No other AI was used instead. ` +
+        `${notAvailable(model.adapter, model.name)} No other AI was used instead. ` +
         `${employee.name} keeps the setting, history and files; to go on now, choose another AI for ${employee.name}.`
       );
     }

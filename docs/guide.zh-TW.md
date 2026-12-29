@@ -16,15 +16,17 @@
 
 Adapter 是轉接頭：**一種 runtime 一個 adapter**，不是一個 model 一個。員工綁的是 model 目錄裡的一筆設定（adapter + model 名稱），可以隨時換：
 
-| Adapter             | 怎麼跑                                              | 備註                                                                                                                |
-| ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `mock`              | 內建假回報                                          | 開箱即用，驗證流程                                                                                                  |
-| `claude-code`       | 你的 Claude 訂閱，透過 [AnyOwl](./anyowl.zh-TW.md)  | 需安裝並登入 Claude Code                                                                                            |
-| `codex`             | 你的 ChatGPT 訂閱，透過 [AnyOwl](./anyowl.zh-TW.md) | 只能寫員工的資料夾                                                                                                  |
-| `openai-compatible` | `POST {endpoint}/chat/completions`                  | endpoint 與金鑰只存本機；接公司內部 model 就用它                                                                    |
-| 其他                | [還不能用](./anyowl.zh-TW.md#其他訂閱)              | `antigravity`、`copilot`、`gemini`、`grok`、`muse-code`、`opencode`：員工的東西全都留著，等 AnyOwl 支援之前不接任務 |
+| Adapter                              | 怎麼跑                                                     | 備註                                             |
+| ------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------ |
+| `mock`                               | 內建假回報                                                 | 開箱即用，驗證流程                               |
+| `claude-code`                        | 你的 Claude 訂閱，透過 [AnyOwl](./anyowl.zh-TW.md)         | 需安裝並登入 Claude Code                         |
+| `codex`                              | 你的 ChatGPT 訂閱，透過 [AnyOwl](./anyowl.zh-TW.md)        | 只能寫員工的資料夾                               |
+| `openai-compatible`                  | `POST {endpoint}/chat/completions`                         | endpoint 與金鑰只存本機；接公司內部 model 就用它 |
+| `copilot`                            | 你的 GitHub Copilot 訂閱，透過 [AnyOwl](./anyowl.zh-TW.md) | 不執行指令，除非你允許它執行所有指令             |
+| `grok`、`opencode`                   | 你的 Grok 或 OpenCode，透過 [AnyOwl](./anyowl.zh-TW.md)    | 允許執行所有指令，才能在資料夾裡工作             |
+| `antigravity`、`gemini`、`muse-code` | [不能用](./anyowl.zh-TW.md#不能用的-ai)                    | 員工的東西全都留著，但不接任務                   |
 
-**Model 路由**（server 端強制）：派工可指定 model，不指定用員工預設；主力失敗自動切備援清單。還不能用的 AI 不算一次失敗：員工的任務會停下來說明原因，不會轉給別的 AI。員工的允許清單、部門的 runtime 限制、機密任務只准內部 model，都在 server 端檢查，違規的指定會直接報錯，不會偷偷換掉。
+**Model 路由**（server 端強制）：派工可指定 model，不指定用員工預設；主力失敗自動切備援清單。不能用的 AI 不算一次失敗：員工的任務會停下來說明原因，不會轉給別的 AI。員工的允許清單、部門的 runtime 限制、機密任務只准內部 model，都在 server 端檢查，違規的指定會直接報錯，不會偷偷換掉。
 
 **不假完成**：Mock 永遠不是隱含備援。真 model 失敗且無真備援成功時，任務以 `failed` 結束並顯示真錯誤。Mock 只在你明確設定（預設/指定/備援清單）時才跑，產出永遠標示 Mock，包含接在真失敗之後的警告。
 

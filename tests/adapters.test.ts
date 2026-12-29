@@ -36,25 +36,17 @@ const modelOf = (adapter: ModelConfig['adapter']): ModelConfig => ({
   internal: false,
 });
 
-test('draft plan: demo and API brains have no tools, AnyOwl holds the rest, others are not available yet', () => {
+test('draft plan: demo and API brains have no tools, AnyOwl holds the rest, others are not available', () => {
   assert.equal(resolveDraftPlan(modelOf('mock')).kind, 'no-tools');
   assert.equal(resolveDraftPlan(modelOf('openai-compatible')).kind, 'no-tools');
   // What a draft may really do is tested in anyowl.test.ts.
-  for (const kind of ['claude-code', 'codex'] as const) {
+  for (const kind of ['claude-code', 'codex', 'copilot', 'cursor', 'grok', 'opencode'] as const) {
     assert.equal(resolveDraftPlan(modelOf(kind)).kind, 'restricted', kind);
   }
-  for (const kind of [
-    'antigravity',
-    'gemini',
-    'cursor',
-    'grok',
-    'copilot',
-    'opencode',
-    'muse-code',
-  ] as const) {
+  for (const kind of ['antigravity', 'gemini', 'muse-code'] as const) {
     const plan = resolveDraftPlan(modelOf(kind));
     assert.equal(plan.kind, 'blocked', kind);
-    assert.match(plan.kind === 'blocked' ? plan.error : '', /not available in Agent Quarter yet/);
+    assert.match(plan.kind === 'blocked' ? plan.error : '', /not available in Agent Quarter/);
   }
 });
 

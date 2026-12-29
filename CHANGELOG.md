@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Claude Code and Codex now work through AnyOwl**, your own
+- **Your signed-in AIs now work through AnyOwl**: Claude Code,
+  Codex, GitHub Copilot, Grok Build and OpenCode. It is your own
   program that lets apps use the AI you already have. You connect
   it once in the AI service tab and decide there what employees may
   do: which folders, whether each command asks you first, the web,
@@ -28,12 +29,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   waits until you allow something. The bell rings then too.
 - **An approval is no longer spent when nothing ran.** If the AI
   could not be reached at all, the draft goes back to be approved.
-- Employees with Claude Code or Codex begin a new conversation once.
-- **Grok Build, Antigravity, Gemini CLI, GitHub Copilot, Muse Code
-  and OpenCode are not available for now**, because AnyOwl cannot
-  run them yet. Employees who use one keep every setting, all
-  history and all files; their tasks stop and say why, and no other
-  AI takes over. To go on now, choose another AI for them.
+- Employees with a signed-in AI begin a new conversation once.
+- **Grok Build and OpenCode need one permission more**, because nothing
+  can keep them inside a folder: every command without asking, for that
+  AI alone. Until you allow it, their tasks stop and say so. GitHub
+  Copilot cannot ask before a command, so it runs none unless you allow
+  it. These three were tried with the real programs, but not yet with
+  a real plan.
+- **Gemini CLI, Muse Code and Antigravity are not available any
+  more.** Google closed Gemini CLI to personal plans, Meta does not
+  allow another program to use Muse Code for you, and Google's rules
+  leave that open for Antigravity. Employees who use one keep every
+  setting, all history and all files; their tasks stop and say why,
+  and no other AI takes over. Gemini and Meta's models work with an
+  API key.
+- **Grok Build needs its new `grok` program.** The old `agent` and
+  `cursor-agent` commands do not count any more.
 - **The license is now AGPL-3.0-only** (it was MIT). Anyone can
   still read, run, and change Agent Quarter; whoever offers a
   changed version to others over a network must offer them its

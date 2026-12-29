@@ -24,7 +24,7 @@ import { cronHasNextRun, cronMatches, isValidCron, nextRunAt } from '../shared/s
 import type { OfficeState, Task } from '../shared/types.js';
 import { installFakeExecutor } from './fake-executor.js';
 import { startTestServer } from './server-harness.js';
-import './later-ai.js';
+import './every-ai.js';
 
 const FAKE_KEY = 'sk-test-33-50-fake-key';
 

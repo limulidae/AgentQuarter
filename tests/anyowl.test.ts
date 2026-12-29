@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { AnyOwl, type AnyOwlDeps } from '../server/ai/anyowl.js';
 import type { RunInput } from '../server/ai/types.js';
+import type { AdapterKind } from '../shared/types.js';
 import type { AppConfig } from '../server/config.js';
 import { StandInOwl } from './stand-in-owl.js';
 
@@ -321,13 +322,82 @@ test('stopped on the page of AnyOwl: no other AI goes on with it', async (t) => 
   assert.equal(result.spawned, true);
 });
 
-test('a conversation that the program lost is given up, not tried for ever', async (t) => {
+test('a failure does not end a conversation, and is not tried again', async (t) => {
   const { owl, ai, input } = await world(t);
   owl.play = (_q, say) => say({ type: 'error', code: 'ai_failed', message: 'The AI could not answer.' });
-  const lost = await ai.run(input({ sessionAgentId: 'c_1' }));
-  assert.equal(lost.ok, false);
-  assert.deepEqual(lost.session, { status: 'gone' });
+  const failed = await ai.run(input({ sessionAgentId: 'c_1' }));
+  assert.equal(failed.ok, false);
+  assert.equal(failed.session, undefined, 'the next task goes on with it');
   assert.equal(owl.asked.length, 1, 'and nothing is asked twice');
+});
+
+const LOOSE = { id: 'opencode', name: 'OpenCode', ready: true, can: { folders: true, commands: ['yes'] } };
+const COPILOT = {
+  id: 'copilot',
+  name: 'GitHub Copilot',
+  ready: true,
+  can: { folders: true, commands: ['no', 'yes'] },
+};
+
+test('every command without asking is asked for by name, and only for an AI in use here', async (t) => {
+  const { owl, ai } = await world(t, {}, false);
+  const used: AdapterKind[] = ['claude-code', 'copilot'];
+  ai.bindUses(() => used);
+  await ai.connect();
+  assert.equal('commandsFor' in (owl.connects[0].body.needs as object), false);
+  owl.answer = 'yes';
+  await until(async () => (await ai.status()).state === 'ready');
+  // The person begins to use OpenCode: the office says what is missing and asks for that.
+  used.push('opencode');
+  assert.deepEqual((await ai.status()).missingCommands, [], 'not on this computer: nothing to ask for');
+  owl.ai.push(LOOSE);
+  assert.deepEqual((await ai.status()).missingCommands, ['OpenCode']);
+  const said = await ai.test('opencode', 'OpenCode');
+  assert.equal(said.ok, false);
+  assert.match(said.message, /Press Ask in AnyOwl/);
+  await ai.connect();
+  const needs = owl.connects[1].body.needs as Record<string, unknown>;
+  assert.equal(needs.commands, 'ask_or_box', 'the others go on asking');
+  assert.deepEqual(needs.commandsFor, { opencode: 'yes' });
+  owl.rights = { ...owl.rights, commandsFor: { opencode: 'yes' } };
+  assert.deepEqual((await ai.status()).missingCommands, []);
+  assert.equal((await ai.test('opencode', 'OpenCode')).ok, true);
+});
+
+test('OpenCode works in a folder only with every command allowed, and drafts without one', async (t) => {
+  const { owl, ai, input } = await world(t);
+  owl.ai.push(LOOSE);
+  const no = await ai.run(input({ adapter: 'opencode' }));
+  assert.equal(no.spawned, false);
+  assert.equal(no.stopped, true, 'no fallback takes its work over');
+  assert.match(no.error!, /OpenCode can work in a folder only if .*Ask in AnyOwl/s);
+  assert.equal(owl.asked.length, 0);
+  owl.rights = { ...owl.rights, commandsFor: { opencode: 'yes' } };
+  await ai.run(input({ adapter: 'opencode', model: 'company/llama', confidential: true }));
+  const own = owl.asked.at(-1)!;
+  assert.equal(own.commands, true);
+  assert.deepEqual([own.ai, own.model, own.only], ['opencode', 'company/llama', true]);
+  // The right that OpenCode has is not one for a draft.
+  await ai.run(input({ adapter: 'opencode', phase: 'draft' }));
+  const draft = owl.asked.at(-1)!;
+  for (const field of ['folder', 'write', 'commands', 'web']) assert.equal(draft[field], undefined, field);
+  assert.match(String(draft.text), /You see no files/);
+});
+
+test('Copilot cannot ask: it works on the files alone, unless the person allows it every command', async (t) => {
+  const { owl, ai, input } = await world(t);
+  owl.ai.push(COPILOT);
+  await ai.run(input({ adapter: 'copilot' }));
+  assert.equal(owl.asked.at(-1)!.commands, false);
+  assert.equal(owl.asked.at(-1)!.write, true);
+  assert.equal(owl.asked.at(-1)!.web, false, 'and it cannot search the web, so it is not asked to');
+  owl.rights = { ...owl.rights, commandsFor: { copilot: 'yes' } };
+  await ai.run(input({ adapter: 'copilot' }));
+  assert.equal(owl.asked.at(-1)!.commands, true);
+  // One that may run nothing is held to that, whatever the others may.
+  owl.rights = { ...owl.rights, commandsFor: { claude: 'no' } };
+  await ai.run(input());
+  assert.equal(owl.asked.at(-1)!.commands, false);
 });
 
 test('a broken line: the same question is looked up, never asked twice', async (t) => {

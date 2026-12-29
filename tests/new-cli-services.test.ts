@@ -114,14 +114,13 @@ test('sessions: every signed-in AI keeps a conversation', () => {
 
 test('model-list support matches what each program can report, once the office can use it', () => {
   assert.equal(modelsSupported(serviceById('muse-code')!), false, 'not asked while it cannot work here');
+  assert.equal(modelsSupported(serviceById('opencode')!), true);
   ANYOWL_AI['muse-code'] = 'muse';
-  ANYOWL_AI.grok = 'grok';
   try {
     assert.equal(modelsSupported(serviceById('muse-code')!), true);
     assert.equal(modelsSupported(serviceById('grok')!), true);
   } finally {
     delete ANYOWL_AI['muse-code'];
-    delete ANYOWL_AI.grok;
   }
   // Codex has no list command; Copilot lists models only interactively.
   assert.equal(modelsSupported(serviceById('codex')!), false);
@@ -159,6 +158,10 @@ test('model list parsers accept documented shapes and reject noise', () => {
   assert.deepEqual(parseMuseModelList('muse-spark-1.3 - Muse Spark\nmuse-wonder-1.0\nnot a model line'), [
     { id: 'muse-spark-1.3', label: 'Muse Spark' },
     { id: 'muse-wonder-1.0', label: 'muse-wonder-1.0' },
+  ]);
+  assert.deepEqual(parseGrokModelList('  * grok-4.6 (default)\n  - grok-4.5'), [
+    { id: 'grok-4.6', label: 'grok-4.6' },
+    { id: 'grok-4.5', label: 'grok-4.5' },
   ]);
   assert.deepEqual(parseGrokModelList('grok-4.7 - Grok 4.7\ngrok-4.6\nAvailable models:'), [
     { id: 'grok-4.7', label: 'Grok 4.7' },

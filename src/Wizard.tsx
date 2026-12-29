@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { runsOnAnyOwl } from '../shared/anyowl';
+import { aiAvailable, runsOnAnyOwl, whyUnavailable } from '../shared/anyowl';
 import type { OfficeState } from '../shared/types';
 import { AnyOwlPanel } from './AnyOwlPanel';
 import {
@@ -23,7 +23,6 @@ import { Icon } from './Icon';
 import { ServiceBadge } from './ServiceBadge';
 import type { Locale } from './i18n';
 import { useLocaleName, useT } from './locale';
-import { aiAvailable } from '../shared/anyowl';
 import { categoryLabel, statusText, useServices } from './servicesLite';
 
 /**
@@ -649,8 +648,8 @@ export function SetupWizard({
               })().map((def) => {
                 const info = infoFor(def.id);
                 const joined = isJoined(def.id);
-                const notYet = !aiAvailable(def.adapter);
-                const on = !notYet && (selected.includes(def.id) || joined);
+                const unavailable = !aiAvailable(def.adapter);
+                const on = !unavailable && (selected.includes(def.id) || joined);
                 const f = field(def.id);
                 return (
                   <div key={def.id} className={`wiz-service${on ? ' active' : ''}`}>
@@ -658,7 +657,7 @@ export function SetupWizard({
                       <input
                         type="checkbox"
                         checked={on}
-                        disabled={joined || notYet}
+                        disabled={joined || unavailable}
                         title={joined ? t.wizAlreadyAdded : undefined}
                         onChange={() => toggle(def.id)}
                       />
@@ -669,7 +668,7 @@ export function SetupWizard({
                       <span className="pill">{statusText(t, info, def)}</span>
                     </label>
                     <p className="hint">{locale === 'zh-TW' ? def.descZh : def.descEn}</p>
-                    {notYet && <p className="hint">{t.svcNotYetAdd}</p>}
+                    {unavailable && <p className="hint">{whyUnavailable(def.adapter, locale === 'zh-TW')}</p>}
                     {info?.status === 'not-installed' && (
                       <p className="hint">
                         <Icon name="alert" size={13} /> {locale === 'zh-TW' ? def.howZh : def.howEn}

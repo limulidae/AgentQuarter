@@ -11,7 +11,7 @@ import { connectService, disconnectService, serviceStatuses, setDefaultBrain } f
 import { DEFAULT_THEME, validateTheme } from '../shared/theme.js';
 import type { Department, Employee, ModelConfig } from '../shared/types.js';
 import { startTestServer } from './server-harness.js';
-import './later-ai.js';
+import './every-ai.js';
 
 /**
  * Issues #58–#65: specific-model ownership, typeable model names,

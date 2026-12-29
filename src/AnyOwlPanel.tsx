@@ -3,10 +3,11 @@ import type { AnyOwlStatus } from '../shared/anyowl';
 import { connectAnyOwl, disconnectAnyOwl, fetchAnyOwl, openAnyOwl } from './api';
 import { Icon } from './Icon';
 import type { Messages } from './i18n';
+import { useLocaleName } from './locale';
 
 /**
  * How the office stands with AnyOwl, the person's own program that
- * runs their signed-in Claude and Codex. One thing to know and one
+ * runs their signed-in AIs. One thing to know and one
  * thing to press at a time. What is allowed is decided on AnyOwl's
  * page, never here.
  */
@@ -19,6 +20,9 @@ interface View {
 }
 
 export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
+  const locale = useLocaleName();
+  const list = (names: string[]) =>
+    locale === 'zh-TW' ? names.join('、') : new Intl.ListFormat(locale).format(names);
   const [owl, setOwl] = useState<AnyOwlStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -65,6 +69,7 @@ export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
     }
   };
   const open = { label: t.owlOpen, press: openAnyOwl };
+  const able = owl.ai.filter((ai) => ai.ready && !owl.missingCommands.includes(ai.name)).map((ai) => ai.name);
   const view = ((): View => {
     switch (owl.state) {
       case 'missing':
@@ -98,12 +103,7 @@ export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
         return {
           tone: 'ok',
           title: t.owlReady,
-          words: t.owlReadyWords(
-            owl.ai
-              .filter((ai) => ai.ready)
-              .map((ai) => ai.name)
-              .join(t.owlAnd),
-          ),
+          words: able.length ? t.owlReadyWords(list(able)) : '',
         };
     }
   })();
@@ -116,7 +116,7 @@ export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
       </span>
       <div className="owl-text">
         <h3>{view.title}</h3>
-        <p>{view.words}</p>
+        {view.words && <p>{view.words}</p>}
         {owl.asked && <p className="owl-code">{owl.asked.check}</p>}
         {owl.state === 'ready' && owl.running > 0 && <p>{t.owlRunning(owl.running)}</p>}
         {linked && owl.left === 0 && <p>{t.owlNoLeft}</p>}
@@ -133,6 +133,7 @@ export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
             </ul>
           </>
         )}
+        {linked && owl.missingCommands.length > 0 && <p>{t.owlCommands(list(owl.missingCommands))}</p>}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -151,9 +152,9 @@ export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
         {owl.state === 'ready' && owl.waiting > 0 && (
           <PressButton button={open} busy={busy} onPress={press} primary />
         )}
-        {linked && owl.missingFolders.length > 0 && (
+        {linked && owl.missingFolders.length + owl.missingCommands.length > 0 && (
           <PressButton
-            button={{ label: t.owlFoldersAsk, press: connectAnyOwl }}
+            button={{ label: t.owlAskMore, press: connectAnyOwl }}
             busy={busy}
             onPress={press}
             primary

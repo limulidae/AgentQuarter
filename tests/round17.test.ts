@@ -5,7 +5,7 @@ import { resolveCandidates } from '../server/routing.js';
 import { routineTick } from '../server/scheduler.js';
 import { sanitizeImport } from '../server/import.js';
 import type { Department, Employee, ModelConfig } from '../shared/types.js';
-import './later-ai.js';
+import './every-ai.js';
 
 /**
  * Round 17 (can-it-be-better, GUI + correctness/security): the audit

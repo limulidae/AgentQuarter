@@ -59,7 +59,7 @@ Docker，下載的包裹裡什麼都有了。
 （unit 預設停用，安裝不會自動啟動任何東西）。
 
 3. **把你的 AI 訂閱全部接上來——有幾個接幾個。** 精靈把所有服務列成
-   勾選清單：Claude Code、Codex、
+   勾選清單：Claude Code、Codex、GitHub Copilot、Grok Build、OpenCode、
    API 金鑰（OpenAI、Anthropic、Gemini、Meta Model API、Llama API、OpenRouter）、公司自己的 AI
    server，或先選 **示範模式** 逛逛。把你已經付費的全部勾起來；訂閱制
    按一下就連接（不用貼金鑰），API 服務才需要貼金鑰。接著選新員工的

@@ -11,20 +11,17 @@ import type { AppConfig } from '../server/config.js';
 import type { Store } from '../server/store.js';
 
 // Cursor became Grok Build (2026-11-30): one product, one catalog
-// entry, X Subscription, unified `grok` CLI with legacy
-// agent/cursor-agent commands still detected and runnable.
+// entry, X Subscription, one `grok` program.
 
 test('catalog has one Grok Build (formerly Cursor) entry, no Cursor entry', () => {
   assert.equal(SERVICES.filter((s) => /cursor/i.test(s.name)).length, 1);
   const def = serviceDef('grok')!;
   assert.equal(def.name, 'Grok Build (formerly Cursor)');
   assert.equal(def.command, 'grok');
-  assert.deepEqual(def.alternateCommands, ['agent', 'cursor-agent']);
   assert.ok(def.aliases.includes('cursor'));
   assert.match(def.descEn, /X Subscription/);
-  assert.match(def.howEn, /x\.ai\/cli\/unified\/install\.sh/);
-  assert.match(def.howEn, /x\.ai\/cli\/unified\/install\.ps1/);
-  assert.match(def.howZh, /x\.ai\/cli\/unified\/install\.sh/);
+  // AnyOwl runs the new grok only, and installs it.
+  assert.match(def.howEn, /install the new grok/);
   // Old clients/configs saying "cursor" land on the merged entry.
   assert.equal(serviceDef('cursor')?.id, 'grok');
   // Seed brains: no separate Cursor brain either.

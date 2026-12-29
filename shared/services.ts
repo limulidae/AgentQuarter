@@ -43,7 +43,7 @@ export type ServiceCategory = 'subscription' | 'api' | 'own' | 'demo';
  *   task completed through the CLI. The ONLY "it works" state.
  * - `test-failed`: the latest API test request failed.
  * - `demo`: pretend answers are on.
- * - `not-yet`: a known AI that the office cannot use yet (shared/anyowl.ts).
+ * - `unavailable`: a known AI that the office cannot use (shared/anyowl.ts says why).
  */
 export type ServiceStatus =
   | 'verified'
@@ -53,7 +53,7 @@ export type ServiceStatus =
   | 'not-installed'
   | 'not-joined'
   | 'demo'
-  | 'not-yet';
+  | 'unavailable';
 
 /** One quota window a CLI itself reported (never guessed). */
 export interface QuotaWindow {
@@ -142,9 +142,6 @@ export interface ServiceDef {
   adapter: AdapterKind;
   /** CLI executable name probed on PATH (cli kind only). */
   command?: string;
-  /** Legacy executable names for the same product, probed after
-   * `command` (Grok Build was Cursor: agent / cursor-agent). */
-  alternateCommands?: string[];
   /** One-line plain description, both languages. */
   descEn: string;
   descZh: string;
@@ -264,12 +261,13 @@ export const SERVICES: ServiceDef[] = [
     adapter: 'copilot',
     command: 'copilot',
     descEn:
-      "Your GitHub Copilot subscription through the copilot app on this computer, with access to several providers' models.",
-    descZh: '你的 GitHub Copilot 訂閱，透過這台電腦上的 copilot 執行，可以用多家公司的 model。',
+      "Your GitHub Copilot subscription, with models of several companies. It only reads and writes files, unless you allow it every command in AnyOwl. GitHub's program does not start on Macs with an Intel processor.",
+    descZh:
+      '你的 GitHub Copilot 訂閱，可以用多家公司的 model。它只讀寫檔案，除非你在 AnyOwl 允許它執行所有指令。Intel 處理器的 Mac 不能用。',
     howEn:
-      "Install Copilot (npm install -g @github/copilot) and sign in once with copilot login — then press Add. Leave the model empty for Copilot's default, or type a model name from /model inside copilot; there is no headless model list to read automatically.",
+      "Install GitHub Copilot and sign in once; AnyOwl can do both for you. Then press Add. Leave the model empty for Copilot's default, or type a model name from /model inside copilot; there is no headless model list to read automatically.",
     howZh:
-      '裝好 Copilot（npm install -g @github/copilot），用 copilot login 登入一次，然後按「加入」。model 留空用 Copilot 預設，或填 copilot 裡 /model 看到的名稱；它沒有可以自動讀取的 model 清單。',
+      '裝好 GitHub Copilot 並登入一次，這兩件事 AnyOwl 都能幫你做，然後按「加入」。model 留空用 Copilot 預設，或填 copilot 裡 /model 看到的名稱；它沒有可以自動讀取的 model 清單。',
   },
   {
     id: 'grok',
@@ -283,15 +281,14 @@ export const SERVICES: ServiceDef[] = [
     modelId: 'svc-grok',
     adapter: 'grok',
     command: 'grok',
-    alternateCommands: ['agent', 'cursor-agent'],
     descEn:
-      'Cursor became Grok Build — one product, one subscription (X Subscription). Through the grok app on this computer; the old agent / cursor-agent commands still work.',
+      'Cursor became Grok Build, with the same subscription (X Subscription). It works in a folder only if you allow it every command in AnyOwl.',
     descZh:
-      'Cursor 已改名 Grok Build——同一個產品、同一份訂閱（X Subscription）。透過這台電腦上的 grok 執行；舊的 agent / cursor-agent 指令也還能用。',
+      'Cursor 已改名 Grok Build，同一份訂閱（X Subscription）。要在 AnyOwl 允許它執行所有指令，它才能在資料夾裡工作。',
     howEn:
-      'Install Grok Build (curl -fsSL https://x.ai/cli/unified/install.sh | bash; Windows: irm https://x.ai/cli/unified/install.ps1 | iex) and sign in once — then press Add. Already have the old agent / cursor-agent command? That counts too.',
+      'Install Grok Build and sign in once; AnyOwl can do both for you. Then press Add. If you only have the old agent or cursor-agent command, install the new grok.',
     howZh:
-      '裝好 Grok Build（curl -fsSL https://x.ai/cli/unified/install.sh | bash；Windows：irm https://x.ai/cli/unified/install.ps1 | iex）並登入一次，然後按「加入」。已經有 Cursor 的 agent / cursor-agent 也算。',
+      '裝好 Grok Build 並登入一次，這兩件事 AnyOwl 都能幫你做，然後按「加入」。如果只有舊的 agent 或 cursor-agent，請改裝新的 grok。',
   },
   {
     id: 'opencode',
@@ -305,8 +302,10 @@ export const SERVICES: ServiceDef[] = [
     modelId: 'svc-opencode',
     adapter: 'opencode',
     command: 'opencode',
-    descEn: "OpenCode on this computer — can point at your company's own AI.",
-    descZh: '這台電腦上的 OpenCode，可以接公司自己的 AI。',
+    descEn:
+      "OpenCode on this computer — can point at your company's own AI. It works in a folder only if you allow it every command in AnyOwl.",
+    descZh:
+      '這台電腦上的 OpenCode，可以接公司自己的 AI。要在 AnyOwl 允許它執行所有指令，它才能在資料夾裡工作。',
     howEn: 'Install OpenCode and set it up once — then press Add.',
     howZh: '裝好 OpenCode 並設定一次，然後按「加入」就好。',
   },
@@ -567,7 +566,7 @@ export function serviceStatusRank(status: string | undefined): number {
       return 2;
     case 'not-installed':
       return 4;
-    case 'not-yet':
+    case 'unavailable':
       return 5;
     default:
       return 3;

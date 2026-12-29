@@ -736,29 +736,28 @@ const en = {
   emptyModelsTitle: 'No AI brains match',
   emptyModelsBody: 'Try another search, or add a new AI brain.',
   // AnyOwl: one sentence and one main button for each state.
-  owlMissing: 'Claude and Codex need AnyOwl',
+  owlMissing: 'Your signed-in AIs need AnyOwl',
   owlMissingWords:
     'AnyOwl is a free program that lets apps on this computer use the AI you already pay for. Install it, then come back here.',
   owlGet: 'Get AnyOwl',
   owlStopped: 'AnyOwl is not running',
-  owlStoppedWords: 'Claude and Codex cannot work until it runs.',
+  owlStoppedWords: 'Your signed-in AIs cannot work until it runs.',
   owlStart: 'Start AnyOwl',
   owlTrouble: (why: string) => `The last start failed: ${why}`,
   owlUnlinked: 'Connect to AnyOwl once',
   owlUnlinkedWords:
-    'Then your employees can work with your own Claude and Codex. AnyOwl shows you what Agent Quarter asks for, and you decide.',
+    'Then your employees can work with the AIs you already have. AnyOwl shows you what Agent Quarter asks for, and you decide.',
   owlRefused: 'You said no on the AnyOwl page. You can connect again whenever you like.',
   owlConnect: 'Connect to AnyOwl',
   owlAsking: 'Allow Agent Quarter in AnyOwl',
   owlAskingWords: 'AnyOwl asks you on its own page. Check that it shows the same code:',
   owlOpen: 'Open AnyOwl',
   owlPaused: 'AnyOwl is paused',
-  owlPausedWords: 'Claude and Codex start no new work. Press Resume in AnyOwl.',
+  owlPausedWords: 'Your signed-in AIs start no new work. Press Resume in AnyOwl.',
   owlNoAi: 'AnyOwl has no AI ready',
   owlNoAiWords: 'Open AnyOwl to see what is missing. Often you only have to sign in again.',
   owlReady: 'Connected to AnyOwl',
   owlReadyWords: (names: string) => `Your employees can work with ${names}.`,
-  owlAnd: ' and ',
   owlRunning: (n: number) => `${n} task${n === 1 ? ' is' : 's are'} running now.`,
   owlWaiting: (n: number) =>
     n === 1
@@ -767,17 +766,19 @@ const en = {
   owlNoLeft:
     'Today\u2019s limit in AnyOwl is used up. It starts again at midnight, or you can raise it there.',
   owlFolders: 'These folders are not allowed yet, so work in them fails:',
-  owlFoldersAsk: 'Ask for these folders',
+  owlCommands: (names: string) =>
+    `To work in a folder, ${names} must be allowed to run every command without asking you. Nothing limits what those commands can do, so allow this only if you are fine with that. Until then, those tasks stop. The other AIs go on asking you.`,
+  owlAskMore: 'Ask in AnyOwl',
   owlNoCommands: 'You allowed no commands, so employees can only write files. You can change that in AnyOwl.',
   owlDisconnect: 'Disconnect',
   owlDisconnectConfirm:
-    'Disconnect from AnyOwl? Employees with Claude or Codex cannot work until you connect again.',
+    'Disconnect from AnyOwl? Employees with a signed-in AI cannot work until you connect again.',
   taskWaits: 'Waits until you allow this in AnyOwl:',
   taskRanAs: (who: string) => `answered by ${who}`,
   // AI subscriptions: many at once, plain language.
   subsTitle: 'Your AI subscriptions',
   subsHint:
-    'Connect every AI you already pay for: Claude, Codex, API keys, your own service. Your sign-ins stay in each AI\u2019s own program. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys and sign-ins never leave it.',
+    'Connect every AI you already pay for: Claude, Codex, Copilot, Grok, API keys, your own service. Your sign-ins stay in each AI\u2019s own program. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys and sign-ins never leave it.',
   subsStep1: 'Pick a service you have',
   subsStep2: 'Press Add (paste a key only for API services)',
   subsStep3: 'Give employees brains in Organization — or set a default below',
@@ -822,13 +823,12 @@ const en = {
   svcDemotedOn: (date: string) => `Proved by a task on ${date}; verifies again when a task or test succeeds`,
   svcInstalled: '○ Installed — not added yet',
   svcNotInstalled: '○ Program not found on this computer',
-  svcNotYet: '○ Not available yet',
-  svcNotYetBody:
-    'AnyOwl cannot run this AI yet. The employees who use it keep their settings, history and files, but cannot take tasks for now. To go on, give them another AI in Organization settings.',
-  svcNotYetAdd: 'AnyOwl cannot run this AI yet, so it cannot be added for now.',
-  brainNotYet: 'not available yet',
-  brainNotYetWarn: (name: string, brain: string) =>
-    `${brain} is not available yet, so ${name} cannot take tasks for now. All settings, history and files are kept. To go on now, choose another AI for ${name}.`,
+  svcUnavailable: '○ Not available',
+  svcUnavailableBody:
+    'The employees who use it keep their settings, history and files, but take no tasks. To go on, give them another AI in Organization settings.',
+  brainUnavailable: 'not available',
+  brainUnavailableWarn: (name: string, brain: string) =>
+    `${brain} is not available, so ${name} takes no tasks. All settings, history and files are kept. To go on, choose another AI for ${name}.`,
   svcNotJoined: '○ Not added yet',
   svcDemoOn: 'Demo is on',
   svcConnect: 'Add',

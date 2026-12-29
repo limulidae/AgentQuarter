@@ -223,7 +223,7 @@ test('delete confirms, wizard lock, managed key note, readable org fit are wired
   // Wizard: joined services locked with the note; demo untouched.
   // (Round 14: wizard lives in the lazy Wizard chunk.)
   const wizard = readFileSync(new URL('../src/Wizard.tsx', import.meta.url), 'utf8');
-  assert.ok(wizard.includes('disabled={joined || notYet}'));
+  assert.ok(wizard.includes('disabled={joined || unavailable}'));
   assert.ok(wizard.includes('t.wizAlreadyAdded'));
   // Model form: sentinel brains show the managed-key note, no field.
   assert.ok(app.includes('serviceIdFromSentinel(model.apiKeyEnv)'));

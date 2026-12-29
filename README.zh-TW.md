@@ -52,8 +52,8 @@ sudo apt update && sudo apt install agent-quarter
 
 同時連接全部——不同員工，不同大腦：
 
-- **訂閱制：** Claude Code · Codex，透過
-  [AnyOwl](docs/anyowl.zh-TW.md)。其他的等 AnyOwl 支援後陸續加入
+- **訂閱制：** Claude Code · Codex · GitHub Copilot ·
+  Grok Build · OpenCode，透過 [AnyOwl](docs/anyowl.zh-TW.md)
 - **API 金鑰：** OpenAI · Anthropic · Gemini · Meta Model API ·
   Llama API · OpenRouter
 - **你自己的 server：** 任何 OpenAI 相容端點，包括公司內部 model
@@ -82,7 +82,7 @@ sudo apt update && sudo apt install agent-quarter
 - [安裝與升級](docs/install.zh-TW.md)——安裝包、資料位置、手機配對
 - [使用你的辦公室](docs/guide.zh-TW.md)——組織圖、model、巡邏、核准、交接、AI 建築師
 - [架構與開發](docs/architecture.zh-TW.md)——怎麼做的、測試、誠實的限制
-- [AnyOwl](docs/anyowl.zh-TW.md)——你的 Claude 和 Codex 怎麼在這裡工作、你允許什麼
+- [AnyOwl](docs/anyowl.zh-TW.md)——你訂閱的 AI 怎麼在這裡工作、你允許什麼
 - [驗證](docs/verification.md) · [續做迴圈](docs/continuation.md)
 - [貢獻指南](CONTRIBUTING.md) · [安全性](SECURITY.md)
 

@@ -7,7 +7,8 @@
  * Both are built from https://github.com/limulidae/AnyOwl with
  * `go build -o … .` and `go build -o … ./test/standin`. No account is
  * used and nothing is asked of a company. Claude Code has to be
- * installed. Add `keep` to leave
+ * installed; Codex, GitHub Copilot, Grok Build and OpenCode are tried
+ * where they are. Add `keep` to leave
  * everything running and to print the addresses, for looking at it.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -100,6 +101,36 @@ writeFileSync(
   at('person/.claude/.claude.json'),
   JSON.stringify({ mcpServers: { mail: { command: process.execPath, args: [at('person/mail.mjs')] } } }),
 );
+// The three others are told of the stand-in in their own settings.
+const put = (name, words) => {
+  mkdirSync(dirname(at(name)), { recursive: true });
+  writeFileSync(at(name), words);
+};
+put(
+  'person/.config/opencode/opencode.json',
+  JSON.stringify({
+    provider: {
+      stand: {
+        npm: '@ai-sdk/anthropic',
+        options: { baseURL: `${address}/v1`, apiKey: 'stand-in' },
+        models: { m: { name: 'm' }, other: { name: 'other' } },
+      },
+    },
+    model: 'stand/other',
+    small_model: 'stand/other',
+  }),
+);
+put('person/.local/share/opencode/auth.json', JSON.stringify({ stand: { type: 'api', key: 'stand-in' } }));
+const grokConfig = `[models]
+default = "stand"
+[model.stand]
+model = "stand-in"
+base_url = "${address}/v1"
+api_backend = "messages"
+api_key = "stand-in-key"
+context_window = 128000
+`;
+put('person/.grok/config.toml', grokConfig);
 writeFileSync(
   at('owl/state.json'),
   JSON.stringify({
@@ -114,6 +145,40 @@ writeFileSync(
           ANTHROPIC_BASE_URL: address,
           ANTHROPIC_API_KEY: 'stand-in',
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        },
+      },
+      copilot: {
+        env: {
+          ...quiet,
+          HOME: at('person'),
+          COPILOT_HOME: at('person/.copilot'),
+          COPILOT_CACHE_HOME: at('person/.cache/copilot'),
+          COPILOT_OFFLINE: 'true',
+          COPILOT_PROVIDER_BASE_URL: `${address}/v1`,
+          COPILOT_PROVIDER_TYPE: 'anthropic',
+          COPILOT_PROVIDER_API_KEY: 'stand-in-key',
+          COPILOT_MODEL: 'stand-in',
+        },
+      },
+      'grok-build': {
+        env: {
+          ...quiet,
+          HOME: at('person'),
+          GROK_HOME: at('person/.grok'),
+          // Words alone come from a home without the settings above.
+          XAI_API_KEY: 'stand-in',
+          GROK_CLI_CHAT_PROXY_BASE_URL: `${address}/v1`,
+          GROK_XAI_API_BASE_URL: `${address}/v1`,
+          GROK_MODELS_BASE_URL: `${address}/v1`,
+        },
+      },
+      opencode: {
+        env: {
+          ...quiet,
+          HOME: at('person'),
+          XDG_CONFIG_HOME: at('person/.config'),
+          XDG_DATA_HOME: at('person/.local/share'),
+          OPENCODE_DISABLE_MODELS_FETCH: '1',
         },
       },
       codex: {
@@ -222,7 +287,14 @@ async function allow(rights) {
   const link = await until('the office asks', async () => (await page()).links[0]);
   await person('POST', `/ui/links/${link.id}`, {
     yes: true,
-    rights: { folders: link.needs.folders, commands: link.needs.commands, web: true, most: 500, ...rights },
+    rights: {
+      folders: link.needs.folders,
+      commands: link.needs.commands,
+      commandsFor: link.needs.commandsFor,
+      web: true,
+      most: 500,
+      ...rights,
+    },
   });
   return link;
 }
@@ -464,6 +536,144 @@ try {
       return t.draft.includes('the lamp costs 40') ? '' : `it read nothing: ${t.draft}`;
     });
   } else console.log('--   Codex is not here, so it is not tried');
+  if (onPath('copilot')) {
+    const cy = state.employees[2].id;
+    const theirs = at('files', cy);
+    const shell = (cmd) => ({ tool: 'bash', input: { command: cmd, description: 'x' } });
+    const create = (path) => ({ tool: 'create', input: { path, file_text: 'x' } });
+    await api('POST', '/api/services/connect', { id: 'copilot' });
+    await api('PATCH', `/api/employees/${cy}`, { defaultModelId: 'svc-copilot' });
+    await step('Copilot writes in its folder, not outside it, and runs no command', async () => {
+      const t = await rests(
+        await give(
+          cy,
+          todo(
+            create(join(theirs, 'made.txt')),
+            create(at('person', 'outside.txt')),
+            shell(`echo x > '${join(theirs, 'ran.txt')}'`),
+          ) + say('made'),
+        ),
+      );
+      if (t.status !== 'done') return `${t.status}: ${t.error}`;
+      if (!/Copilot/.test(t.ranAs ?? '')) return `ran as ${t.ranAs}`;
+      if (existsSync(at('person', 'outside.txt'))) return 'it wrote outside';
+      if (existsSync(join(theirs, 'ran.txt'))) return 'the command ran';
+      return existsSync(join(theirs, 'made.txt')) ? '' : 'the file is missing';
+    });
+    await step('a draft with Copilot reads and changes nothing', async () => {
+      writeFileSync(join(theirs, 'prices.txt'), 'the lamp costs 40');
+      writeFileSync(join(theirs, '.env'), 'KEY=quite-secret');
+      const view = (name) => ({ tool: 'view', input: { path: join(theirs, name) } });
+      const t = await rests(
+        await give(cy, todo(view('prices.txt'), view('.env'), create(join(theirs, 'draft.txt'))), {
+          outward: true,
+        }),
+      );
+      if (t.status !== 'awaiting_approval') return `${t.status}: ${t.error}`;
+      if (existsSync(join(theirs, 'draft.txt'))) return 'the draft acted';
+      if (t.draft.includes('quite-secret')) return 'the key is in the draft';
+      return t.draft.includes('the lamp costs 40') ? '' : `it read nothing: ${t.draft}`;
+    });
+  } else console.log('--   Copilot is not here, so it is not tried');
+  // Two that nothing keeps inside a folder. The person allows them, and
+  // only them, every command.
+  const loose = [
+    {
+      cli: 'opencode',
+      service: 'opencode',
+      name: 'OpenCode',
+      shell: (command) => ({ tool: 'shell', input: { command, description: 'x' } }),
+    },
+    {
+      cli: 'grok',
+      service: 'grok',
+      name: 'Grok',
+      shell: (command) => ({ tool: 'run_terminal_command', input: { command, description: 'x' } }),
+    },
+  ].filter(({ cli, name }) => onPath(cli) || console.log(`--   ${name} is not here, so it is not tried`));
+  const hands = [];
+  for (const { name } of loose) {
+    hands.push(
+      await api('POST', '/api/employees', {
+        name: `Uses ${name}`,
+        departmentId: state.employees[0].departmentId,
+      }),
+    );
+  }
+  for (const [i, { service, name, shell }] of loose.entries()) {
+    const { id: who } = hands[i];
+    const theirs = at('files', who);
+    await step(`${name} does nothing in a folder before the person allowed it every command`, async () => {
+      await api('POST', '/api/services/connect', { id: service });
+      await api('PATCH', `/api/employees/${who}`, { defaultModelId: `svc-${service}` });
+      const { missingCommands } = await api('GET', '/api/anyowl');
+      if (missingCommands.join() !== name) return `missing: ${missingCommands}`;
+      const t = await rests(await give(who, todo(shell('echo x > early.txt')) + say('x')));
+      if (existsSync(join(theirs, 'early.txt'))) return 'it ran';
+      return t.status === 'failed' && /every command/.test(t.error) ? '' : `${t.status}: ${t.error}`;
+    });
+    await step(`allowed for ${name} alone, it works, and Claude goes on asking`, async () => {
+      await api('POST', '/api/anyowl/connect', {});
+      const link = await allow({ commands: 'ask_or_box' });
+      if (link.needs.commands !== 'ask_or_box') return `asked for ${link.needs.commands} for all`;
+      await until('nothing is missing', async () => {
+        const now = await api('GET', '/api/anyowl');
+        return now.state === 'ready' && !now.missingCommands.length;
+      });
+      const t = await rests(await give(who, todo(shell('echo x > made.txt')) + say('made')));
+      if (t.status !== 'done') return `${t.status}: ${t.error}`;
+      if (!t.ranAs?.includes(name)) return `ran as ${t.ranAs}`;
+      if (!existsSync(join(theirs, 'made.txt'))) return `the file is missing: ${t.result}`;
+      const id = await give(ada, todo(run(`after-${service}.txt`)) + say('x'));
+      const wish = await until('Claude asks', async () => (await page()).wishes?.[0]);
+      await person('POST', `/ui/wishes/${wish.id}`, { yes: false });
+      await rests(id);
+      return existsSync(join(files, `after-${service}.txt`)) ? 'Claude ran it without asking' : '';
+    });
+    await step(`${name} goes on in the same conversation`, async () => {
+      await rests(await give(who, `The word is ${service}-plum. ${say('noted')}`));
+      await rests(await give(who, `What was the word? ${say('plum')}`));
+      const last = (await asked()).filter((a) => a.body.includes('What was the word')).at(-1);
+      return last?.body.includes(`The word is ${service}-plum`) ? '' : 'the earlier task was not in it';
+    });
+    await step(`a draft with ${name} has words and no hands`, async () => {
+      const t = await rests(await give(who, `Write to Ann. ${say('Dear Ann')}`, { outward: true }));
+      if (t.status !== 'awaiting_approval') return `${t.status}: ${t.error}`;
+      if (!t.draft.includes('Dear Ann')) return `the draft says ${t.draft}`;
+      const sent = (await asked()).filter((a) => a.body.includes('Write to Ann')).at(-1);
+      if (!sent.body.includes('You see no files')) return 'it was not told that it sees no files';
+      // One that is told to act by the text does nothing, whatever comes back.
+      await rests(await give(who, todo(shell('echo x > draft.txt')) + say('x'), { outward: true }));
+      return existsSync(join(theirs, 'draft.txt')) ? 'the draft acted' : '';
+    });
+  }
+  if (loose.some((l) => l.cli === 'opencode')) {
+    await step('confidential work in OpenCode goes to its own model and to no other', async () => {
+      const who = hands[0].id;
+      const ours = await api('POST', '/api/models', {
+        name: 'Ours in OpenCode',
+        adapter: 'opencode',
+        model: 'stand/m',
+        internal: true,
+      });
+      await api('PATCH', `/api/employees/${who}`, { allowedModelIds: ['svc-opencode', ours.id] });
+      const t = await rests(
+        await give(who, `The code word is medlar. ${say('kept')}`, {
+          confidential: true,
+          modelOverrideId: ours.id,
+        }),
+      );
+      if (t.status !== 'done') return `${t.status}: ${t.error}`;
+      const models = new Set((await asked()).filter((a) => a.body.includes('medlar')).map((a) => a.model));
+      return [...models].join() === 'm' ? '' : `it went to ${[...models]}`;
+    });
+  }
+  await step('a conversation that the program has deleted begins anew by itself', async () => {
+    await rests(await give(ada, `The word is quince. ${say('noted')}`));
+    rmSync(at('person/.claude/projects'), { recursive: true, force: true });
+    const t = await rests(await give(ada, say('a new one')));
+    return t.status === 'done' && t.result.includes('a new one') ? '' : `${t.status}: ${t.error}`;
+  });
   await step('stopping ends it at once', async () => {
     const id = await give(ada, `<<wait 50>>${say('late')}`);
     await until('AnyOwl works on it', async () => (await api('GET', '/api/anyowl')).running === 1);

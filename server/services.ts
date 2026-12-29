@@ -32,7 +32,7 @@ import {
   type SetupInput,
 } from './setup.js';
 import type { Store } from './store.js';
-import { aiAvailable, ANYOWL_AI, notAvailableYet, runsOnAnyOwl } from '../shared/anyowl.js';
+import { aiAvailable, ANYOWL_AI, notAvailable, runsOnAnyOwl } from '../shared/anyowl.js';
 import { anyOwl } from './ai/index.js';
 import { probeKnownCli } from './cliProbe.js';
 import { CONFIG_SCHEMA_VERSION } from './migrate.js';
@@ -63,7 +63,7 @@ export interface ServiceInfo {
   modelId: string;
   /** CLI version line when probed, e.g. "2.0.14 (Claude Code)". */
   version?: string;
-  /** Only with status 'not-yet': the user added it before, and it waits for them. */
+  /** Only with status 'unavailable': the user added it before, and it waits for them. */
   joined?: boolean;
   /** Executable found on PATH (cli services). */
   installed?: boolean;
@@ -386,7 +386,11 @@ export function parseCodexLoginStatus(out: string, code: number | null): CliAcco
 export function parseGrokModelList(out: string): AvailableModel[] {
   const models: AvailableModel[] = [];
   for (const line of out.split('\n')) {
-    const t = line.trim().replace(/^[*-]\s+/, '');
+    // Grok 1.0 marks them "* grok-4.6 (default)" and "- grok-4.5".
+    const t = line
+      .trim()
+      .replace(/^[*-]\s+/, '')
+      .replace(/\s+\(default\)$/, '');
     const m = t.match(/^(grok[\w.-]*)(?:\s+-\s+|\t|\s{2,})(.+)$/) ?? t.match(/^(grok[\w.-]*)$/);
     if (!m) continue;
     if (!models.some((x) => x.id === m[1])) {
@@ -498,7 +502,7 @@ async function probeCliAccountNow(
       if (account?.signedIn) account.quota = parseAgyUsage(usage.out);
       result = { account };
     } else if (serviceId === 'opencode') {
-      const r = await runCliProbe(commandPath, ['auth', 'list']);
+      const r = await runOpencodeProbe(commandPath, ['auth', 'list']);
       result = { account: parseOpencodeAuth(r.out) };
     } else if (serviceId === 'muse-code') {
       const r = await runCliProbe(commandPath, ['usage', '--json'], 15000);
@@ -661,10 +665,27 @@ function cachedResult(def: ServiceDef, entry: ModelCacheEntry | undefined, now: 
   };
 }
 
+/**
+ * OpenCode 2 starts a program that goes on running in the background,
+ * unless it is told to do this one thing alone. OpenCode 1 does not
+ * know the word and says so.
+ */
+async function runOpencodeProbe(
+  commandPath: string,
+  args: string[],
+  timeoutMs?: number,
+): ReturnType<typeof runCliProbe> {
+  const alone = await runCliProbe(commandPath, [...args, '--standalone'], timeoutMs);
+  return alone.ok && alone.code === 0 ? alone : runCliProbe(commandPath, args, timeoutMs);
+}
+
 async function fetchCliModels(def: ServiceDef, config: AppConfig): Promise<AvailableModel[]> {
   const found = findOnPath(cliCommandFor(config, def));
   if (!found) throw new Error(`${def.name} was not found on this computer.`);
-  const r = await runCliProbe(found, def.id === 'muse-code' ? ['exec', '--list-models'] : ['models'], 15000);
+  const r =
+    def.id === 'opencode'
+      ? await runOpencodeProbe(found, ['models'], 15000)
+      : await runCliProbe(found, def.id === 'muse-code' ? ['exec', '--list-models'] : ['models'], 15000);
   const models =
     def.id === 'opencode'
       ? parseOpencodeModelList(r.out)
@@ -964,13 +985,7 @@ function cliCommandFor(config: AppConfig, def: ServiceDef): string {
     // Grok Build was Cursor: a command configured under the old
     // cursor adapter still counts for the merged service.
     (def.id === 'grok' ? config.adapters.cursor?.command : undefined);
-  if (configured) return configured;
-  // Probe the current command first, then legacy names for the same
-  // product (grok, then agent / cursor-agent).
-  for (const candidate of [def.command, ...(def.alternateCommands ?? [])]) {
-    if (candidate && findOnPath(candidate)) return candidate;
-  }
-  return def.command || '';
+  return configured || def.command || '';
 }
 
 export async function serviceStatuses(
@@ -999,7 +1014,7 @@ export async function serviceStatuses(
         info.status = isDemoMode(config) ? 'demo' : 'not-joined';
       } else if (!aiAvailable(def.adapter)) {
         // Nothing of it is started or asked: it could do no work here.
-        info.status = 'not-yet';
+        info.status = 'unavailable';
         info.joined = isJoined(connection) || legacy === def.id;
         info.model = connection?.model;
         info.internal = state.models.find((m) => m.id === def.modelId)?.internal ?? false;
@@ -1399,7 +1414,7 @@ export async function connectService(
 ): Promise<ServicesReport> {
   const def = serviceDef(input.id ?? '');
   if (!def) throw new Error('Please choose which AI service to connect.');
-  if (!aiAvailable(def.adapter)) throw new Error(notAvailableYet(def.name));
+  if (!aiAvailable(def.adapter)) throw new Error(notAvailable(def.adapter, def.name));
   // Legacy setup becomes a normal service first, so reconnecting edits the
   // same record (and keeps its saved key/address/model) instead of a
   // parallel one (#45/#46). Demo migration likewise preserves real setup.

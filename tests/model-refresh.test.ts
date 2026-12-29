@@ -14,7 +14,7 @@ import {
   serviceStatuses,
 } from '../server/services.js';
 import { MODEL_LIST_TTL_MS, suggestModelAlternatives } from '../shared/services.js';
-import './later-ai.js';
+import './every-ai.js';
 
 function makeWorld(): { store: Store; config: AppConfig; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), 'aq-model-refresh-'));

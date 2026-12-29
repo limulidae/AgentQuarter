@@ -43,8 +43,7 @@ export interface SessionDescriptor {
 
 /** What is reported back after the run. */
 export interface SessionOutcome {
-  /** 'gone': the conversation cannot go on, so the next run begins a new one. */
-  status: 'active' | 'unsupported' | 'none' | 'gone';
+  status: 'active' | 'unsupported' | 'none';
   /** Id of the conversation after the run. */
   sessionId?: string;
   established?: boolean;
