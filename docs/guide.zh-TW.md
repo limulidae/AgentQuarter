@@ -16,45 +16,38 @@
 
 Adapter 是轉接頭：**一種 runtime 一個 adapter**，不是一個 model 一個。員工綁的是 model 目錄裡的一筆設定（adapter + model 名稱），可以隨時換：
 
-| Adapter             | 怎麼跑                                  | 備註                                                                                      |
-| ------------------- | --------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `mock`              | 內建假回報                              | 開箱即用，驗證流程                                                                        |
-| `claude-code`       | `claude -p {prompt} --model {model}`    | 需安裝並登入 Claude Code                                                                  |
-| `antigravity`       | `agy -p {prompt} --model {model}`       | 指令可在本機設定改                                                                        |
-| `gemini`            | `gemini -p {prompt} --model {model}`    | 需安裝並登入 Gemini CLI                                                                   |
-| `opencode`          | `opencode run {prompt} --model {model}` | 接公司內部 model 的主要路徑                                                               |
-| `muse-code`         | `muse exec {prompt} --model {model}`    | Meta Muse Code 訂閱；執行時關閉 Contributor mode（內容不拿去訓練）                        |
-| `codex`             | `codex exec {prompt} --model {model}`   | ChatGPT 訂閱（Codex），透過 [AnyOwl](./anyowl.zh-TW.md)；只能寫員工的資料夾               |
-| `copilot`           | `copilot -p {prompt} --model {model}`   | GitHub Copilot 訂閱；model 名稱手動填（沒有可自動讀的清單）                               |
-| `grok`              | `grok -p {prompt} --model {model}`      | Grok Build（原 Cursor）訂閱（X Subscription）；舊 `agent` / `cursor-agent` 指令也偵測得到 |
-| `openai-compatible` | `POST {endpoint}/chat/completions`      | endpoint 與金鑰只存本機                                                                   |
+| Adapter             | 怎麼跑                                              | 備註                                                                                                                |
+| ------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `mock`              | 內建假回報                                          | 開箱即用，驗證流程                                                                                                  |
+| `claude-code`       | 你的 Claude 訂閱，透過 [AnyOwl](./anyowl.zh-TW.md)  | 需安裝並登入 Claude Code                                                                                            |
+| `codex`             | 你的 ChatGPT 訂閱，透過 [AnyOwl](./anyowl.zh-TW.md) | 只能寫員工的資料夾                                                                                                  |
+| `openai-compatible` | `POST {endpoint}/chat/completions`                  | endpoint 與金鑰只存本機；接公司內部 model 就用它                                                                    |
+| 其他                | [還不能用](./anyowl.zh-TW.md#其他訂閱)              | `antigravity`、`copilot`、`gemini`、`grok`、`muse-code`、`opencode`：員工的東西全都留著，等 AnyOwl 支援之前不接任務 |
 
-**Model 路由**（server 端強制）：派工可指定 model，不指定用員工預設；主力失敗自動切備援清單。員工的允許清單、部門的 runtime 限制、機密任務只准內部 model，都在 server 端檢查，違規的指定會直接報錯，不會偷偷換掉。
+**Model 路由**（server 端強制）：派工可指定 model，不指定用員工預設；主力失敗自動切備援清單。還不能用的 AI 不算一次失敗：員工的任務會停下來說明原因，不會轉給別的 AI。員工的允許清單、部門的 runtime 限制、機密任務只准內部 model，都在 server 端檢查，違規的指定會直接報錯，不會偷偷換掉。
 
 **不假完成**：Mock 永遠不是隱含備援。真 model 失敗且無真備援成功時，任務以 `failed` 結束並顯示真錯誤。Mock 只在你明確設定（預設/指定/備援清單）時才跑，產出永遠標示 Mock，包含接在真失敗之後的警告。
 
-**CLI 執行**：adapter 經 `cross-spawn` 啟動，Windows 上 npm 安裝的 CLI（如 `gemini.cmd`）可正常叫起。Stdin 關閉（互動式 CLI 快速失敗不卡住），每個 adapter 有可設定 `timeoutMs`（預設 5 分鐘），逾時殺整個 process tree。Server 啟動時，前次程序遺留的執行中任務標記 `interrupted`，不會永遠卡住。
+**執行與停止**：AI 的程式由 AnyOwl 執行；辦公室自己只會問已安裝的程式版本和帳號。一個任務最多跑 `timeoutMs`（預設 5 分鐘，可在本機設定逐一調整），時間到就停止。Server 啟動時，前次程序遺留的執行中任務標記 `interrupted`，不會永遠卡住。
 
 **本機設定**：複製 `config.example.json` 為 `config.local.json`（已 gitignore）改 CLI 指令、工作目錄允許清單（`workspaces`，員工工作目錄必須在清單內）。設定精靈的 API key 只存在這個檔案的 `setup` 區段（永不 commit）；其他金鑰放環境變數，model 目錄只記環境變數名稱。`.env.example` 有範例。**不要把金鑰、公司 endpoint commit 進 repo。**
 
-**CLI 登入變數（`passEnv`）**：AI 程式不會繼承看起來像金鑰的環境變數（避免被 prompt injection 的員工用 `env` 撈金鑰）。如果某個 CLI 是靠環境變數登入——例如 Claude Code 用 `ANTHROPIC_API_KEY`、`gh` 用 `GH_TOKEN`——在 `config.local.json` 該 adapter 底下列出變數**名稱**：`"adapters": { "claude-code": { "passEnv": ["ANTHROPIC_API_KEY"] } }`。只有被點名的變數會從 server 的環境複製過去，而且只給那一個 adapter 的程式；金鑰本身永遠不寫進設定檔。`AQ_*` 名稱一律拒絕（核准 token 絕不能落到 agent 手上），code loader 變數（`NODE_OPTIONS`、`LD_*`、`DYLD_*`）也一樣。`adapters.<kind>.env` 仍可直接設定值。草稿範本會繼承該 adapter 的 `passEnv`，除非自己另外列。
-
-本機存取 token（永遠啟用）：API 需要 token，避免這台電腦上的其他程式——包括被 prompt injection 的 agent 員工——讀待核准草稿或冒用你的名義核准 outward 工作。你平常不會看到它：沒設定 `AQ_TOKEN`（shell 或 start 檔案旁的 `.env`）時，會自動產生一組存進 `data/.session-token`，start 檔案會帶著它開瀏覽器登入一次，之後 session cookie 讓書籤照常能開。腳本可用 `Authorization: Bearer <token>`。未登入打開頁面時，會請你用啟動檔重開或貼上 token。在 shell 設定 `AQ_NO_TOKEN=1`（`.env` 不行）可為受信任的本機腳本關閉它，但要接受自我核准的風險。誠實限制：以你的 OS 使用者身分跑的 agent 讀得到 token 檔——這是縱深防禦，不是沙箱；不信任的工作請放在有沙箱的 CLI/工作區。幫員工填的指定 model 名稱屬於該員工大腦的服務：換大腦會清空它；沒有 model 清單的服務（Claude Code、Gemini CLI）可以直接手打名稱。
+本機存取 token（永遠啟用）：API 需要 token，避免這台電腦上的其他程式——包括被 prompt injection 的 agent 員工——讀待核准草稿或冒用你的名義核准 outward 工作。你平常不會看到它：沒設定 `AQ_TOKEN`（shell 或 start 檔案旁的 `.env`）時，會自動產生一組存進 `data/.session-token`，start 檔案會帶著它開瀏覽器登入一次，之後 session cookie 讓書籤照常能開。腳本可用 `Authorization: Bearer <token>`。未登入打開頁面時，會請你用啟動檔重開或貼上 token。在 shell 設定 `AQ_NO_TOKEN=1`（`.env` 不行）可為受信任的本機腳本關閉它，但要接受自我核准的風險。誠實限制：以你的 OS 使用者身分跑的 agent 讀得到 token 檔——這是縱深防禦，不是沙箱；不信任的工作請放在有沙箱的 CLI/工作區。幫員工填的指定 model 名稱屬於該員工大腦的服務：換大腦會清空它；沒有 model 清單的服務（Claude Code、Codex）可以直接手打名稱。
 
 **跨站保護**：所有 `/api/*` 路由（含 WebSocket 升級）都檢查 `Host` 與 `Origin`。Host 必須是 `localhost`／`127.0.0.1`／`[::1]`；瀏覽器送來的 `Origin` 必須是 server port 上的本機來源（Vite dev 的 5173 僅在 `AQ_DEV=1` 時允許）。就算沒設 token，惡意網頁也無法透過你的瀏覽器讀任務或替你批准。額外 host／origin 可在 `config.local.json` 的 `allowedHosts`／`allowedOrigins` 放行。
 
-**內部 model 必須先設定**：種子的內部 model 條目未設定（model 名稱空白），透過它們派工會被明確擋下——空名稱會落到 CLI 自己的預設，可能是外部 model。先在 Model 分頁填確切的內部 model 名稱（OpenAI 相容還要 endpoint）。API 也拒絕把內部 model 名稱清回空白。
+**內部 model 必須先設定**：種子的內部 model 條目未設定（model 名稱空白），透過它們派工會被明確擋下——空名稱可能會用到外部的預設 model。先在 Model 分頁填確切的內部 model 名稱（OpenAI 相容還要 endpoint）。API 也拒絕把內部 model 名稱清回空白。
 
-**「我自己的 AI 服務」／OpenCode 預設不是內部 AI**：網址或 OpenCode 設定可能指向外部供應商，所以機密工作只有在你勾選**「這跑在我自己的機器上，機密工作可以用它」**並填確切 model 名稱後才會用它們。OpenCode 沒填 model 名稱時，一般任務還是能用。
+**「我自己的 AI 服務」預設不是內部 AI**：網址可能指向外部供應商，所以機密工作只有在你勾選**「這跑在我自己的機器上，機密工作可以用它」**並填確切 model 名稱後才會用它。
 
 ## 主動巡邏與批准
 
 - **Routines**：排程自動派工（收信摘要、GitHub issues、code review、新聞巡邏已內建，預設停用）。「主動巡邏」分頁用看得懂的時間（「平日 9:00」）和視覺選擇器（頻率、時間、星期），原始 cron 只放在進階。時間以**伺服器時區**為準（頁面上會標示；「下次執行」由伺服器計算），因為巡邏就是在那個時間跑。永遠不會跑的排程（反向範圍、2 月 30 日）存檔時就會被拒絕；星期欄位 7 代表星期日。用開關啟用，或在卡片上立刻跑。員工實際能做什麼，取決於他的 runtime 工具（例如 Claude Code 的 MCP 連接器）。
 - **批准佇列（兩階段）**：對外動作（寄信、留言、合併、列印）先跑**草稿階段**，員工寫出確切草稿；佇列完整顯示草稿，你批准後才跑**執行階段**，拒絕則結束任務。絕不盲批。每階段都寫 audit log。
-- **草稿能做什麼**：mock 與 OpenAI 相容呼叫本身沒有工具。Claude Code 和 Codex 的草稿只能讀員工的資料夾，其他都不行；由 [AnyOwl](./anyowl.zh-TW.md) 把關，放鑰匙的檔案也不會被讀。其他訂閱是盡力而為，不是沙箱：OpenCode 用 plan mode 拒絕編輯/bash/網路；Antigravity、Grok Build、Gemini CLI、Copilot 與 Muse Code 用該程式的 plan/strict mode，執行時查證——沒有這種模式時草稿會被**擋下**，直到你在 `config.local.json` 的 `acknowledgeDraftRisk` 明確列出該 adapter 接受風險（見 [docs/paseo.zh-TW.md](./paseo.zh-TW.md)）。草稿永遠不用員工的對話。草稿看得到員工的資料夾（有 allowlist 檢查），才知道 repo 的內容；設 `draftUseEmployeeWorkspace: false` 可讓所有草稿都看不到檔案。
-- **執行階段必須證明**：exit code 0 不是對外動作已發生的證據。執行提示詞要求最後一行 `AQ_RESULT: {"performed": true, "evidence": "<連結/id>"}`；沒有 `performed: true`，任務以 `needs_verification` 結束（永遠不標 `done`，也不自動換備援 model 重試，避免動作做兩次）。這是 agent 自報，不是獨立證明——請檢查 evidence，再到批准分頁選「已經發生了 — 標記完成」、「不做了 — 直接關閉」，或（只有確定沒發生時）「重新批准」同一份保留的草稿。示範模式的假草稿永遠不會被照樣執行：接上真的 AI 後批准它，會先寫一份真草稿讓你批准。執行階段中伺服器重啟也會以 `needs_verification` 結束（先確認）；已批准但還在排隊的任務則回到等待批准，因為什麼都還沒開始。如果根本沒有 runtime 能執行（純聊天 API 或示範模式），什麼都不會被嘗試：無工具的候選會被跳過、改用 CLI 備援；否則任務會回到等待批准並產生新的批准，讓你修好設定後重新批准。用 Claude Code 和 Codex 時，批准過的工作能做你在 AnyOwl 允許的事，預設每個指令都先問你。如果 AnyOwl 不在，或在什麼都還沒跑之前就拒絕，批准會保留。其他訂閱的批准工作會無人值守執行——見 [docs/paseo.zh-TW.md](./paseo.zh-TW.md)。
-- **每日預算上限**：每位員工、每個部門都能設每日任務上限（組織設定 → 編輯員工／部門；0 = 不限；AI 建築師也能設）。計數是**估計派發次數**，不是 token 計費——服務商不回報每個任務的 token 成本——每個任務、每次交接、對外草稿／執行、每次備援嘗試各算一個，本地午夜重置。用量顯示在員工／部門卡片上，80% 提醒；到上限後新派發（包含巡邏，會跳過並在卡片上寫明原因；批准執行階段則維持待批准）會停下，直到調高上限、允許一次超限，或等明天。管控在主程式、派工給任何 runtime（主程式內的 API 大腦，或經 AnyOwl、Paseo 的訂閱大腦）之前執行，每次執行同樣計數與受限。上限會跟著匯出／匯入走，今日用量不會。
-- **延續對話**：一位員工對應一個延續的對話，所有訂閱大腦都一樣（Claude Code、Grok Build、Antigravity、Gemini、Codex、Copilot、OpenCode、Muse Code）；Demo／API key 大腦則誠實地一件工作一個對話，員工卡片上會標明。機密工作有自己獨立的背景對話（是隱藏，不是刪除：紀錄留在這台電腦），交接用接手員工自己的對話，草稿永遠不用 session，換大腦、換部門或換工作資料夾都會重新開始。卡片顯示進行中／還沒有／不支援，並提供「重置對話」（限主鑰匙）；對話 id 永遠不離開這台電腦。詳見 [docs/cli-sessions.md](./cli-sessions.md)。
+- **草稿能做什麼**：mock 與 OpenAI 相容呼叫本身沒有工具。Claude Code 和 Codex 的草稿只能讀員工的資料夾，其他都不行；由 [AnyOwl](./anyowl.zh-TW.md) 把關，放鑰匙的檔案也不會被讀。如果某個 AI 沒辦法限制成這樣，它就在看不到檔案的情況下寫草稿。草稿永遠不用員工的對話。草稿看得到員工的資料夾（有 allowlist 檢查），才知道 repo 的內容；設 `draftUseEmployeeWorkspace: false` 可讓所有草稿都看不到檔案。
+- **執行階段必須證明**：exit code 0 不是對外動作已發生的證據。執行提示詞要求最後一行 `AQ_RESULT: {"performed": true, "evidence": "<連結/id>"}`；沒有 `performed: true`，任務以 `needs_verification` 結束（永遠不標 `done`，也不自動換備援 model 重試，避免動作做兩次）。這是 agent 自報，不是獨立證明——請檢查 evidence，再到批准分頁選「已經發生了 — 標記完成」、「不做了 — 直接關閉」，或（只有確定沒發生時）「重新批准」同一份保留的草稿。示範模式的假草稿永遠不會被照樣執行：接上真的 AI 後批准它，會先寫一份真草稿讓你批准。執行階段中伺服器重啟也會以 `needs_verification` 結束（先確認）；已批准但還在排隊的任務則回到等待批准，因為什麼都還沒開始。如果根本沒有 runtime 能執行（純聊天 API 或示範模式），什麼都不會被嘗試：無工具的候選會被跳過、改用 CLI 備援；否則任務會回到等待批准並產生新的批准，讓你修好設定後重新批准。用 Claude Code 和 Codex 時，批准過的工作能做你在 AnyOwl 允許的事，預設每個指令都先問你。如果 AnyOwl 不在，或在什麼都還沒跑之前就拒絕，批准會保留。
+- **每日預算上限**：每位員工、每個部門都能設每日任務上限（組織設定 → 編輯員工／部門；0 = 不限；AI 建築師也能設）。計數是**估計派發次數**，不是 token 計費——服務商不回報每個任務的 token 成本——每個任務、每次交接、對外草稿／執行、每次備援嘗試各算一個，本地午夜重置。用量顯示在員工／部門卡片上，80% 提醒；到上限後新派發（包含巡邏，會跳過並在卡片上寫明原因；批准執行階段則維持待批准）會停下，直到調高上限、允許一次超限，或等明天。管控在主程式、派工給任何 runtime（主程式內的 API 大腦，或經 AnyOwl 的訂閱大腦）之前執行，每次執行同樣計數與受限。上限會跟著匯出／匯入走，今日用量不會。
+- **延續對話**：一位員工對應一個延續的對話，所有訂閱大腦都一樣（Claude Code、Codex）；Demo／API key 大腦則誠實地一件工作一個對話，員工卡片上會標明。機密工作有自己獨立的背景對話（是隱藏，不是刪除：紀錄留在這台電腦），交接用接手員工自己的對話，草稿永遠不用 session，換大腦、換部門或換工作資料夾都會重新開始。卡片顯示進行中／還沒有／不支援，並提供「重置對話」（限主鑰匙）；對話 id 永遠不離開這台電腦。詳見 [docs/cli-sessions.md](./cli-sessions.md)。
 - **同一員工一次一件**：派給同一員工的任務（手動、routine、批准執行階段）以 FIFO 排隊，狀態顯示 `queued`，不會同時共用一個資料夾跑兩件。不同員工仍平行。
 - **即時更新**：狀態變化經 WebSocket（`/api/ws`，遵守 `AQ_TOKEN`）推送；斷線自動重連，僅在斷線時以 15 秒輪詢備援。更新不會重置 3D 視角或洗掉表單草稿。
 
@@ -103,10 +96,10 @@ note。每位同事在上一位做完後接手，prompt 裡帶著之前的完整
 
 點 **用 AI 改公司**（或按 Cmd/Ctrl+J），直接講你想改什麼：
 
-- 「建一個新聞部：主管用 Claude、兩個記者用 Grok Build，平日早上 9 點巡邏新聞」
+- 「建一個新聞部：主管用 Claude、兩個記者用 Codex，平日早上 9 點巡邏新聞」
 - 「辦公室改成霓虹夜城，屋頂招牌換我的名字」
 - 「改成星球的樣子」/「變成城堡」/「我要海盜船辦公室」
-- 「把 Kevin 移到工程部，大腦換成 Grok Build」
+- 「把 Kevin 移到工程部，大腦換成 Codex」
 - 「現在工程部有誰？」
 
 AI 會先提案，在聊天裡顯示預覽差異——新部門、新增員工、主管關係、大腦/model、

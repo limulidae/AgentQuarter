@@ -14,6 +14,7 @@ import {
   serviceStatuses,
 } from '../server/services.js';
 import { MODEL_LIST_TTL_MS, suggestModelAlternatives } from '../shared/services.js';
+import './later-ai.js';
 
 function makeWorld(): { store: Store; config: AppConfig; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), 'aq-model-refresh-'));
@@ -25,7 +26,6 @@ function makeWorld(): { store: Store; config: AppConfig; dir: string } {
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
     allowedOrigins: [],

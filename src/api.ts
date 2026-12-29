@@ -1,5 +1,6 @@
 import type { OfficeState, Task } from '../shared/types';
 import type { AnyOwlStatus } from '../shared/anyowl';
+import type { ServiceStatus } from '../shared/services';
 import type { NotificationList } from '../shared/notifications';
 
 // The local token arrives in the URL once; keep it in sessionStorage and
@@ -230,49 +231,6 @@ export async function openAnyOwl(): Promise<void> {
   await postJson('/api/anyowl/open', {});
 }
 
-/** Executor: the bundled Paseo daemon, for the AIs that AnyOwl has no way for yet. */
-export interface ExecutorStatusInfo {
-  /** Does any employee have an AI that only Paseo can run? */
-  needed?: boolean;
-  state: 'stopped' | 'starting' | 'running' | 'error';
-  version: string;
-  relayEnabled: boolean;
-  runningTasks: number;
-  existingDaemon: { detected: boolean; port: number };
-  providers: { provider: string; status: string; error?: string }[];
-  error: string | null;
-}
-
-export async function fetchExecutor(): Promise<ExecutorStatusInfo> {
-  return requestJson('/api/executor', { headers: headers() }, 'executor');
-}
-
-export async function restartExecutor(): Promise<ExecutorStatusInfo> {
-  return requestJson(
-    '/api/executor/restart',
-    { method: 'POST', headers: headers(true), body: '{}' },
-    'executor restart',
-  );
-}
-
-/** Relay (remote Paseo pairing) on/off. Master-only on the server. */
-export async function setExecutorRelay(enabled: boolean): Promise<ExecutorStatusInfo> {
-  return requestJson(
-    '/api/executor/relay',
-    { method: 'POST', headers: headers(true), body: JSON.stringify({ enabled }) },
-    'executor relay',
-  );
-}
-
-/** Pairing offer URL for the Paseo app. A credential: master-only. */
-export async function fetchExecutorPairing(): Promise<{ url: string; relayEnabled: boolean }> {
-  return requestJson(
-    '/api/executor/pairing',
-    { method: 'POST', headers: headers(true), body: '{}' },
-    'executor pairing',
-  );
-}
-
 /** A friendly label for this device, offered at pairing time. */
 export function guessDeviceName(): string {
   const ua = navigator.userAgent;
@@ -462,7 +420,6 @@ export interface SetupStatus {
   companyName?: string;
   companyCreated?: boolean;
   existingInstall?: boolean;
-  draftCapableAdapters?: string[];
 }
 
 export async function fetchSetupStatus(): Promise<SetupStatus> {
@@ -482,8 +439,8 @@ export interface CliAccountInfo {
 
 export interface ServiceInfo {
   id: string;
-  status:
-    'verified' | 'joined-unverified' | 'test-failed' | 'installed' | 'not-installed' | 'not-joined' | 'demo';
+  status: ServiceStatus;
+  joined?: boolean;
   modelId: string;
   verifiedAt?: string;
   demotedAt?: string;

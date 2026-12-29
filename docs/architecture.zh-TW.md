@@ -52,21 +52,19 @@ OpenAI 用 `https://api.openai.com/v1`，OpenRouter 用 `https://openrouter.ai/a
 ## 誰來執行 AI
 
 辦公室自己從不為任務啟動訂閱的程式。它對已登入的 AI 的所有要求，都走
-同一個模組 `server/ai`，後面有兩條路：
+同一個模組 `server/ai`，交給 [AnyOwl](anyowl.zh-TW.md)：使用者自己的
+程式，安裝後允許一次。AI 能做什麼，由使用者在 AnyOwl 的頁面決定。
+辦公室用 `127.0.0.1` 連它，先證明是使用者的 AnyOwl，再用一個 token。
 
-|                    | [AnyOwl](anyowl.zh-TW.md)                            | [Paseo](paseo.zh-TW.md)                                                  |
-| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------ |
-| 執行               | Claude Code、Codex                                   | Grok Build、Antigravity、Gemini CLI、GitHub Copilot、OpenCode、Muse Code |
-| 是什麼             | 使用者自己的程式，安裝後允許一次                     | 內建，由辦公室監督，用到這些 AI 時才啟動                                 |
-| 誰決定 AI 能做什麼 | 使用者，在 AnyOwl 的頁面                             | 辦公室的草稿政策和各程式自己的模式                                       |
-| 怎麼連             | `127.0.0.1`，先證明是使用者的 AnyOwl，再用一個 token | `127.0.0.1` 的空閒 port，密碼自動產生                                    |
+AnyOwl 能為辦公室執行哪些 AI，寫在一張清單裡：`shared/anyowl.ts` 的
+`ANYOWL_AI`。認得但不在清單裡的 AI 會被明確拒絕，屬於它的東西全都
+留著。加上那一行，它就回來了。
 
 所有政策都留在辦公室：批准、輪數上限、任務分級、驗證規則、審查者和
 預算上限。Demo 和 API key 的大腦留在主程式，因為不需要登入。
 
 人在外面時，用的是辦公室本身（配對手機，或你自己的通道）。AnyOwl 永遠
-不會對外開放。走 Paseo 的 AI 可以另外開啟它的 relay，見
-[paseo.zh-TW.md](paseo.zh-TW.md)。
+不會對外開放。
 
 ## 架構
 
@@ -79,7 +77,7 @@ server/
   adapters.ts       提示詞與腦的派工：mock/API 在這裡、已登入的 AI 經 ai/
   ai/index.ts       唯一知道誰在執行已登入 AI 的地方
   ai/anyowl.ts      AnyOwl：連線、提問、停止、對話
-  ai/paseo.ts       內建 Paseo daemon，給 AnyOwl 還不支援的 AI
+  oldExecutor.ts    結束 0.4 版可能留在背景的程式
   workFolders.ts    把員工的資料夾搬出資料目錄
   scheduler.ts      cron routines
   store.ts          JSON 檔案儲存（data/state.json）

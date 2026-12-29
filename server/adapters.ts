@@ -12,7 +12,7 @@ import {
   type FailureKind,
   type RunResult,
 } from './cliProbe.js';
-import { ai, resolveDraftPlan } from './ai/index.js';
+import { ai } from './ai/index.js';
 
 /**
  * Main-side brain dispatch. Division of labour:
@@ -55,13 +55,7 @@ export {
   strippedEnvNote,
   strippedSigninEnvVars,
 } from './cliProbe.js';
-export {
-  DRAFT_RESTRICTED_ADAPTERS,
-  DRAFT_SAFE_ADAPTERS,
-  DEFAULT_DRAFT_READ_ONLY_TOOLS,
-  resolveDraftPlan,
-  type DraftPlan,
-} from './ai/index.js';
+export { resolveDraftPlan, type DraftPlan } from './ai/index.js';
 
 /** Kill a CLI child tree (probe children; see cliProbe). */
 export function killProcessTree(child: ChildProcess): Promise<void> {
@@ -302,7 +296,7 @@ export function buildPrompt(employee: Employee, task: Task): string {
     `actually finished, or {"status": "incomplete", "nextStep": "<the concrete next step you still need to take>"} ` +
     `when it is not — more searching, checking, or work remains. Incomplete is honest and expected: ` +
     `you will automatically be given another round to continue. Never report complete for partial work.`;
-  // Verification context (main-program policy; the executor just
+  // Verification context (main-program policy; the AI just
   // runs the prompt): evidence the result must carry, and feedback from
   // a bounced round the author must address this time.
   const verification = task.verification;
@@ -515,12 +509,6 @@ export async function runAdapter(
   const prompt = buildPrompt(employee, task);
   if (model.adapter === 'mock') return runMock(employee, task);
   if (model.adapter === 'openai-compatible') return runOpenAiCompatible(config, model, prompt);
-  // Signed-in AIs run through server/ai. Draft policy is checked here
-  // for a plain error first; it is enforced where the AI runs.
-  if (task.phase === 'draft') {
-    const plan = resolveDraftPlan(config, model);
-    if (plan.kind === 'blocked') return { ok: false, output: '', error: plan.error };
-  }
   // One employee = one continuing conversation per slot (confidential
   // work has its own, never the ordinary one). The record is bound to brain +
   // department + workspace, so a switch anywhere starts fresh
@@ -574,11 +562,7 @@ export async function runAdapter(
         runs: priorRuns,
         updatedAt: now,
       };
-    } else if (
-      outcome.status === 'active' &&
-      outcome.sessionId &&
-      validSessionId(model.adapter, outcome.sessionId)
-    ) {
+    } else if (outcome.status === 'active' && outcome.sessionId && validSessionId(outcome.sessionId)) {
       employee.cliSessions[slot] = {
         ...binding,
         sessionId: outcome.sessionId,
@@ -612,8 +596,6 @@ export async function runBrainPrompt(
     return { ok: false, output: '', error: 'Demo mode cannot make a real plan.' };
   }
   if (model.adapter === 'openai-compatible') return runOpenAiCompatible(config, model, prompt);
-  const plan = resolveDraftPlan(config, model);
-  if (plan.kind === 'blocked') return { ok: false, output: '', error: plan.error };
   ai.bind(config);
   return ai.run({
     adapter: model.adapter,

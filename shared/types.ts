@@ -33,7 +33,7 @@ export type EmployeeStatus = 'idle' | 'working' | 'waiting' | 'error';
 
 /**
  * One employee's continuing conversation with an AI, one per slot
- * (kept by AnyOwl or Paseo; see server/ai). The id is a credential of
+ * (kept by AnyOwl; see server/ai). The id is a credential of
  * sorts — anyone local who knows it could resume that conversation —
  * so it lives only in the saved state file on this computer: it is
  * stripped from the browser push, config export/import, and the AI
@@ -60,7 +60,7 @@ export interface CliSessionRecord {
   /** True once the conversation has actually begun. */
   established: boolean;
   /**
-   * Set when the executor found this setup cannot carry a session:
+   * Set when server/ai found that this setup cannot carry a session:
    * tasks run one-shot, honestly labeled, until the boss resets the
    * session or switches brain.
    */
@@ -265,7 +265,7 @@ export interface TaskContinuation {
   /** Finished rounds, oldest first (bounded by the round cap). */
   rounds: ContinuationRound[];
   /**
-   * Rounds the executor reports having executed for this task
+   * Rounds that server/ai reports having run for this task
    * (cross-checked against main's budget ledger). Absent in current
    * builds: continuation parsing/counting lives in main.
    */
@@ -455,7 +455,7 @@ export interface OfficeState {
   defaultMaxRounds?: number;
   /**
    * Verification rules (task tiers, evidence, reviewer assignment),
-   * set in Organization settings — main-program policy; the executor
+   * set in Organization settings — main-program policy; the AI
    * never sees it. Absent = defaults (routine ungated, important /
    * critical gated). See shared/verification.ts.
    */

@@ -14,7 +14,14 @@ import { request, type IncomingMessage } from 'node:http';
 import { homedir } from 'node:os';
 import { delimiter, join, relative, sep } from 'node:path';
 import type { AdapterKind } from '../../shared/types.js';
-import { ANYOWL_AI, type AnyOwlRights, type AnyOwlState, type AnyOwlStatus } from '../../shared/anyowl.js';
+import {
+  ANYOWL_AI,
+  isAnyOwlConversation,
+  notAvailableYet,
+  type AnyOwlRights,
+  type AnyOwlState,
+  type AnyOwlStatus,
+} from '../../shared/anyowl.js';
 import type { SessionOutcome } from '../../shared/session.js';
 import { childEnv, type FailureKind, type RunResult } from '../cliProbe.js';
 import type { AppConfig } from '../config.js';
@@ -47,9 +54,6 @@ const ABOUT = 'Your AI employees do their tasks on this computer.';
 /** Questions a day the office asks for; the person may allow fewer. */
 const DAILY = 1000;
 const MINUTES_MOST = 240;
-
-/** How AnyOwl names a conversation. */
-const OWN = /^c_/;
 
 /** Said to an AI that writes a draft without seeing the folder. */
 const BLIND =
@@ -507,7 +511,7 @@ export class AnyOwl implements AiConnection {
       ...more,
     });
     const ai = ANYOWL_AI[input.adapter];
-    if (!ai) return no(`AnyOwl does not run ${input.adapter} yet.`);
+    if (!ai) return no(notAvailableYet('This AI'));
     // From here on it can be stopped, also while AnyOwl is only starting.
     const going: Going = { id: `aq-${randomUUID()}`, asked: false, cancelled: false, waiting: null };
     this.going.set(input.taskId, going);
@@ -612,8 +616,8 @@ export class AnyOwl implements AiConnection {
     try {
       let end: OwlEvent;
       try {
-        // A conversation that Paseo kept cannot go on here.
-        end = await attempt(OWN.test(input.sessionAgentId ?? '') ? input.sessionAgentId! : null);
+        const before = input.sessionAgentId ?? '';
+        end = await attempt(isAnyOwlConversation(before) ? before : null);
       } catch (err) {
         if (question.connected && err instanceof Refused && err.code === 'cannot' && !going.cancelled) {
           // The person chose another AI for this office, and that one has

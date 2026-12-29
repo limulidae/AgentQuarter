@@ -64,8 +64,7 @@ apps). To start it at login instead:
 disabled; installing never auto-starts anything).
 
 3. **Connect your AI subscriptions — as many as you have.** The wizard
-   shows every service as a checklist: Claude Code, Grok Build (formerly Cursor), Antigravity,
-   Gemini CLI, Muse Code, Codex, GitHub Copilot, OpenCode,
+   shows every service as a checklist: Claude Code, Codex,
    API keys (OpenAI, Anthropic, Gemini,
    Meta Model API, Llama API, OpenRouter),
    your own company's AI server, or **demo mode** to look around first.
@@ -81,8 +80,7 @@ disabled; installing never auto-starts anything).
    remove any time,
    and give different employees different brains in Organization.
    Subscription model lineups change constantly, so model lists are
-   probed live from your account (Grok Build/Antigravity/OpenCode CLIs, or
-   `GET /models` for API services), cached for five minutes, and can be
+   probed live from your account (`GET /models` for API services), cached for five minutes, and can be
    refreshed any time with **Refresh models** on the service card or in
    the employee model picker; the picker also re-checks automatically
    when it opens on a stale list. If a model an employee uses disappears

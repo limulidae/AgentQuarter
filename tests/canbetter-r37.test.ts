@@ -145,7 +145,6 @@ test('a mock reviewer cannot verify real work; the gate parks honestly', async (
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
     allowedOrigins: [],

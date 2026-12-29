@@ -1,4 +1,5 @@
 import type { AdapterKind, CliSessionRecord, Employee, EmployeeSessionState, ModelConfig } from './types.js';
+import { isAnyOwlConversation } from './anyowl.js';
 
 /**
  * Per-employee agent session continuity: one employee = one continuing
@@ -12,7 +13,7 @@ import type { AdapterKind, CliSessionRecord, Employee, EmployeeSessionState, Mod
  * the office state file, bound to brain + department + workspace);
  * server/ai begins, continues and deletes the conversation and reports
  * the outcome back. Pre-0.4.0 session ids (Claude UUIDs, Cursor chat
- * ids) are invalid here and are cleared by state migration.
+ * ids) are cleared by state migration.
  */
 
 export const SESSION_SUPPORTED_ADAPTERS: readonly AdapterKind[] = [
@@ -31,7 +32,7 @@ export function sessionSupported(adapter: AdapterKind): boolean {
   return SESSION_SUPPORTED_ADAPTERS.includes(adapter);
 }
 
-/** What main asks the executor to run with. */
+/** What main asks for. */
 export interface SessionDescriptor {
   adapter: AdapterKind;
   /** Id of the existing conversation, or null when a new one is needed. */
@@ -40,7 +41,7 @@ export interface SessionDescriptor {
   established: boolean;
 }
 
-/** What the executor reports back after the run. */
+/** What is reported back after the run. */
 export interface SessionOutcome {
   /** 'gone': the conversation cannot go on, so the next run begins a new one. */
   status: 'active' | 'unsupported' | 'none' | 'gone';
@@ -53,8 +54,9 @@ export interface SessionOutcome {
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{2,199}$/;
 
-export function validSessionId(_adapter: AdapterKind, id: unknown): id is string {
-  return typeof id === 'string' && SESSION_ID.test(id);
+/** One that version 0.4 kept has another form: it cannot go on, so it counts as none. */
+export function validSessionId(id: unknown): id is string {
+  return typeof id === 'string' && SESSION_ID.test(id) && isAnyOwlConversation(id);
 }
 
 /** A stored record is usable only if every field is the right shape —
@@ -68,7 +70,7 @@ export function sanitizeSessionRecord(raw: unknown): CliSessionRecord | undefine
   if (typeof r.departmentId !== 'string' || !r.departmentId) return undefined;
   if (typeof r.cwd !== 'string') return undefined;
   const unsupported = r.unsupported === true;
-  if (!unsupported && !validSessionId(r.adapter as AdapterKind, r.sessionId)) return undefined;
+  if (!unsupported && !validSessionId(r.sessionId)) return undefined;
   return {
     adapter: r.adapter as AdapterKind,
     brainId: r.brainId,

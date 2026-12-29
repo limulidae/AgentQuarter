@@ -1,3 +1,4 @@
+import { aiAvailable } from './anyowl.js';
 import type { AdapterKind } from './types.js';
 
 /**
@@ -42,9 +43,17 @@ export type ServiceCategory = 'subscription' | 'api' | 'own' | 'demo';
  *   task completed through the CLI. The ONLY "it works" state.
  * - `test-failed`: the latest API test request failed.
  * - `demo`: pretend answers are on.
+ * - `not-yet`: a known AI that the office cannot use yet (shared/anyowl.ts).
  */
 export type ServiceStatus =
-  'verified' | 'joined-unverified' | 'test-failed' | 'installed' | 'not-installed' | 'not-joined' | 'demo';
+  | 'verified'
+  | 'joined-unverified'
+  | 'test-failed'
+  | 'installed'
+  | 'not-installed'
+  | 'not-joined'
+  | 'demo'
+  | 'not-yet';
 
 /** One quota window a CLI itself reported (never guessed). */
 export interface QuotaWindow {
@@ -87,6 +96,7 @@ export const MODEL_LIST_TTL_MS = 5 * 60_000;
 /** Services whose current model list can be asked for live. */
 export function modelsSupported(def: ServiceDef): boolean {
   if (def.kind === 'api') return true;
+  if (!aiAvailable(def.adapter)) return false;
   return def.id === 'antigravity' || def.id === 'opencode' || def.id === 'muse-code' || def.id === 'grok';
 }
 
@@ -147,9 +157,6 @@ export interface ServiceDef {
   baseUrl?: string;
   defaultModel?: string;
   modelSuggestions?: string[];
-  /** Draft restriction is this program's plan/read-only mode (best-effort);
-   *  cards say so, and drafts block if no such mode exists. */
-  outwardNeedsSetup?: boolean;
 }
 
 export const SERVICES: ServiceDef[] = [
@@ -186,7 +193,6 @@ export const SERVICES: ServiceDef[] = [
     descZh: '你的 Google Antigravity 訂閱，透過這台電腦上的 agy。',
     howEn: 'Install Antigravity (agy) and sign in once — then press Add.',
     howZh: '裝好 Antigravity（agy）並登入一次，然後按「加入」就好。',
-    outwardNeedsSetup: true,
   },
   {
     id: 'gemini-cli',
@@ -204,7 +210,6 @@ export const SERVICES: ServiceDef[] = [
     descZh: '你的 Google AI 訂閱，透過這台電腦上的 Gemini。',
     howEn: 'Install Gemini CLI and sign in once — then press Add.',
     howZh: '裝好 Gemini CLI 並登入一次，然後按「加入」就好。',
-    outwardNeedsSetup: true,
   },
   {
     id: 'muse-code',
@@ -219,14 +224,12 @@ export const SERVICES: ServiceDef[] = [
     adapter: 'muse-code',
     command: 'muse',
     descEn:
-      'Your Muse Code subscription from Meta (Muse Spark / Wonder / Ember), through the muse app on this computer. Agent Quarter runs it with Contributor mode off, so your content is not used to train Meta models.',
-    descZh:
-      '你的 Meta Muse Code 訂閱（Muse Spark / Wonder / Ember），透過這台電腦上的 muse。Agent Quarter 執行時會關閉 Contributor mode，你的內容不會被拿去訓練 Meta 的 model。',
+      'Your Muse Code subscription from Meta (Muse Spark / Wonder / Ember), through the muse app on this computer.',
+    descZh: '你的 Meta Muse Code 訂閱（Muse Spark / Wonder / Ember），透過這台電腦上的 muse。',
     howEn:
-      'Install Muse Code (curl -fsSL https://dev.meta.ai/install.sh | bash; Windows: irm https://dev.meta.ai/install.ps1 | iex) and sign in once — then press Add. Note: Muse Code subscriptions default to Contributor mode (Meta may train on your content in exchange for more usage); Agent Quarter passes --contributor-mode off on every run, and you can also turn it off for good in muse /settings.',
+      'Install Muse Code (curl -fsSL https://dev.meta.ai/install.sh | bash; Windows: irm https://dev.meta.ai/install.ps1 | iex) and sign in once — then press Add. Note: Muse Code subscriptions default to Contributor mode (Meta may train on your content in exchange for more usage); you can turn it off in muse /settings.',
     howZh:
-      '裝好 Muse Code（curl -fsSL https://dev.meta.ai/install.sh | bash；Windows：irm https://dev.meta.ai/install.ps1 | iex）並登入一次，然後按「加入」。注意：Muse Code 訂閱預設開啟 Contributor mode（Meta 可用你的內容訓練 model，換取更多用量）；Agent Quarter 每次執行都會加上 --contributor-mode off，你也可以在 muse 的 /settings 裡永久關閉。',
-    outwardNeedsSetup: true,
+      '裝好 Muse Code（curl -fsSL https://dev.meta.ai/install.sh | bash；Windows：irm https://dev.meta.ai/install.ps1 | iex）並登入一次，然後按「加入」。注意：Muse Code 訂閱預設開啟 Contributor mode（Meta 可用你的內容訓練 model，換取更多用量）；可以在 muse 的 /settings 裡關閉。',
   },
   {
     id: 'codex',
@@ -267,7 +270,6 @@ export const SERVICES: ServiceDef[] = [
       "Install Copilot (npm install -g @github/copilot) and sign in once with copilot login — then press Add. Leave the model empty for Copilot's default, or type a model name from /model inside copilot; there is no headless model list to read automatically.",
     howZh:
       '裝好 Copilot（npm install -g @github/copilot），用 copilot login 登入一次，然後按「加入」。model 留空用 Copilot 預設，或填 copilot 裡 /model 看到的名稱；它沒有可以自動讀取的 model 清單。',
-    outwardNeedsSetup: true,
   },
   {
     id: 'grok',
@@ -290,7 +292,6 @@ export const SERVICES: ServiceDef[] = [
       'Install Grok Build (curl -fsSL https://x.ai/cli/unified/install.sh | bash; Windows: irm https://x.ai/cli/unified/install.ps1 | iex) and sign in once — then press Add. Already have the old agent / cursor-agent command? That counts too.',
     howZh:
       '裝好 Grok Build（curl -fsSL https://x.ai/cli/unified/install.sh | bash；Windows：irm https://x.ai/cli/unified/install.ps1 | iex）並登入一次，然後按「加入」。已經有 Cursor 的 agent / cursor-agent 也算。',
-    outwardNeedsSetup: true,
   },
   {
     id: 'opencode',
@@ -308,7 +309,6 @@ export const SERVICES: ServiceDef[] = [
     descZh: '這台電腦上的 OpenCode，可以接公司自己的 AI。',
     howEn: 'Install OpenCode and set it up once — then press Add.',
     howZh: '裝好 OpenCode 並設定一次，然後按「加入」就好。',
-    outwardNeedsSetup: true,
   },
   {
     id: 'openai-api',
@@ -567,6 +567,8 @@ export function serviceStatusRank(status: string | undefined): number {
       return 2;
     case 'not-installed':
       return 4;
+    case 'not-yet':
+      return 5;
     default:
       return 3;
   }

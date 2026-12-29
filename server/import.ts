@@ -250,7 +250,7 @@ export function sanitizeImport(
       ) {
         return { error: `department "${name.value}" allowedAdapters must list known runtimes` };
       }
-      // Pre-Paseo backups may list the retired remote-host runtime.
+      // Backups from before 0.4.0 may list the retired remote-host runtime.
       allowedAdapters = [
         ...new Set(
           (raw.allowedAdapters as string[]).filter((a) =>
@@ -287,7 +287,7 @@ export function sanitizeImport(
     const name = clampStr(raw.name, `model ${id.value} name`, 200, adjustments);
     if ('error' in name) return name;
     if (!name.value.trim()) return { error: `model ${id.value} needs a name` };
-    // Pre-Paseo backups may carry remote-host brains: they become the
+    // Backups from before 0.4.0 may carry remote-host brains: they become the
     // demo brain (same id, so employees keep pointing somewhere safe)
     // with an adjustment note, never another real brain.
     const legacyRemote = raw.adapter === 'remote-host' || typeof raw.remoteHostId === 'string';

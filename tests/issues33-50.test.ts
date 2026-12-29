@@ -24,6 +24,7 @@ import { cronHasNextRun, cronMatches, isValidCron, nextRunAt } from '../shared/s
 import type { OfficeState, Task } from '../shared/types.js';
 import { installFakeExecutor } from './fake-executor.js';
 import { startTestServer } from './server-harness.js';
+import './later-ai.js';
 
 const FAKE_KEY = 'sk-test-33-50-fake-key';
 
@@ -39,7 +40,6 @@ function makeWorld(): { store: Store; config: AppConfig; configPath: string; bin
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
     allowedOrigins: [],

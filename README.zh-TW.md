@@ -52,8 +52,8 @@ sudo apt update && sudo apt install agent-quarter
 
 同時連接全部——不同員工，不同大腦：
 
-- **訂閱制：** Claude Code · Grok Build（原 Cursor）· Antigravity ·
-  Gemini CLI · Muse Code · Codex · GitHub Copilot · OpenCode
+- **訂閱制：** Claude Code · Codex，透過
+  [AnyOwl](docs/anyowl.zh-TW.md)。其他的等 AnyOwl 支援後陸續加入
 - **API 金鑰：** OpenAI · Anthropic · Gemini · Meta Model API ·
   Llama API · OpenRouter
 - **你自己的 server：** 任何 OpenAI 相容端點，包括公司內部 model
@@ -83,7 +83,6 @@ sudo apt update && sudo apt install agent-quarter
 - [使用你的辦公室](docs/guide.zh-TW.md)——組織圖、model、巡邏、核准、交接、AI 建築師
 - [架構與開發](docs/architecture.zh-TW.md)——怎麼做的、測試、誠實的限制
 - [AnyOwl](docs/anyowl.zh-TW.md)——你的 Claude 和 Codex 怎麼在這裡工作、你允許什麼
-- [Paseo](docs/paseo.zh-TW.md)——其他訂閱怎麼跑
 - [驗證](docs/verification.md) · [續做迴圈](docs/continuation.md)
 - [貢獻指南](CONTRIBUTING.md) · [安全性](SECURITY.md)
 
@@ -93,7 +92,3 @@ Copyright (C) 2026 Santino Wang。Agent Quarter 採 GNU Affero
 通用公共授權條款第 3 版（AGPL-3.0-only），見 [LICENSE](LICENSE)。
 改過之後透過網路給別人使用，就必須向使用者提供改過的原始碼。
 0.4.1 以前（含 0.4.1）的版本以 MIT 授權發布，維持 MIT。
-
-Agent Quarter 內建
-[Paseo](docs/paseo.zh-TW.md)（Apache-2.0，Mohamed Boudra 與貢獻者）；
-感謝 Paseo 專案。

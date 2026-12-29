@@ -8,10 +8,10 @@ import { loadDotEnv, resolvePort, type AppConfig } from '../server/config.js';
 import { moveEmployeeToBrain, resolveCandidates } from '../server/routing.js';
 import { sanitizeImport } from '../server/import.js';
 import { connectService, disconnectService, serviceStatuses, setDefaultBrain } from '../server/services.js';
-import { setupStatus } from '../server/setup.js';
 import { DEFAULT_THEME, validateTheme } from '../shared/theme.js';
 import type { Department, Employee, ModelConfig } from '../shared/types.js';
 import { startTestServer } from './server-harness.js';
+import './later-ai.js';
 
 /**
  * Issues #58–#65: specific-model ownership, typeable model names,
@@ -30,7 +30,6 @@ function makeWorld(): { store: Store; config: AppConfig; dir: string } {
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
     allowedOrigins: [],
@@ -244,21 +243,6 @@ test('#60 added services probe in parallel, not one slow CLI after another', asy
   // service, one service after the other);
   // parallel in-main probing stays well under that.
   assert.ok(elapsed < 4500, `status took ${elapsed}ms — probing is not parallel`);
-});
-
-test('#62 setup status reports which adapters may write a real draft', () => {
-  const { store, config } = makeWorld();
-  const status = setupStatus(config, store.state);
-  assert.ok(status.draftCapableAdapters.includes('claude-code'));
-  assert.ok(status.draftCapableAdapters.includes('cursor'));
-  assert.ok(status.draftCapableAdapters.includes('openai-compatible'));
-  // Paseo executor: every CLI adapter may draft — Claude/Codex/
-  // OpenCode via named restrictions, the rest only when the
-  // provider lists a plan/strict mode (checked at run time, blocked
-  // plainly otherwise).
-  for (const adapter of ['antigravity', 'gemini', 'opencode', 'codex', 'copilot', 'grok']) {
-    assert.ok(status.draftCapableAdapters.includes(adapter as never), adapter);
-  }
 });
 
 test('#63 floorOverrides patch replaces the whole map, {} clears', () => {

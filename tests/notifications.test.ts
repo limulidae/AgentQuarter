@@ -210,7 +210,7 @@ test('notifications: an import burst of finished tasks baselines silently', () =
   assert.equal(notifications.list().notifications.length, 0);
 });
 
-test('notifications: pre-Paseo host/daemon entries are filtered on load', () => {
+test('notifications: before-0.4.0 host/daemon entries are filtered on load', () => {
   const { dir } = fresh();
   const file = join(dir, 'notifications.json');
   writeFileSync(

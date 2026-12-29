@@ -104,16 +104,17 @@ test('release workflow packages every OS on tag and smoke-tests natively', () =>
   assert.match(notes, /Upgrading/);
 });
 
-test('package closure prunes what the office never runs; .deb size is guarded', () => {
-  // 0.4.0 shipped 280-440 MB packages: the closure copied the
-  // Claude Agent SDK's ~310 MB platform binary (Paseo uses the
-  // user's installed `claude`), speech transcription, and build
-  // tools. The .deb then exceeded GitHub's 100 MB file limit and
-  // apt publishing failed after the release was already out.
+test('packages hold only what the office runs; .deb size is guarded', () => {
+  // 0.4.0 shipped 280-440 MB packages, because a program that was
+  // bundled then brought hundreds of others along. The .deb exceeded
+  // GitHub's 100 MB file limit and apt publishing failed after the
+  // release was already out. The person's AIs run in their own AnyOwl.
   const pack = read('scripts/package.mjs');
-  assert.match(pack, /PRUNED_MODULES/);
-  assert.match(pack, /claude-agent-sdk-\(linux\|darwin\|win32\)-/);
-  assert.match(pack, /sherpa-onnx/);
+  assert.match(
+    pack,
+    /const wanted = \['fastify', '@fastify\/static', '@fastify\/websocket', 'cross-spawn'\];/,
+  );
+  assert.doesNotMatch(read('package-lock.json'), /@getpaseo\/|claude-agent-sdk/);
   const wf = read('.github/workflows/release.yml');
   assert.match(wf, /Guard package sizes/);
   assert.match(wf, /100000000/);

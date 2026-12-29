@@ -164,7 +164,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         'admin',
         'chief-lead',
         true,
-        'gemini-flash',
+        'claude-sonnet',
         '#7a8b6f',
       ),
       emp(
@@ -214,7 +214,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         'news',
         'news-lead',
         false,
-        'gemini-flash',
+        'claude-sonnet',
         '#90a955',
       ),
       emp('news-2', L('Faye', '小篩'), L('Filter', '篩選員'), 'news', 'news-lead', false, 'mock', '#b5c99a'),
@@ -245,7 +245,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         'engineering',
         'eng-lead',
         false,
-        'internal-opencode',
+        'codex',
         '#40916c',
       ),
       emp(
@@ -255,7 +255,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         'engineering',
         'eng-lead',
         false,
-        'grok',
+        'codex',
         '#74c69d',
       ),
       emp(
@@ -285,7 +285,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         'research',
         'chief-lead',
         true,
-        'antigravity',
+        'codex',
         '#6d597a',
       ),
       emp(
@@ -295,7 +295,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         'research',
         'res-lead',
         false,
-        'gemini-flash',
+        'claude-sonnet',
         '#9a8c98',
       ),
       emp(
@@ -325,7 +325,7 @@ export function seedState(locale: SeedLocale = 'en'): OfficeState {
         'finance',
         'chief-lead',
         true,
-        'internal-opencode',
+        'internal-openai',
         '#355070',
       ),
       emp(

@@ -286,12 +286,12 @@ function migrateStateV1toV2(raw: Record<string, unknown>): Record<string, unknow
 }
 
 /**
- * state.json v2 -> v3 (Paseo executor replaces quarterd): remote-host
+ * state.json v2 -> v3 (quarterd is gone): remote-host
  * brains no longer exist — employees pointing at one fall back to the
  * demo brain with an audit note, never silently to another real
- * brain. Pre-Paseo CLI session ids name conversations the new
- * executor cannot resume, so session records are cleared (fresh
- * Paseo agents on next run). Everything else carries over.
+ * brain. The CLI session ids of that time name conversations that
+ * cannot go on, so session records are cleared (the next run begins
+ * a new one). Everything else carries over.
  */
 function migrateStateV2toV3(raw: Record<string, unknown>): Record<string, unknown> {
   const state = structuredClone(raw) as Record<string, unknown>;
@@ -343,8 +343,8 @@ function migrateStateV2toV3(raw: Record<string, unknown>): Record<string, unknow
       at: new Date().toISOString(),
       action: 'migration.remote-brains-removed',
       detail:
-        `Remote-host brains (${names}) were removed: Agent Quarter now runs AI through ` +
-        `the bundled Paseo executor on this computer only.` +
+        `Remote-host brains (${names}) were removed: Agent Quarter now runs AI ` +
+        `on this computer only.` +
         (fallbackNames.length
           ? ` ${fallbackNames.join(', ')} fell back to the demo brain — give them a real brain in Organization.`
           : ''),
@@ -359,7 +359,6 @@ function migrateStateV2toV3(raw: Record<string, unknown>): Record<string, unknow
     }
   }
   for (const employee of employees) {
-    // Old CLI session ids are invalid for the Paseo executor.
     delete employee.cliSessions;
   }
   return state;
@@ -403,9 +402,8 @@ function migrateConfigV1toV2(raw: Record<string, unknown>): Record<string, unkno
 
 /**
  * config.local.json v2 -> v3: the quarterd registration section and
- * draft command templates are gone (execution is the bundled Paseo
- * daemon; draft restrictions are executor policy, with
- * acknowledgeDraftRisk kept). Services, keys, and setup carry over.
+ * draft command templates are gone. Services, keys, and setup carry
+ * over.
  */
 function migrateConfigV2toV3(raw: Record<string, unknown>): Record<string, unknown> {
   const config = structuredClone(raw) as Record<string, unknown>;

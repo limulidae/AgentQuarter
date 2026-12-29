@@ -269,7 +269,7 @@ test('the next task goes on with the conversation; a lost one begins anew', asyn
   assert.equal(anew.ok, true);
   assert.equal(anew.session?.sessionId, 'c_new');
   assert.equal(owl.asked.at(-1)!.remember, true);
-  // From 0.4.1: a conversation that Paseo kept is not even asked for.
+  // From 0.4.1: a conversation of that time is not even asked for.
   await ai.run(input({ sessionAgentId: '7d9f2c1e-0000-4000-8000-000000000000' }));
   assert.equal(owl.asked.at(-1)!.after, undefined);
   assert.equal(owl.asked.at(-1)!.remember, true);

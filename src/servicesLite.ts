@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SERVICES, type ServiceCategory, type ServiceDef } from '../shared/services';
+import { aiAvailable } from '../shared/anyowl';
 import type { ModelConfig } from '../shared/types';
 import { fetchServices, type ServiceInfo, type ServicesReport } from './api';
 import type { Messages } from './i18n';
@@ -47,6 +48,8 @@ export function statusText(t: Messages, info: ServiceInfo | undefined, def?: Ser
       return t.svcNotInstalled;
     case 'demo':
       return t.svcDemoOn;
+    case 'not-yet':
+      return t.svcNotYet;
     default:
       return t.svcNotJoined;
   }
@@ -56,16 +59,31 @@ export function isJoinedStatus(status: string | undefined): boolean {
   return status === 'verified' || status === 'joined-unverified' || status === 'test-failed';
 }
 
+/** The name of a brain, with a plain note when the office cannot use it yet. */
+export function brainLabel(t: Messages, model: ModelConfig): string {
+  return aiAvailable(model.adapter) ? model.name : `${model.name} (${t.brainNotYet})`;
+}
+
+/** Can this employee's own AI not be used yet? Their tasks then stop with a note. */
+export function brainNotYet(models: ModelConfig[], modelId: string): ModelConfig | null {
+  const model = models.find((m) => m.id === modelId);
+  return model && !aiAvailable(model.adapter) ? model : null;
+}
+
 export function serviceNameForModel(model: ModelConfig): string | null {
   const def = SERVICES.find((s) => s.modelId === model.id);
   return def?.name ?? null;
 }
 
-/** Group brains for pickers: connected services first, then the rest, demo last. */
+/**
+ * Group brains for pickers: connected services first, then the rest,
+ * demo last. Those the office cannot use yet are apart: a picker shows
+ * one only where it is chosen already.
+ */
 export function groupBrains(
   models: ModelConfig[],
   report: ServicesReport | null,
-): { joined: ModelConfig[]; other: ModelConfig[]; demo: ModelConfig[] } {
+): { joined: ModelConfig[]; other: ModelConfig[]; demo: ModelConfig[]; notYet: ModelConfig[] } {
   const joinedIds = new Set(
     (report?.services ?? []).filter((s) => isJoinedStatus(s.status)).map((s) => s.modelId),
   );
@@ -74,12 +92,14 @@ export function groupBrains(
   const joined: ModelConfig[] = [];
   const other: ModelConfig[] = [];
   const demo: ModelConfig[] = [];
+  const notYet: ModelConfig[] = [];
   for (const model of models) {
-    if (model.adapter === 'mock') demo.push(model);
+    if (!aiAvailable(model.adapter)) notYet.push(model);
+    else if (model.adapter === 'mock') demo.push(model);
     else if (joinedIds.has(model.id)) joined.push(model);
     else other.push(model);
   }
-  return { joined, other, demo };
+  return { joined, other, demo, notYet };
 }
 
 export function categoryLabel(t: Messages, category: ServiceCategory | 'all'): string {

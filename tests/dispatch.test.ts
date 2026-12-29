@@ -24,7 +24,6 @@ function makeStore(): { store: Store; config: AppConfig } {
       // A real adapter pointing at a nonexistent binary: must fail visibly.
       'claude-code': { command: 'aq-nonexistent-binary-xyz', args: ['-p', '{prompt}'], timeoutMs: 5000 },
     },
-    draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
     allowedOrigins: [],
@@ -46,7 +45,7 @@ test('failed real dispatch fails visibly, no mock completion', async () => {
   const fake = installFakeExecutor(() => ({
     ok: false,
     output: '',
-    error: "Couldn't start Claude Code through the Paseo executor: aq-nonexistent-binary-xyz not found",
+    error: "Couldn't start Claude Code through the office: aq-nonexistent-binary-xyz not found",
   }));
   try {
     const { store, config } = makeStore();
@@ -68,7 +67,7 @@ test('explicit mock fallback completes but is labeled mock with the real failure
   const fake = installFakeExecutor(() => ({
     ok: false,
     output: '',
-    error: "Couldn't start Claude Code through the Paseo executor: aq-nonexistent-binary-xyz not found",
+    error: "Couldn't start Claude Code through the office: aq-nonexistent-binary-xyz not found",
   }));
   try {
     const { store, config } = makeStore();

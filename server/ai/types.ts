@@ -46,5 +46,4 @@ export interface AiConnection {
 export type DraftPlan =
   | { kind: 'no-tools' }
   | { kind: 'restricted'; policy: { label: string } }
-  | { kind: 'acknowledged'; policy: { label: string } }
   | { kind: 'blocked'; error: string };

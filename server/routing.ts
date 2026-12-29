@@ -1,6 +1,7 @@
 import type { Department, Employee, ModelConfig, Task } from '../shared/types.js';
 import { clearEmployeeSessions } from '../shared/session.js';
 import { modelNameError } from '../shared/modelName.js';
+import { aiAvailable, notAvailableYet } from '../shared/anyowl.js';
 
 /**
  * An internal model entry is only usable when it is fully configured.
@@ -98,6 +99,12 @@ export function resolveCandidates(
   const confidential = task.confidential || department.confidentialOnlyInternal;
 
   const violation = (model: ModelConfig): string | null => {
+    if (!aiAvailable(model.adapter)) {
+      return (
+        `${notAvailableYet(model.name)} No other AI was used instead. ` +
+        `${employee.name} keeps the setting, history and files; to go on now, choose another AI for ${employee.name}.`
+      );
+    }
     if (!employee.allowedModelIds.includes(model.id)) {
       return `Employee ${employee.name} is not allowed to use model "${model.name}"`;
     }
@@ -158,6 +165,12 @@ export function resolveCandidates(
     // brain is missing from the catalog, the first fallback must not
     // inherit a model name that belongs to another service.
     .map((m) => withSpecificModel(employee, m));
+  // The chosen AI cannot be used at all, so this is no failure of one
+  // run that a fallback bridges: every task would quietly go to another
+  // AI than the one the boss chose. The boss decides instead.
+  if (ordered[0]?.id === employee.defaultModelId && !aiAvailable(ordered[0].adapter)) {
+    return { candidates: [], error: violation(ordered[0]) };
+  }
   const candidates = ordered.filter((m) => !violation(m));
   if (candidates.length === 0) {
     const first = ordered[0];

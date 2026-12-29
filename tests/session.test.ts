@@ -20,7 +20,7 @@ import { installFakeExecutor } from './fake-executor.js';
 import { startTestServer } from './server-harness.js';
 
 /**
- * Per-employee session continuity through the Paseo executor (fake
+ * Per-employee session continuity through the office (fake
  * here): one agent per employee + slot, resumed by id; confidential
  * work gets its own agent; draft runs never touch the session agent
  * (its mode was fixed for normal work).
@@ -37,7 +37,6 @@ const config = {
   configPath: join(dir, 'config.local.json'),
   workspaces: [ws],
   adapters: {},
-  draftRiskAcknowledged: [],
   draftUseEmployeeWorkspace: true,
   allowedHosts: [],
   allowedOrigins: [],
@@ -255,7 +254,7 @@ test('draft runs never touch the session agent', async () => {
   assert.equal(emp.cliSessions!.normal!.runs, runsBefore, 'draft did not advance the session');
 });
 
-test('antigravity gets a session agent too (Paseo owns the conversation)', async () => {
+test('every other signed-in AI keeps a conversation the same way', async () => {
   const emp = employee({ defaultModelId: 'agy-brain' });
   const r = await runAdapter(config, agyBrain, emp, task({ employeeId: emp.id }), ws);
   assert.equal(r.ok, true, r.error ?? '');

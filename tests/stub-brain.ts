@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:http';
 /**
  * OpenAI-compatible stub brain for route tests: architect planning
  * runs API brains in main, so a local stub exercises the real route
- * path without a CLI, the Paseo executor, or any quota.
+ * path without a CLI, the office, or any quota.
  */
 export interface StubBrain {
   endpoint: string;

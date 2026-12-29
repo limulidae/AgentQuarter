@@ -75,7 +75,8 @@ import { Icon } from './Icon';
 import { DevicesDrawer, SignInGate } from './Gate';
 import { NotificationCenter } from './NotificationCenter';
 import { LocaleContext, LocaleNameContext, useT } from './locale';
-import { groupBrains, useServices } from './servicesLite';
+import { brainLabel, brainNotYet, groupBrains, useServices } from './servicesLite';
+import { aiAvailable } from '../shared/anyowl';
 // On-demand surfaces ship as lazy chunks: the subscriptions panel,
 // the setup wizard and the theme studio are not first paint.
 const SubscriptionsPanel = lazy(() => import('./Services').then((m) => ({ default: m.SubscriptionsPanel })));
@@ -979,9 +980,6 @@ export default function App() {
               onChanged={refresh}
               demoMode={Boolean(setup?.demo)}
               hasRealService={Boolean(setup?.hasRealService)}
-              draftCapableAdapters={
-                setup?.draftCapableAdapters ?? ['claude-code', 'cursor', 'openai-compatible']
-              }
               onTurnOffDemo={() => void turnOffDemo()}
               onOpenServices={() => setTab('models')}
             />
@@ -1171,7 +1169,7 @@ function CommandPalette({
     ...filterCatalog(SERVICES, query, 'all').map((def) => ({
       kind: t.paletteService,
       label: locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name,
-      detail: locale === 'zh-TW' ? def.descZh : def.descEn,
+      detail: !aiAvailable(def.adapter) ? t.svcNotYet : locale === 'zh-TW' ? def.descZh : def.descEn,
       // Round 37: land in the picker with this service preselected,
       // not just on the page (the picker already supported initialId).
       run: () => onAction('add-service', undefined, def.id),
@@ -1582,14 +1580,17 @@ function EmployeeCard({
               {employee.defaultModelId}
             </option>
           )}
-          {state.models.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-              {m.internal ? ` (${t.internal})` : ''}
-            </option>
-          ))}
+          {state.models
+            .filter((m) => aiAvailable(m.adapter) || m.id === employee.defaultModelId)
+            .map((m) => (
+              <option key={m.id} value={m.id}>
+                {brainLabel(t, m)}
+                {m.internal ? ` (${t.internal})` : ''}
+              </option>
+            ))}
         </select>
       </label>
+      <NotYetWarning state={state} employee={employee} />
       <p>
         <small>
           {t.fallback}：{employee.fallbackModelIds.map(modelName).join(', ') || t.none}。{t.fullSettings}
@@ -1605,6 +1606,13 @@ function EmployeeCard({
       })()}
     </div>
   );
+}
+
+/** Says that this employee's AI cannot be used yet, and what to do. */
+function NotYetWarning({ state, employee }: { state: OfficeState; employee: Employee }) {
+  const t = useT();
+  const brain = brainNotYet(state.models, employee.defaultModelId);
+  return brain ? <p className="svc-account-warn">{t.brainNotYetWarn(employee.name, brain.name)}</p> : null;
 }
 
 function tierLabel(t: Messages, tier: TaskTier): string {
@@ -1772,12 +1780,14 @@ function TaskForm({
           {t.modelOverride}
           <select value={effectiveModelOverrideId} onChange={(e) => setModelOverrideId(e.target.value)}>
             <option value="">{t.defaultModel}</option>
-            {state.models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-                {m.internal ? ` (${t.internal})` : ''}
-              </option>
-            ))}
+            {state.models
+              .filter((m) => aiAvailable(m.adapter))
+              .map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                  {m.internal ? ` (${t.internal})` : ''}
+                </option>
+              ))}
           </select>
         </label>
         <div className="chip-toggles">
@@ -1870,6 +1880,10 @@ function TaskForm({
             {t.svcModelsMissing(warning.employeeName, warning.modelName, warning.suggestions.join(', '))}
           </p>
         );
+      })()}
+      {(() => {
+        const chosen = state.employees.find((e) => e.id === effectiveEmployeeId);
+        return chosen && !effectiveModelOverrideId ? <NotYetWarning state={state} employee={chosen} /> : null;
       })()}
       <BudgetWarnings state={state} employee={state.employees.find((e) => e.id === effectiveEmployeeId)} />
       <button className="primary" disabled={busy} onClick={() => void submit()}>
@@ -2333,6 +2347,17 @@ function OrgChart({
                   {(() => {
                     // Fixed-height card: the warning rides the model
                     // line itself instead of adding a clipped row.
+                    const notYet = brainNotYet(state.models, employee.defaultModelId);
+                    if (notYet) {
+                      return (
+                        <small
+                          className="svc-account-warn"
+                          title={t.brainNotYetWarn(employee.name, notYet.name)}
+                        >
+                          {notYet.name} · {t.brainNotYet}
+                        </small>
+                      );
+                    }
                     const warning = state.modelWarnings?.find((w) => w.employeeId === employee.id);
                     return warning ? (
                       <small
@@ -3778,7 +3803,6 @@ function ApprovalsPanel({
   onChanged,
   demoMode,
   hasRealService,
-  draftCapableAdapters,
   onTurnOffDemo,
   onOpenServices,
 }: {
@@ -3789,7 +3813,6 @@ function ApprovalsPanel({
   onChanged: () => Promise<void>;
   demoMode: boolean;
   hasRealService: boolean;
-  draftCapableAdapters: string[];
   onTurnOffDemo: () => void;
   onOpenServices: () => void;
 }) {
@@ -3901,17 +3924,12 @@ function ApprovalsPanel({
           .filter((m): m is ModelConfig => Boolean(m))
           .filter((m) => employee.allowedModelIds.includes(m.id))
           .filter((m) => !dept?.confidentialOnlyInternal || m.internal);
-        const canDraftReal = candidates.some(
-          (m) => m.adapter !== 'mock' && draftCapableAdapters.includes(m.adapter),
-        );
+        const canDraftReal =
+          candidates[0] !== undefined &&
+          aiAvailable(candidates[0].adapter) &&
+          candidates.some((m) => m.adapter !== 'mock' && aiAvailable(m.adapter));
         if (!canDraftReal) {
-          const hasBlockedToolRuntime = candidates.some(
-            (m) => m.adapter !== 'mock' && m.adapter !== 'openai-compatible',
-          );
-          mockFix = {
-            label: hasBlockedToolRuntime ? t.approveMockBlocked : t.approveMockAddService,
-            onClick: onOpenServices,
-          };
+          mockFix = { label: t.approveMockAddService, onClick: onOpenServices };
         }
       }
     }
@@ -4252,6 +4270,7 @@ function ModelsPanel({ state, onChanged }: { state: OfficeState; onChanged: () =
                   )}
                   {model.model ? ` · ${model.model}` : ''}
                 </p>
+                {!aiAvailable(model.adapter) && <p className="tile-meta svc-account-warn">{t.svcNotYet}</p>}
                 {!configured && <p className="error">{t.internalUnconfigured}</p>}
                 <p className="tile-meta">{t.modelUsedBy(usedBy(model.id))}</p>
                 <div className="tile-actions">
@@ -4360,9 +4379,10 @@ function ModelForm({
         <label>
           {t.modelRuntime}
           <select value={adapter} onChange={(e) => setAdapter(e.target.value as AdapterKind)}>
-            {ADAPTERS.map((a) => (
+            {ADAPTERS.filter((a) => aiAvailable(a) || a === adapter).map((a) => (
               <option key={a} value={a}>
                 {a}
+                {aiAvailable(a) ? '' : ` (${t.brainNotYet})`}
               </option>
             ))}
           </select>
@@ -4453,7 +4473,7 @@ const EMPLOYEE_PAGE_SIZE = 10;
 /**
  * Verification rules card (Organization settings): per-tier evidence
  * and reviewer requirements. Main-program policy only — the
- * executor never sees it; it just runs what main queues.
+ * AI never sees it; it just runs what main queues.
  */
 function VerificationSettings({ state, run }: { state: OfficeState; run: RunFn }) {
   const t = useT();
@@ -5090,6 +5110,12 @@ function SettingsPanel({
                           <td className="col-manager">{manager?.name ?? t.boss}</td>
                           <td className="col-model">
                             {modelName(employee.defaultModelId)}
+                            {brainNotYet(state.models, employee.defaultModelId) && (
+                              <>
+                                <br />
+                                <small className="svc-account-warn">{t.brainNotYet}</small>
+                              </>
+                            )}
                             {(() => {
                               const warning = state.modelWarnings?.find((w) => w.employeeId === employee.id);
                               return warning ? (
@@ -5569,7 +5595,7 @@ function EmployeeForm({
     !availableModels.some((m) => m.id === modelName.trim());
   const brainOption = (m: ModelConfig) => (
     <option key={m.id} value={m.id}>
-      {m.name}
+      {brainLabel(t, m)}
       {m.internal ? ` (${t.internal})` : ''}
     </option>
   );
@@ -5716,6 +5742,7 @@ function EmployeeForm({
                 setAllowed((prev) => (prev.includes(e.target.value) ? prev : [...prev, e.target.value]));
               }}
             >
+              {brainGroups.notYet.filter((m) => m.id === defaultModelId).map(brainOption)}
               {brainGroups.joined.length > 0 && (
                 <optgroup label={t.brainConnectedGroup}>{brainGroups.joined.map(brainOption)}</optgroup>
               )}

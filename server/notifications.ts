@@ -7,7 +7,7 @@ import type { OfficeState, Task, TaskStatus } from '../shared/types.js';
 /**
  * Server-side notification generation + persistence, in MAIN.
  * Task events come from main's own task state transitions.
- * (Pre-Paseo host/daemon notification kinds are filtered out on
+ * (Host/daemon notification kinds from before 0.4.0 are filtered out on
  * load; they named a retired remote-host feature.)
  *
  * Generation is transition-based, never a status scan that replays:

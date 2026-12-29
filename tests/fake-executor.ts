@@ -31,7 +31,7 @@ export function installFakeExecutor(
           ? {
               session: {
                 status: 'active' as const,
-                sessionId: input.sessionAgentId ?? `fake-agent-${input.taskId}`,
+                sessionId: input.sessionAgentId ?? `c_fake-${input.taskId}`,
                 established: true,
               },
             }

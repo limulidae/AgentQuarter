@@ -32,10 +32,9 @@ test('friendlyCliName maps known commands and strips shims', () => {
 test('pretend-draft approval button does not promise execution', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /task\.draftIsMock \? t\.approveMockDraft : t\.approveDraft/);
-  // #62: when no real draft can be written (demo mode / draft-blocked
-  // service), the button leads to the fix instead of that promise.
+  // #62: when no real draft can be written (demo mode, or an AI
+  // that is not available yet), the button leads to the fix instead of that promise.
   assert.match(app, /mockFix \? \(/);
-  assert.match(app, /t\.approveMockBlocked/);
   assert.match(app, /t\.approveMockAddService/);
   const i18n =
     readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8') +

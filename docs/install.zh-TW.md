@@ -59,7 +59,7 @@ Docker，下載的包裹裡什麼都有了。
 （unit 預設停用，安裝不會自動啟動任何東西）。
 
 3. **把你的 AI 訂閱全部接上來——有幾個接幾個。** 精靈把所有服務列成
-   勾選清單：Claude Code、Grok Build（原 Cursor）、Antigravity、Gemini CLI、Muse Code、Codex、GitHub Copilot、OpenCode、
+   勾選清單：Claude Code、Codex、
    API 金鑰（OpenAI、Anthropic、Gemini、Meta Model API、Llama API、OpenRouter）、公司自己的 AI
    server，或先選 **示範模式** 逛逛。把你已經付費的全部勾起來；訂閱制
    按一下就連接（不用貼金鑰），API 服務才需要貼金鑰。接著選新員工的
@@ -67,8 +67,7 @@ Docker，下載的包裹裡什麼都有了。
    （已驗證可用／已加入但未驗證／測試失敗／已安裝尚未加入／找不到
    程式——沒有證明就不會寫已連接）、測試按鈕、哪些員工在用，隨時可
    加入或移除，也能在組織設定幫不同員工選不同的大腦。訂閱的 model
-   名單隨時在變，所以清單是即時向你的帳號查的（Grok Build／
-   Antigravity／OpenCode CLI，API 服務用 `GET /models`），快取五分鐘，
+   名單隨時在變，所以清單是即時向你的帳號查的（API 服務用 `GET /models`），快取五分鐘，
    隨時可按服務卡片或員工 model 選擇器裡的「更新 model 清單」重新查；
    選擇器開啟時若清單過期也會自動重查。員工選的 model 若從名單消失，
    會跳警告並給最接近的替代選項——設定絕不會被偷偷換掉。

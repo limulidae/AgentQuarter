@@ -22,9 +22,7 @@ import { apiKeyError } from './validate.js';
 import { readCappedJson } from './readBody.js';
 import { pruneBackups, type Store } from './store.js';
 import { CONFIG_SCHEMA_VERSION } from './migrate.js';
-import { resolveDraftPlan } from './adapters.js';
 import { themeFromState } from '../shared/theme.js';
-import type { AdapterKind } from '../shared/types.js';
 
 /**
  * First-run setup wizard backend.
@@ -123,13 +121,6 @@ export interface SetupStatus {
    * then change nothing; demo mode requires an explicit choice (#22).
    */
   existingInstall?: boolean;
-  /**
-   * Adapter kinds that may write a real outward draft right now
-   * (#62): the approval queue uses this to avoid promising a real
-   * draft when every runtime the employee has is draft-blocked
-   * (Antigravity/Gemini/OpenCode without local draft config).
-   */
-  draftCapableAdapters: AdapterKind[];
 }
 
 export function maskKey(key: string): string {
@@ -151,20 +142,6 @@ export function setupStatus(config: AppConfig, state: OfficeState): SetupStatus 
     companyName: state.companyName,
     companyCreated: hasExistingData(state),
     existingInstall: hasExistingData(state),
-    draftCapableAdapters: (
-      [
-        'claude-code',
-        'cursor',
-        'antigravity',
-        'gemini',
-        'opencode',
-        'muse-code',
-        'codex',
-        'copilot',
-        'grok',
-        'openai-compatible',
-      ] as AdapterKind[]
-    ).filter((adapter) => resolveDraftPlan(config, { adapter }).kind !== 'blocked'),
   };
   if (setup) {
     status.provider = setup.provider;
@@ -225,9 +202,7 @@ export function resolveSetupInput(input: SetupInput, existing: SetupConfig | nul
   if (provider === 'cli') {
     const cliKind = input.cliKind as AdapterCliKind | undefined;
     if (!cliKind || !CLI_KINDS.includes(cliKind)) {
-      throw new Error(
-        'Please choose which installed CLI to use (Claude Code, Cursor, Antigravity, Gemini CLI, Muse Code, or OpenCode).',
-      );
+      throw new Error('Please choose which installed CLI to use (Claude Code or Codex).');
     }
     const cliModel = input.model?.trim() || undefined;
     const cliModelError = cliModel ? modelNameError(cliModel) : null;

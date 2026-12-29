@@ -10,7 +10,7 @@ finished, and unfinished work automatically continues.
 
 ## Architecture boundary: policy in main, execution in `server/ai`
 
-|            | Main program (the office)                                                                                                                         | AnyOwl or Paseo, through `server/ai`                                                        |
+|            | Main program (the office)                                                                                                                         | AnyOwl, through `server/ai`                                                                 |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Owns       | Policy: max rounds (per task / tier / company default), task tiering, verification rules, reviewer assignment, budget caps, approvals, task state | Mechanics: running the subscription programs, per-employee agent sessions, cancel, timeouts |
 | Per round  | Sends the round out; reserves budget before queueing; parses `AQ_STATUS`; decides next round / approval / verification hold                       | Runs the agent, returns its output; stops the agent on cancel                               |
@@ -75,7 +75,7 @@ the same employee for the next round:
   first dispatch does not silently cover later rounds.
 - **Cancel stops the loop.** Cancelling queued/waiting work works as
   before. Cancelling while a round runs sets main's stop flag and
-  tells the executor to stop that agent; a cancelled run is reported
+  has `server/ai` stop that agent; a cancelled run is reported
   as stopped, never as success. Either way the partial result is
   preserved in `needs_attention`. A running outward execute keeps
   its hard no-cancel rule (the action may already be in flight).
@@ -145,7 +145,7 @@ starts at their own round 1.
   requires evidence or a reviewer (important/critical tier, or a
   limited brain), the complete marker alone is **not** sufficient:
   main holds the task in verification instead of marking it done
-  (see docs/verification.md). The executor's output never bypasses
+  (see docs/verification.md). Whatever an AI answers never bypasses
   that hold.
 - A server restart mid-loop marks the task `interrupted` (the same
   rule as any running/queued task); rounds, partial result, and next

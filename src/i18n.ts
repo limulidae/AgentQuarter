@@ -127,41 +127,6 @@ const en = {
     unreachable:
       'That address did not answer as your office. Check the spelling, and that your tunnel/VPN is running and points at this computer.',
   } as Record<string, string>,
-  executorTitle: 'AI executor (Paseo)',
-  executorBody:
-    'Your signed-in AI (Claude Code, Grok Build…) runs through Paseo, a background program Agent Quarter bundles and supervises on this computer only. Your sign-ins never leave this computer, and nothing connects out by default.',
-  executorState: {
-    running: 'Running.',
-    stopped: 'Stopped. AI work on this computer will wait until you restart it.',
-    starting: 'Starting…',
-    error: 'Not running — see the note below.',
-  } as Record<string, string>,
-  executorDetail: (version: string, running: number) =>
-    `Paseo ${version}${running > 0 ? ` · running ${running} task${running === 1 ? '' : 's'} now` : ''}.`,
-  executorExisting:
-    'You also run your own Paseo on this computer. Agent Quarter keeps its own separate one, so the two never interfere.',
-  executorRestart: 'Restart executor',
-  executorRestarted: 'Executor restarted.',
-  executorMasterOnly:
-    'Changing the AI executor needs the master key on the computer where Agent Quarter runs.',
-  executorConfidential:
-    'Private (confidential) work runs in hidden background sessions, but its records still live in Paseo on this computer — anyone who can open this computer\u2019s Paseo home can read them. It is hidden from the office, not erased.',
-  executorRelayTitle: 'Use this computer\u2019s AI from elsewhere (Paseo relay)',
-  executorRelayBody:
-    'Pair the Paseo app on your phone or another computer to run this computer\u2019s signed-in AI from anywhere. Off by default; nothing connects out until you switch it on.',
-  executorRelayWarning:
-    'A paired device gets full control of this computer\u2019s AI through Paseo — it can start agents, read their records, and use your subscriptions. Only pair devices you own. Switching relay off revokes remote pairing at once.',
-  executorRelayOn: 'Relay is on.',
-  executorRelayOff: 'Relay is off. This computer\u2019s AI cannot be reached from elsewhere.',
-  executorRelayEnable: 'Switch relay on',
-  executorRelayDisable: 'Switch relay off (revoke pairing)',
-  executorRelayConfirm:
-    'Switch relay on? A device that pairs with the code you show next gets full control of this computer\u2019s AI. You can switch relay off here at any time to revoke it.',
-  executorPairShow: 'Show Paseo pairing QR code',
-  executorPairHint:
-    'Scan with the Paseo app, or open this link on the device you are pairing. Treat it like a key: do not share it.',
-  executorPairCopy: 'Copy pairing link',
-  executorPairCopied: 'Pairing link copied.',
   devicesLastSeen: (when: string) => `Last seen ${when}.`,
   subtitle: (depts: number, floors: number, employees: number) =>
     `${depts} departments · ${floors} floors · ${employees} employees`,
@@ -300,13 +265,12 @@ const en = {
   runNow: 'Run now',
   approvalQueue: 'Approval queue',
   approvalHint:
-    'Outward actions run in two phases: the agent first writes the exact draft below. Drafts run with the brain\u2019s read-only/plan restrictions — best-effort, enforced by that program, not a sandbox — and nothing is sent, commented, merged, or printed until you approve that draft.',
+    'Outward actions run in two phases: the agent first writes the exact draft below. A draft can only read the employee\u2019s folder, and nothing is sent, commented, merged, or printed until you approve that draft.',
   noApprovals: 'Nothing waiting for approval.',
   draftBy: 'Draft by:',
   approveDraft: 'Approve draft & execute',
   approveMockDraft: 'Approve — write a real draft first',
   approveMockAddService: 'Add an AI service first',
-  approveMockBlocked: 'Drafts are blocked for this service — add Claude Code',
   approveAgain: 'Approve again',
   cancelTask: 'Cancel task',
   dispatchAgain: 'Dispatch again',
@@ -662,7 +626,7 @@ const en = {
   provGemini: 'Google Gemini',
   provOpenrouter: 'OpenRouter (many AIs, one key)',
   provCustom: 'My own AI service',
-  provCli: 'I use Claude Code / Grok Build',
+  provCli: 'I use Claude Code / Codex',
   provDemo: 'Just looking — demo mode',
   tplSolo: 'Solo creator',
   tplSoloDesc: 'An assistant, a writer, and a researcher.',
@@ -813,7 +777,7 @@ const en = {
   // AI subscriptions: many at once, plain language.
   subsTitle: 'Your AI subscriptions',
   subsHint:
-    'Connect every AI you already pay for: Claude, Codex, Grok Build (formerly Cursor), Antigravity, Gemini, API keys, your own service. Your sign-ins stay in each AI\u2019s own program. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys and sign-ins never leave it.',
+    'Connect every AI you already pay for: Claude, Codex, API keys, your own service. Your sign-ins stay in each AI\u2019s own program. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys and sign-ins never leave it.',
   subsStep1: 'Pick a service you have',
   subsStep2: 'Press Add (paste a key only for API services)',
   subsStep3: 'Give employees brains in Organization — or set a default below',
@@ -839,7 +803,7 @@ const en = {
     `${name}'s model “${model}” is no longer offered by this account. It stays as set — nothing was swapped.${suggestions ? ` Closest now: ${suggestions}.` : ''}`,
   empModelName: 'Specific model (optional)',
   empModelNameHint:
-    'Pick a suggestion or type any model name this service offers, e.g. Grok or Codex. Blank uses its default.',
+    'Pick a suggestion or type any model name this service offers, e.g. opus or gpt-5. Blank uses its default.',
   empModelTypePlaceholder: 'Type a model name (blank = default)',
   empModelNone: 'No model list from this service — type a model name or leave blank',
   empModelInternalHint:
@@ -858,6 +822,13 @@ const en = {
   svcDemotedOn: (date: string) => `Proved by a task on ${date}; verifies again when a task or test succeeds`,
   svcInstalled: '○ Installed — not added yet',
   svcNotInstalled: '○ Program not found on this computer',
+  svcNotYet: '○ Not available yet',
+  svcNotYetBody:
+    'AnyOwl cannot run this AI yet. The employees who use it keep their settings, history and files, but cannot take tasks for now. To go on, give them another AI in Organization settings.',
+  svcNotYetAdd: 'AnyOwl cannot run this AI yet, so it cannot be added for now.',
+  brainNotYet: 'not available yet',
+  brainNotYetWarn: (name: string, brain: string) =>
+    `${brain} is not available yet, so ${name} cannot take tasks for now. All settings, history and files are kept. To go on now, choose another AI for ${name}.`,
   svcNotJoined: '○ Not added yet',
   svcDemoOn: 'Demo is on',
   svcConnect: 'Add',
@@ -868,8 +839,6 @@ const en = {
   svcDefaultBrain: 'Default brain',
   svcUsedBy: (n: number) =>
     n === 0 ? 'No employees use this yet' : `${n} employee${n === 1 ? ' uses' : 's use'} this`,
-  svcOutwardNote:
-    'Outward tasks (send/comment) start as drafts under this program\u2019s plan/read-only restrictions (best-effort, not a sandbox); with no such mode, drafts are blocked.',
   svcKeyLabel: 'Paste your key',
   svcAddressLabel: 'Service address',
   svcModelLabel: 'Brain (model name)',
@@ -970,14 +939,14 @@ const en = {
   archSend: 'Send',
   archThinking: 'Thinking… (one planning call)',
   archBrain: 'Planning brain',
-  archEx1: 'Build a news department: a lead on Claude, two reporters on Grok Build, weekday 9am news patrol',
+  archEx1: 'Build a news department: a lead on Claude, two reporters on Codex, weekday 9am news patrol',
   archEx2: 'Make the office night-neon and put my name on the roof sign',
   archEx3: 'Move one of my people to another department and switch their brain',
   archEx4: 'Who is in each department right now?',
   archDemo:
     'Demo mode is on, so I cannot make a real plan — demo answers are pretend. Connect a real AI service (or turn demo off), then tell me what to change.',
   archNoBrain:
-    'No usable AI brain yet. Connect Claude Code, Grok Build, or an API service first — then just tell me what to change.',
+    'No usable AI brain yet. Connect Claude Code, Codex, or an API service first — then just tell me what to change.',
   archOpenServices: 'Open AI service',
   archPlanTimeout:
     'The planning brain took too long to answer, so I stopped waiting. Nothing was changed — ask again, or pick a different planning brain.',

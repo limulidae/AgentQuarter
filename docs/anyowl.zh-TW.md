@@ -8,9 +8,18 @@
 Quarter 的一部分。辦公室能做什麼由你在那裡決定，隨時可以改，也
 隨時可以停。
 
-Demo 和 API key 的大腦不需要 AnyOwl。Grok Build、Antigravity、
-Gemini CLI、GitHub Copilot、Muse Code 和 OpenCode 目前仍走內建的
-[Paseo](paseo.zh-TW.md)，因為 AnyOwl 還沒有完整支援它們。
+Demo 和 API key 的大腦不需要 AnyOwl。
+
+## 其他訂閱
+
+Grok Build（原 Cursor）、Antigravity、Gemini CLI、GitHub Copilot、
+Muse Code 和 OpenCode 目前還不能用，因為 AnyOwl 還不支援它們。0.4 版
+用自己內建的程式執行它們，現在 Agent Quarter 已經沒有那個程式了。
+
+用這些 AI 的員工，設定、紀錄和檔案全都留著，任務會停下來並說明原因。
+不會有別的 AI 自己接手，備援清單裡的也不會；機密工作不會送去別的地方。
+想現在就繼續，替員工換一個 AI。等 AnyOwl 支援了，他們就從原來的地方
+繼續。
 
 ## 連線一次就好
 
@@ -61,6 +70,8 @@ AnyOwl 裝了但沒開時，辦公室會自己啟動它。如果它沒裝、暫�
   搬不動的會留在原地，照常使用。
 - 每位員工的對話由 AnyOwl 保存，最後一次使用後 60 天。之後會開始
   新的對話。
+- 從 0.4 版更新來的話，資料目錄裡的 `paseo` 資料夾是當時的對話紀錄。
+  現在沒有東西會用到它，可以刪掉。
 
 不想用了，在「AI 服務」分頁按**中斷連線**，或在 AnyOwl 的頁面移除
 Agent Quarter。

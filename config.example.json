@@ -58,6 +58,5 @@
   "workspaces": [],
   "allowedHosts": [],
   "allowedOrigins": [],
-  "acknowledgeDraftRisk": [],
   "draftUseEmployeeWorkspace": true
 }

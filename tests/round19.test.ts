@@ -152,7 +152,7 @@ test('#80 passEnv: config.local.json is sanitized at load; legacy draftAdapters 
   };
   assert.deepEqual(parsed.claude, ['ANTHROPIC_API_KEY']);
   assert.deepEqual(parsed.cursor, ['CURSOR_API_KEY']);
-  assert.equal(parsed.hasDraftAdapters, false, 'pre-Paseo draftAdapters section is dropped');
+  assert.equal(parsed.hasDraftAdapters, false, 'before-0.4.0 draftAdapters section is dropped');
 });
 
 test('#80 passEnv: a real CLI child receives only the named variable', async () => {

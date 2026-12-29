@@ -10,6 +10,7 @@ import { testSetupConnection } from '../server/setup.js';
 import { resolveCandidates } from '../server/routing.js';
 import { runCli } from '../server/adapters.js';
 import { startTestServer } from './server-harness.js';
+import './later-ai.js';
 
 /**
  * Round 11 (can-it-be-better): honesty + recovery. Signed-in was
@@ -29,7 +30,6 @@ function makeWorld(): { store: Store; config: AppConfig; dir: string } {
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
     allowedOrigins: [],

@@ -11,7 +11,7 @@ import {
   type ServiceDef,
   type ServiceId,
 } from '../shared/services';
-import { runsOnAnyOwl } from '../shared/anyowl';
+import { aiAvailable, runsOnAnyOwl } from '../shared/anyowl';
 import type { ModelConfig, OfficeState } from '../shared/types';
 import { AnyOwlPanel } from './AnyOwlPanel';
 import { postJson, refreshServiceModels, type ServiceInfo, type ServicesReport } from './api';
@@ -198,7 +198,8 @@ function ServiceCard({ def, info, state, t, locale, onReport, onChanged, hasReal
         isJoinedStatus(info?.status) &&
         !state.models.some((m) => m.id === def.modelId)),
   );
-  const joined = isJoinedStatus(info?.status) || info?.status === 'demo';
+  const notYet = info?.status === 'not-yet';
+  const joined = isJoinedStatus(info?.status) || info?.status === 'demo' || (notYet && info?.joined === true);
   const hasForm = def.kind === 'api' || def.id === 'opencode';
   // Fill fields from the CURRENT service info when Edit opens (#46): the
   // card first renders before the service list loads, so initial state
@@ -284,7 +285,7 @@ function ServiceCard({ def, info, state, t, locale, onReport, onChanged, hasReal
       {def.kind === 'cli' && <AccountLines info={info} t={t} locale={locale} />}
       {info?.keyMasked && <p className="tile-meta">{t.aiKeySaved(info.keyMasked)}</p>}
       {joined && <ModelsLine info={info} t={t} locale={locale} onReport={onReport} />}
-      {def.outwardNeedsSetup && <p className="tile-meta">{t.svcOutwardNote}</p>}
+      {notYet && <p className="tile-meta">{t.svcNotYetBody}</p>}
       {def.kind === 'demo' && joined && <p className="tile-meta">{t.svcDemoNote}</p>}
       <button type="button" className="link svc-users" onClick={() => setShowUsers(!showUsers)}>
         {t.svcUsedBy(users.length)}
@@ -384,18 +385,18 @@ function ServiceCard({ def, info, state, t, locale, onReport, onChanged, hasReal
                 {def.kind === 'demo' ? t.svcTurnOn : t.svcConnect}
               </button>
             )}
-            {joined && hasForm && (
+            {joined && !notYet && hasForm && (
               <button disabled={busy} onClick={openEdit}>
                 {t.edit}
               </button>
             )}
             {/* Demo has nothing to test — a Test button there only confuses. */}
-            {def.kind !== 'demo' && (
+            {def.kind !== 'demo' && !notYet && (
               <button disabled={busy} onClick={() => void test()}>
                 {busy ? t.svcTesting : t.svcTest}
               </button>
             )}
-            {joined && !info?.isDefaultBrain && (
+            {joined && !notYet && !info?.isDefaultBrain && (
               <button
                 disabled={busy}
                 onClick={() =>
@@ -459,6 +460,7 @@ function PickerRow({
   const [message, setMessage] = useState('');
   const [messageOk, setMessageOk] = useState(false);
   const joined = isJoinedStatus(info?.status) || info?.status === 'demo';
+  const notYet = !aiAvailable(def.adapter);
   const hasForm = def.kind === 'api' || def.id === 'opencode';
   const payload = () => ({
     id: def.id,
@@ -519,7 +521,9 @@ function PickerRow({
           <span className="svc-row-desc" title={locale === 'zh-TW' ? def.descZh : def.descEn}>
             {locale === 'zh-TW' ? def.descZh : def.descEn}
           </span>
-          <span className="svc-row-how">{locale === 'zh-TW' ? def.howZh : def.howEn}</span>
+          <span className="svc-row-how">
+            {notYet ? t.svcNotYetAdd : locale === 'zh-TW' ? def.howZh : def.howEn}
+          </span>
           {def.kind === 'cli' && info?.account?.signedIn && (
             <span className="svc-row-how svc-account">
               {t.svcAccountSignedIn(info.account.email ?? '', info.account.plan ?? '')}
@@ -529,7 +533,7 @@ function PickerRow({
         <span className={`pill ${info?.status === 'verified' ? 'done' : joined ? 'awaiting_approval' : ''}`}>
           {statusText(t, info, def)}
         </span>
-        {joined ? (
+        {notYet ? null : joined ? (
           <span className="svc-added">{t.svcAdded}</span>
         ) : hasForm ? (
           <button
@@ -558,7 +562,7 @@ function PickerRow({
           </button>
         )}
       </div>
-      {expanded && !joined && hasForm && (
+      {expanded && !joined && !notYet && hasForm && (
         <div className="svc-form svc-row-form">
           {def.kind === 'api' && (
             <>
@@ -670,7 +674,7 @@ export function ServicePicker({
   const exploring = showAllSvc || query.trim() !== '' || category !== 'all' || initialId != null;
   const results = exploring
     ? allResults
-    : allResults.filter((def) => byId.get(def.id)?.status !== 'not-installed');
+    : allResults.filter((def) => aiAvailable(def.adapter) && byId.get(def.id)?.status !== 'not-installed');
   const hiddenCount = allResults.length - results.length;
 
   // Focus the search box only when the picker opens (#51): the page
@@ -806,7 +810,10 @@ export function SubscriptionsPanel({
   const verifiedCount = report?.verifiedCount ?? 0;
   const joinedCount = report?.joinedCount ?? 0;
   const joinedDefs = sortServicesByStatus(
-    SERVICES.filter((def) => isJoinedStatus(byId.get(def.id)?.status) || byId.get(def.id)?.status === 'demo'),
+    SERVICES.filter((def) => {
+      const info = byId.get(def.id);
+      return isJoinedStatus(info?.status) || info?.status === 'demo' || info?.joined === true;
+    }),
     (id) => byId.get(id)?.status,
   );
   const anyJoined = joinedDefs.length > 0;
@@ -822,7 +829,7 @@ export function SubscriptionsPanel({
   const suggestions = (
     <div className="svc-suggestions">
       {sortServicesByStatus(popularSuggestions(SERVICES, 16), (id) => byId.get(id)?.status)
-        .filter((def) => !isJoinedStatus(byId.get(def.id)?.status))
+        .filter((def) => aiAvailable(def.adapter) && !isJoinedStatus(byId.get(def.id)?.status))
         .slice(0, 3)
         .map((def) => (
           <button key={def.id} type="button" className="svc-suggestion" onClick={() => openPicker(def.id)}>
@@ -970,6 +977,7 @@ export function DefaultBrainPicker({
     <option key={model.id} value={model.id}>
       {serviceNameForModel(model) ?? model.name}
       {model.model ? ` · ${model.model}` : ''}
+      {aiAvailable(model.adapter) ? '' : ` (${t.brainNotYet})`}
     </option>
   );
   return (
@@ -993,6 +1001,7 @@ export function DefaultBrainPicker({
               .finally(() => setBusy(false));
           }}
         >
+          {groups.notYet.filter((m) => m.id === current).map(option)}
           {groups.joined.length > 0 && (
             <optgroup label={t.brainConnectedGroup}>{groups.joined.map(option)}</optgroup>
           )}

@@ -5,7 +5,7 @@ its own opinion — and a weaker model reports complete just as
 confidently as a strong one. So the office does not have to take
 that word for it. **Verification rules live in the main program's
 Organization settings**; whatever runs the AI (see
-[anyowl.md](anyowl.md) and [paseo.md](paseo.md)) simply runs the
+[anyowl.md](anyowl.md)) simply runs the
 author and reviewer runs main queues.
 
 ## Task tiers
@@ -100,7 +100,7 @@ action reports performed.
 
 員工回報「完成」只是一種宣稱，弱模型也一樣自信。所以**驗證規則
 放在主程式的組織設定**，執行 AI 的一方（見
-[anyowl.zh-TW.md](anyowl.zh-TW.md) 和 [paseo.zh-TW.md](paseo.zh-TW.md)）
+[anyowl.zh-TW.md](anyowl.zh-TW.md)）
 只負責跑主程式排給它的作者／審查者任務。
 
 派工時選等級（預設**一般**）：一般不設關卡；**重要**和**關鍵**

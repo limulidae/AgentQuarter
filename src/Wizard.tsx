@@ -23,6 +23,7 @@ import { Icon } from './Icon';
 import { ServiceBadge } from './ServiceBadge';
 import type { Locale } from './i18n';
 import { useLocaleName, useT } from './locale';
+import { aiAvailable } from '../shared/anyowl';
 import { categoryLabel, statusText, useServices } from './servicesLite';
 
 /**
@@ -275,7 +276,11 @@ export function SetupWizard({
   // Locked already-joined services count as selected even if a stale
   // saved selection omitted them, so Save/default-brain see reality.
   const joinedIds = SERVICES.map((def) => def.id).filter((id) => id !== 'demo' && isJoined(id));
-  const realSelected = [...new Set([...selected, ...joinedIds])].filter((id) => id !== 'demo');
+  const realSelected = [...new Set([...selected, ...joinedIds])].filter((id) => {
+    // A saved selection may name an AI that cannot be used any more.
+    const def = SERVICES.find((s) => s.id === id);
+    return id !== 'demo' && def !== undefined && aiAvailable(def.adapter);
+  });
 
   const testOne = async (id: ServiceId) => {
     setBusy(true);
@@ -637,12 +642,15 @@ export function SetupWizard({
                 const exploring = showAllSvc || svcQuery.trim() !== '' || svcCategory !== 'all';
                 const visible = exploring
                   ? sorted
-                  : sorted.filter((def) => infoFor(def.id)?.status !== 'not-installed');
+                  : sorted.filter(
+                      (def) => aiAvailable(def.adapter) && infoFor(def.id)?.status !== 'not-installed',
+                    );
                 return visible;
               })().map((def) => {
                 const info = infoFor(def.id);
                 const joined = isJoined(def.id);
-                const on = selected.includes(def.id) || joined;
+                const notYet = !aiAvailable(def.adapter);
+                const on = !notYet && (selected.includes(def.id) || joined);
                 const f = field(def.id);
                 return (
                   <div key={def.id} className={`wiz-service${on ? ' active' : ''}`}>
@@ -650,7 +658,7 @@ export function SetupWizard({
                       <input
                         type="checkbox"
                         checked={on}
-                        disabled={joined}
+                        disabled={joined || notYet}
                         title={joined ? t.wizAlreadyAdded : undefined}
                         onChange={() => toggle(def.id)}
                       />
@@ -661,6 +669,7 @@ export function SetupWizard({
                       <span className="pill">{statusText(t, info, def)}</span>
                     </label>
                     <p className="hint">{locale === 'zh-TW' ? def.descZh : def.descEn}</p>
+                    {notYet && <p className="hint">{t.svcNotYetAdd}</p>}
                     {info?.status === 'not-installed' && (
                       <p className="hint">
                         <Icon name="alert" size={13} /> {locale === 'zh-TW' ? def.howZh : def.howEn}
@@ -733,11 +742,6 @@ export function SetupWizard({
                         </button>
                       </div>
                     )}
-                    {on && def.outwardNeedsSetup && (
-                      <p className="hint">
-                        <Icon name="alert" size={13} /> {t.svcOutwardNote}
-                      </p>
-                    )}
                   </div>
                 );
               })}
@@ -747,7 +751,9 @@ export function SetupWizard({
                 {showAllSvc
                   ? t.svcShowInstalledOnly
                   : t.svcShowAll(
-                      SERVICES.filter((def) => infoFor(def.id)?.status === 'not-installed').length,
+                      SERVICES.filter(
+                        (def) => !aiAvailable(def.adapter) || infoFor(def.id)?.status === 'not-installed',
+                      ).length,
                     )}
               </button>
             )}

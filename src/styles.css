@@ -3541,22 +3541,6 @@ main.panel {
 .office-address h4 {
   margin: 0;
 }
-.executor-section .hint {
-  margin: 0;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.relay-pairing {
-  margin-left: 0;
-  margin-right: 0;
-  min-width: 0;
-}
-.relay-pairing-url {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-all;
-  font-size: 12px;
-}
 .office-address .gate-code-row input {
   flex: 1;
   min-width: 0;

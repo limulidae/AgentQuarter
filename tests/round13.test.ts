@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadDotEnv, resolveToken } from '../server/config.js';
 import { childEnv } from '../server/adapters.js';
-import { draftPolicyFor } from '../server/ai/paseo.js';
 import { pruneBackups, Store } from '../server/store.js';
 import { startTestServer } from './server-harness.js';
 
@@ -15,8 +14,7 @@ import { startTestServer } from './server-harness.js';
  * (including a prompt-injected agent employee) could curl the API and
  * approve its own outward draft. Also: CLI children inherited every
  * ambient secret env var, state/archive files were world-readable,
- * corrupt state/config bricked startup, backups grew forever, and
- * Claude drafts could read credential files into the draft text.
+ * corrupt state/config bricked startup, and backups grew forever.
  */
 
 test('resolveToken: generates once, persists 0600, env wins, AQ_NO_TOKEN opts out', () => {
@@ -96,16 +94,6 @@ test('pruneBackups keeps the newest 20 org backups only', () => {
   assert.equal(left.filter((name) => name.startsWith('org-before-')).length, 20);
   assert.ok(left.includes('keep-me.txt'));
   assert.ok(!existsSync(join(dir, 'org-before-import-2026-01-01.json')), 'oldest pruned');
-});
-
-test('Claude draft denies credential-file reads even with Read allowlisted', () => {
-  const plan = draftPolicyFor('claude-code');
-  assert.equal(plan.kind, 'restricted');
-  if (plan.kind !== 'restricted') return;
-  const denied = plan.policy.options?.disallowedTools as string[];
-  for (const rule of ['Read(**/.env)', 'Read(**/config.local.json)', 'Read(~/.ssh/**)']) {
-    assert.ok(denied.includes(rule), `draft denies ${rule}`);
-  }
 });
 
 test('token gate: unauthenticated local caller cannot read state or approve; ?token= sets cookie', async () => {

@@ -105,18 +105,12 @@ export interface AppConfig {
   /** Absolute directories CLI adapters may run in. Employee workspaces must be inside one. */
   workspaces: string[];
   adapters: Partial<Record<AdapterKind, AdapterCommand>>;
-  /** Adapter kinds whose draft-phase tool risk the user explicitly
-   *  accepted (acknowledgeDraftRisk): drafts run with only the
-   *  deny-unlisted tool policy when no plan mode exists. */
-  draftRiskAcknowledged: AdapterKind[];
   /**
    * Draft phase runs in the employee workspace (read-only tools) so it can
    * see the repo/PR context; set false in local config to isolate drafts in
    * an empty directory instead.
    */
   draftUseEmployeeWorkspace: boolean;
-  /** Override Claude Code draft read-only tool allowlist (config.local.json). */
-  draftReadOnlyTools?: string[];
   /** Extra exact Host values allowed by the Origin/Host guard. */
   allowedHosts: string[];
   /** Extra exact Origin values allowed by the Origin/Host guard. */
@@ -457,22 +451,6 @@ export function loadConfig(): AppConfig {
     }
   }
 
-  const draftRiskAcknowledged: AdapterKind[] =
-    local.acknowledgeDraftRisk === true
-      ? [
-          'claude-code',
-          'cursor',
-          'antigravity',
-          'gemini',
-          'opencode',
-          'muse-code',
-          'codex',
-          'copilot',
-          'grok',
-        ]
-      : Array.isArray(local.acknowledgeDraftRisk)
-        ? (local.acknowledgeDraftRisk as AdapterKind[])
-        : [];
   const stringList = (value: unknown): string[] =>
     Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 
@@ -536,11 +514,7 @@ export function loadConfig(): AppConfig {
     workDir,
     workspaces,
     adapters,
-    draftRiskAcknowledged,
     draftUseEmployeeWorkspace: local.draftUseEmployeeWorkspace !== false,
-    draftReadOnlyTools: Array.isArray(local.draftReadOnlyTools)
-      ? (local.draftReadOnlyTools as string[]).filter((v) => typeof v === 'string')
-      : undefined,
     allowedHosts: stringList(local.allowedHosts),
     allowedOrigins: stringList(local.allowedOrigins),
     // A hand-edited invalid address is ignored, never a startup crash

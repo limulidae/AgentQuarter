@@ -31,7 +31,6 @@ function makeWorld(): { store: Store; config: AppConfig; configPath: string; bin
     dataDir,
     workspaces: [join(dataDir, 'workspaces')],
     adapters: {},
-    draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
     allowedOrigins: [],
@@ -301,6 +300,7 @@ import {
   parseOpencodeAuth,
 } from '../server/services.js';
 import { resolveCandidates } from '../server/routing.js';
+import './later-ai.js';
 
 test('CLI account parsers: signed in, signed out, malformed', () => {
   const claude = parseClaudeAuth(

@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCommand, resolveDraftPlan } from '../server/adapters.js';
-import type { AppConfig } from '../server/config.js';
 import type { ModelConfig } from '../shared/types.js';
 import { isInsideAllowlist } from '../server/config.js';
 
@@ -29,18 +28,6 @@ test('workspace allowlist', () => {
   assert.ok(!isInsideAllowlist('/home/u/work-evil', ['/home/u/work']));
 });
 
-const baseConfig = {
-  port: 4600,
-  token: '',
-  dataDir: '/tmp',
-  workspaces: [],
-  adapters: {},
-  draftRiskAcknowledged: [],
-  draftUseEmployeeWorkspace: false,
-  allowedHosts: [],
-  allowedOrigins: [],
-  devMode: false,
-} as AppConfig;
 const modelOf = (adapter: ModelConfig['adapter']): ModelConfig => ({
   id: adapter,
   name: adapter,
@@ -49,27 +36,26 @@ const modelOf = (adapter: ModelConfig['adapter']): ModelConfig => ({
   internal: false,
 });
 
-test('draft plan: mock/openai-compatible have no tools', () => {
-  assert.equal(resolveDraftPlan(baseConfig, modelOf('mock')).kind, 'no-tools');
-  assert.equal(resolveDraftPlan(baseConfig, modelOf('openai-compatible')).kind, 'no-tools');
-});
-
-test('draft plan: claude/codex/opencode restricted; mode-required adapters checked at run time', () => {
-  // What a draft may really do is tested where it is held: for AnyOwl
-  // in anyowl.test.ts, for Paseo in paseo-executor.test.ts.
-  for (const kind of ['claude-code', 'codex', 'opencode'] as const) {
-    assert.equal(resolveDraftPlan(baseConfig, modelOf(kind)).kind, 'restricted', kind);
+test('draft plan: demo and API brains have no tools, AnyOwl holds the rest, others are not available yet', () => {
+  assert.equal(resolveDraftPlan(modelOf('mock')).kind, 'no-tools');
+  assert.equal(resolveDraftPlan(modelOf('openai-compatible')).kind, 'no-tools');
+  // What a draft may really do is tested in anyowl.test.ts.
+  for (const kind of ['claude-code', 'codex'] as const) {
+    assert.equal(resolveDraftPlan(modelOf(kind)).kind, 'restricted', kind);
   }
-  // Antigravity/gemini/cursor(grok): restricted only when the
-  // provider lists a plan/strict mode — enforced in the executor.
-  for (const kind of ['antigravity', 'gemini', 'cursor'] as const) {
-    assert.equal(resolveDraftPlan(baseConfig, modelOf(kind)).kind, 'restricted', kind);
+  for (const kind of [
+    'antigravity',
+    'gemini',
+    'cursor',
+    'grok',
+    'copilot',
+    'opencode',
+    'muse-code',
+  ] as const) {
+    const plan = resolveDraftPlan(modelOf(kind));
+    assert.equal(plan.kind, 'blocked', kind);
+    assert.match(plan.kind === 'blocked' ? plan.error : '', /not available in Agent Quarter yet/);
   }
-  const acked: AppConfig = {
-    ...baseConfig,
-    draftRiskAcknowledged: ['gemini'],
-  };
-  assert.equal(resolveDraftPlan(acked, modelOf('gemini')).kind, 'acknowledged');
 });
 
 test('buildCommand preserves $ patterns and literal placeholders in the prompt verbatim', () => {

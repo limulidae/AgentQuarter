@@ -5,11 +5,6 @@ import { Icon } from './Icon';
 import {
   claimPairing,
   fetchDevices,
-  fetchExecutor,
-  fetchExecutorPairing,
-  restartExecutor,
-  setExecutorRelay,
-  type ExecutorStatusInfo,
   fetchOfficeAddress,
   removeOfficeAddress,
   saveOfficeAddress,
@@ -283,12 +278,6 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
   const [addressMessage, setAddressMessage] = useState('');
   const [addressError, setAddressError] = useState('');
   const [addressBusy, setAddressBusy] = useState(false);
-  const [executor, setExecutor] = useState<ExecutorStatusInfo | null>(null);
-  const [executorMessage, setExecutorMessage] = useState('');
-  const [executorError, setExecutorError] = useState('');
-  const [executorBusy, setExecutorBusy] = useState(false);
-  const [relayPairing, setRelayPairing] = useState<{ url: string } | null>(null);
-  const [relayQrSvg, setRelayQrSvg] = useState('');
 
   const refresh = useCallback(async () => {
     try {
@@ -315,23 +304,14 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
       .catch(() => {
         /* older server: manual address field still works */
       });
-    void fetchExecutor()
-      .then(setExecutor)
-      .catch(() => {
-        /* older server: executor section stays hidden */
-      });
   }, [refresh]);
 
   // Keep the drawer live while it is open: a phone claiming the
-  // code or the executor stopping must show up here — otherwise
-  // pairing looks like it failed.
+  // code must show up here — otherwise pairing looks like it failed.
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.hidden) return;
       void refresh();
-      void fetchExecutor()
-        .then(setExecutor)
-        .catch(() => {});
     }, 5000);
     return () => clearInterval(timer);
   }, [refresh]);
@@ -399,72 +379,6 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
       setAddressBusy(false);
     }
   };
-
-  const restartExec = async () => {
-    setExecutorBusy(true);
-    setExecutorError('');
-    setExecutorMessage('');
-    try {
-      setExecutor(await restartExecutor());
-      setExecutorMessage(t.executorRestarted);
-    } catch (err) {
-      const e = err as { status?: number };
-      setExecutorError(e?.status === 403 ? t.executorMasterOnly : t.devicesError);
-    } finally {
-      setExecutorBusy(false);
-    }
-  };
-
-  const toggleRelay = async (enabled: boolean) => {
-    if (enabled && !window.confirm(t.executorRelayConfirm)) return;
-    setExecutorBusy(true);
-    setExecutorError('');
-    setExecutorMessage('');
-    try {
-      setExecutor(await setExecutorRelay(enabled));
-      if (!enabled) setRelayPairing(null);
-      setExecutorMessage(enabled ? t.executorRelayOn : t.executorRelayOff);
-    } catch (err) {
-      const e = err as { status?: number; message?: string };
-      setExecutorError(e?.status === 403 ? t.executorMasterOnly : (e?.message ?? t.devicesError));
-    } finally {
-      setExecutorBusy(false);
-    }
-  };
-
-  const showRelayPairing = async () => {
-    setExecutorBusy(true);
-    setExecutorError('');
-    try {
-      const offer = await fetchExecutorPairing();
-      setRelayPairing({ url: offer.url });
-      setExecutor((prev) => (prev ? { ...prev, relayEnabled: offer.relayEnabled } : prev));
-    } catch (err) {
-      const e = err as { status?: number; message?: string };
-      setExecutorError(e?.status === 403 ? t.executorMasterOnly : (e?.message ?? t.devicesError));
-    } finally {
-      setExecutorBusy(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!relayPairing) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setRelayQrSvg('');
-      return;
-    }
-    let live = true;
-    void import('qrcode-generator').then((mod) => {
-      if (!live) return;
-      const qr = mod.default(0, 'M');
-      qr.addData(relayPairing.url);
-      qr.make();
-      setRelayQrSvg(qr.createSvgTag({ cellSize: 6, margin: 12, scalable: true }));
-    });
-    return () => {
-      live = false;
-    };
-  }, [relayPairing]);
 
   useEffect(() => {
     if (!pairing) return;
@@ -621,105 +535,6 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
             </p>
           )}
         </section>
-
-        {executor?.needed !== false && executor && (
-          <section className="office-address executor-section">
-            <h3>{t.executorTitle}</h3>
-            <p className="hint">{t.executorBody}</p>
-            <p className="hint" role="status">
-              {t.executorState[executor.state] ?? executor.state}{' '}
-              {t.executorDetail(executor.version, executor.runningTasks)}
-            </p>
-            {executor.existingDaemon.detected && <p className="hint">{t.executorExisting}</p>}
-            {executor.error && (
-              <p className="error" role="alert">
-                {executor.error}
-              </p>
-            )}
-            <p className="office-address-actions">
-              <button
-                type="button"
-                className="ghost small"
-                disabled={executorBusy}
-                onClick={() => void restartExec()}
-              >
-                {t.executorRestart}
-              </button>
-            </p>
-            <p className="hint">{t.executorConfidential}</p>
-            <h4>{t.executorRelayTitle}</h4>
-            <p className="hint">{t.executorRelayBody}</p>
-            <p className="gate-internet">
-              <Icon name="alert" size={15} /> {t.executorRelayWarning}
-            </p>
-            <p className="hint" role="status">
-              {executor.relayEnabled ? t.executorRelayOn : t.executorRelayOff}
-            </p>
-            <p className="office-address-actions">
-              {executor.relayEnabled ? (
-                <>
-                  <button
-                    type="button"
-                    className="primary small"
-                    disabled={executorBusy}
-                    onClick={() => void showRelayPairing()}
-                  >
-                    {t.executorPairShow}
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost small danger"
-                    disabled={executorBusy}
-                    onClick={() => void toggleRelay(false)}
-                  >
-                    {t.executorRelayDisable}
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  className="ghost small"
-                  disabled={executorBusy}
-                  onClick={() => void toggleRelay(true)}
-                >
-                  {t.executorRelayEnable}
-                </button>
-              )}
-            </p>
-            {relayPairing && executor.relayEnabled && (
-              <div className="pairing-show relay-pairing">
-                {/* QR svg is generated locally from the pairing offer. */}
-                <div className="pairing-qr" dangerouslySetInnerHTML={{ __html: relayQrSvg }} />
-                <p className="hint">{t.executorPairHint}</p>
-                <p className="office-address-actions">
-                  <button
-                    type="button"
-                    className="ghost small"
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(relayPairing.url)
-                        .then(() => setExecutorMessage(t.executorPairCopied))
-                        .catch(() => setExecutorError(t.devicesError));
-                    }}
-                  >
-                    {t.executorPairCopy}
-                  </button>
-                </p>
-                <p className="hint relay-pairing-url">{relayPairing.url}</p>
-              </div>
-            )}
-            {executorMessage && (
-              <p className="hint" role="status">
-                {executorMessage}
-              </p>
-            )}
-            {executorError && (
-              <p className="error" role="alert">
-                {executorError}
-              </p>
-            )}
-          </section>
-        )}
 
         <h3>{t.devicesListTitle}</h3>
         {devices === null ? (

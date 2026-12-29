@@ -18,6 +18,7 @@ import { buildTaskHistoryExport, taskHistoryToCsv, CSV_CELL_MAX_CHARS } from '..
 import { Store } from '../server/store.js';
 import type { AppConfig } from '../server/config.js';
 import type { Department, Employee, ModelConfig, OfficeState, Task } from '../shared/types.js';
+import './later-ai.js';
 
 /**
  * Round 18 server cluster: GitHub #71 (redispatch archived), #74
@@ -38,7 +39,6 @@ function makeStore(): { store: Store; config: AppConfig; dir: string } {
     adapters: {
       'claude-code': { command: 'aq-nonexistent-binary-xyz', args: ['-p', '{prompt}'], timeoutMs: 5000 },
     },
-    draftRiskAcknowledged: [],
     draftUseEmployeeWorkspace: false,
     allowedHosts: [],
     allowedOrigins: [],

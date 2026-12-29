@@ -2,9 +2,7 @@
 
 Each employee keeps **one continuing conversation** with their AI
 program, so an employee remembers earlier tasks instead of starting
-cold every time. For Claude Code and Codex, [AnyOwl](anyowl.md) keeps
-the conversation; for the other subscriptions, the bundled
-[Paseo](paseo.md) does.
+cold every time. [AnyOwl](anyowl.md) keeps the conversation.
 
 The employee card shows the state plainly (active / none yet / not
 available for this brain) and offers **Reset session** (master key
@@ -12,10 +10,10 @@ on this computer only) to start fresh.
 
 ## Which brains support it
 
-| Brain                                                                                                          | Continuing session                                          |
-| -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Claude Code, Grok Build (formerly Cursor), Antigravity, Gemini CLI, Codex, GitHub Copilot, OpenCode, Muse Code | Yes — one conversation per employee slot                    |
-| Demo / API-key brains                                                                                          | No — one-shot; no local agent conversation exists to resume |
+| Brain                 | Continuing session                                          |
+| --------------------- | ----------------------------------------------------------- |
+| Claude Code, Codex    | Yes — one conversation per employee slot                    |
+| Demo / API-key brains | No — one-shot; no local agent conversation exists to resume |
 
 One-shot is always labeled on the employee card, never presented as
 continuity. If a stored conversation is gone (AnyOwl keeps one for 60
@@ -53,7 +51,5 @@ which session a task belongs to. `server/ai` begins, continues, stops
 and deletes the conversations, holds drafts to reading, and reports
 the outcome back for main to store. Main never spawns a subscription CLI directly.
 
-Pre-0.4.0 session ids (Claude conversation UUIDs, Cursor chat ids)
-name conversations that cannot be resumed, so migration clears
-them. The same is true for a Claude Code or Codex conversation that
-Paseo kept: that employee begins a new one in AnyOwl.
+Conversations from version 0.4 and before cannot go on in AnyOwl, so
+each employee begins a new one after the update.

@@ -20,9 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and how much a day. Before, approved and ordinary work ran without
   asking. Drafts can only read, files that hold keys stay unread,
   and confidential work goes to the AI you chose or to none. See
-  [docs/anyowl.md](docs/anyowl.md). The other subscriptions still
-  run through the bundled Paseo, which now starts only when an
-  employee uses one of them.
+  [docs/anyowl.md](docs/anyowl.md).
 - **Employees' own folders moved** from the data folder to
   `Agent Quarter Files` in your home folder. The first start moves
   them, and the folder settings follow.
@@ -31,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **An approval is no longer spent when nothing ran.** If the AI
   could not be reached at all, the draft goes back to be approved.
 - Employees with Claude Code or Codex begin a new conversation once.
+- **Grok Build, Antigravity, Gemini CLI, GitHub Copilot, Muse Code
+  and OpenCode are not available for now**, because AnyOwl cannot
+  run them yet. Employees who use one keep every setting, all
+  history and all files; their tasks stop and say why, and no other
+  AI takes over. To go on now, choose another AI for them.
 - **The license is now AGPL-3.0-only** (it was MIT). Anyone can
   still read, run, and change Agent Quarter; whoever offers a
   changed version to others over a network must offer them its
@@ -42,6 +45,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep working:
   `sudo sed -i 's#limulidae.github.io/agent-quarter/#limulidae.github.io/AgentQuarter/#' /etc/apt/sources.list.d/agent-quarter.list`
   The apt, Homebrew and winget package names stay the same.
+
+### Removed
+
+- **Paseo**, the bundled program that ran subscriptions in 0.4, with
+  its packages, its relay pairing and the executor section in the
+  devices drawer. Downloads are much smaller. Its old conversations
+  stay in `paseo` in the data folder; you may delete that folder. A
+  Paseo that a crashed 0.4 office left running is ended at the first
+  start.
+- The settings `acknowledgeDraftRisk` and `draftReadOnlyTools`: every
+  draft is held to reading now.
 
 ## [0.4.1] - 2026-12-28
 

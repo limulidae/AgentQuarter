@@ -7,7 +7,7 @@ import {
   serviceDef as serviceById,
 } from '../shared/services.js';
 import { DEFAULT_CLI_TEMPLATES, KNOWN_CLI_PROGRAMS, buildCommand } from '../server/cliProbe.js';
-import { DRAFT_RESTRICTED_ADAPTERS, resolveDraftPlan } from '../server/ai/index.js';
+import { ANYOWL_AI } from '../shared/anyowl.js';
 import { SESSION_SUPPORTED_ADAPTERS } from '../shared/session.js';
 import {
   parseCodexLoginStatus,
@@ -15,7 +15,6 @@ import {
   parseMuseModelList,
   parseMuseUsage,
 } from '../server/services.js';
-import type { AppConfig } from '../server/config.js';
 
 /**
  * Muse Code / Meta Model API / Codex / GitHub Copilot / Grok Build
@@ -25,16 +24,12 @@ import type { AppConfig } from '../server/config.js';
  * the services stay "joined-unverified" until a real task proves them.
  */
 
-const bareConfig = { adapters: {}, draftRiskAcknowledged: [] } as unknown as AppConfig;
-
 test('catalog carries muse-code, meta-model-api, codex, copilot, grok as subscription/api services', () => {
   for (const id of ['muse-code', 'codex', 'copilot', 'grok'] as const) {
     const def = serviceById(id);
     assert.ok(def, id);
     assert.equal(def.kind, 'cli');
     assert.equal(def.category, 'subscription');
-    // AnyOwl holds a Codex draft to reading, so there is nothing to warn about.
-    assert.equal(def.outwardNeedsSetup, id === 'codex' ? undefined : true);
     assert.ok(def.descEn.length > 20 && def.descZh.length > 10);
     assert.ok(def.howEn.length > 20 && def.howZh.length > 10);
   }
@@ -111,26 +106,23 @@ test('codex/copilot/grok templates match documented headless flags', () => {
   for (const prog of ['muse', 'codex', 'copilot', 'grok']) assert.ok(KNOWN_CLI_PROGRAMS.has(prog), prog);
 });
 
-test('draft posture: codex is held by AnyOwl; muse/copilot/grok need a listed plan mode', () => {
-  assert.ok(DRAFT_RESTRICTED_ADAPTERS.includes('codex'));
-  const codexPlan = resolveDraftPlan(bareConfig, { adapter: 'codex' });
-  assert.equal(codexPlan.kind, 'restricted');
-  // Mode-required adapters: restricted at planning time, enforced
-  // against the provider's actual modes at run time (server/ai/paseo.ts).
-  for (const adapter of ['muse-code', 'copilot', 'grok'] as const) {
-    assert.equal(resolveDraftPlan(bareConfig, { adapter }).kind, 'restricted', adapter);
-  }
-});
-
-test('sessions: every CLI adapter gets a Paseo agent session', () => {
+test('sessions: every signed-in AI keeps a conversation', () => {
   for (const adapter of ['muse-code', 'codex', 'copilot', 'grok'] as const) {
     assert.ok(SESSION_SUPPORTED_ADAPTERS.includes(adapter), adapter);
   }
 });
 
-test('model-list support matches what each CLI can actually report', () => {
-  assert.equal(modelsSupported(serviceById('muse-code')!), true);
-  assert.equal(modelsSupported(serviceById('grok')!), true);
+test('model-list support matches what each program can report, once the office can use it', () => {
+  assert.equal(modelsSupported(serviceById('muse-code')!), false, 'not asked while it cannot work here');
+  ANYOWL_AI['muse-code'] = 'muse';
+  ANYOWL_AI.grok = 'grok';
+  try {
+    assert.equal(modelsSupported(serviceById('muse-code')!), true);
+    assert.equal(modelsSupported(serviceById('grok')!), true);
+  } finally {
+    delete ANYOWL_AI['muse-code'];
+    delete ANYOWL_AI.grok;
+  }
   // Codex has no list command; Copilot lists models only interactively.
   assert.equal(modelsSupported(serviceById('codex')!), false);
   assert.equal(modelsSupported(serviceById('copilot')!), false);

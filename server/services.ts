@@ -32,7 +32,7 @@ import {
   type SetupInput,
 } from './setup.js';
 import type { Store } from './store.js';
-import { ANYOWL_AI, runsOnAnyOwl } from '../shared/anyowl.js';
+import { aiAvailable, ANYOWL_AI, notAvailableYet, runsOnAnyOwl } from '../shared/anyowl.js';
 import { anyOwl } from './ai/index.js';
 import { probeKnownCli } from './cliProbe.js';
 import { CONFIG_SCHEMA_VERSION } from './migrate.js';
@@ -63,6 +63,8 @@ export interface ServiceInfo {
   modelId: string;
   /** CLI version line when probed, e.g. "2.0.14 (Claude Code)". */
   version?: string;
+  /** Only with status 'not-yet': the user added it before, and it waits for them. */
+  joined?: boolean;
   /** Executable found on PATH (cli services). */
   installed?: boolean;
   /** Masked key, last 4 only (api services). */
@@ -995,6 +997,12 @@ export async function serviceStatuses(
       let joined = false;
       if (def.kind === 'demo') {
         info.status = isDemoMode(config) ? 'demo' : 'not-joined';
+      } else if (!aiAvailable(def.adapter)) {
+        // Nothing of it is started or asked: it could do no work here.
+        info.status = 'not-yet';
+        info.joined = isJoined(connection) || legacy === def.id;
+        info.model = connection?.model;
+        info.internal = state.models.find((m) => m.id === def.modelId)?.internal ?? false;
       } else if (def.kind === 'cli') {
         joined = isJoined(connection) || legacy === def.id;
         const found = findOnPath(cliCommandFor(config, def));
@@ -1391,6 +1399,7 @@ export async function connectService(
 ): Promise<ServicesReport> {
   const def = serviceDef(input.id ?? '');
   if (!def) throw new Error('Please choose which AI service to connect.');
+  if (!aiAvailable(def.adapter)) throw new Error(notAvailableYet(def.name));
   // Legacy setup becomes a normal service first, so reconnecting edits the
   // same record (and keeps its saved key/address/model) instead of a
   // parallel one (#45/#46). Demo migration likewise preserves real setup.

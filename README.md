@@ -55,8 +55,8 @@ Full install guide, upgrades, phone pairing: [docs/install.md](docs/install.md)
 
 Connect them all at once — different employees, different brains:
 
-- **Subscriptions:** Claude Code · Grok Build (formerly Cursor) ·
-  Antigravity · Gemini CLI · Muse Code · Codex · GitHub Copilot · OpenCode
+- **Subscriptions:** Claude Code · Codex, through
+  [AnyOwl](docs/anyowl.md). Others follow as AnyOwl learns to run them
 - **API keys:** OpenAI · Anthropic · Gemini · Meta Model API ·
   Llama API · OpenRouter
 - **Your own server:** any OpenAI-compatible endpoint, including your
@@ -90,7 +90,6 @@ Details: [docs/guide.md](docs/guide.md)
 - [Using your office](docs/guide.md) — org chart, models, routines, approvals, handoffs, architect
 - [Architecture & development](docs/architecture.md) — how it is built, tests, honest limitations
 - [AnyOwl](docs/anyowl.md) — how your Claude and Codex work here, and what you allow
-- [Paseo](docs/paseo.md) — how the other subscriptions run
 - [Verification](docs/verification.md) · [Continuation](docs/continuation.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
@@ -102,7 +101,3 @@ the GNU Affero General Public License, version 3 only
 others use it over a network, you must offer them your changed
 source code. Versions up to and including 0.4.1 were released under
 the MIT License and stay under it.
-
-Agent Quarter bundles
-[Paseo](docs/paseo.md) (Apache-2.0, by Mohamed Boudra and
-contributors); thanks to the Paseo project.

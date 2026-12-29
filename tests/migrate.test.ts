@@ -335,7 +335,7 @@ test('migration v2->v3: remote-host brains removed, employees fall back to demo,
   assert.ok(!state.models.some((m) => m.id === 'remote-brain'), 'remote brain removed');
   assert.equal(state.employees[0].defaultModelId, 'mock', 'employee falls back to demo');
   assert.deepEqual(state.employees[0].allowedModelIds, ['claude-brain', 'mock']);
-  assert.equal(state.employees[0].cliSessions, undefined, 'old CLI session ids invalid for Paseo');
+  assert.equal(state.employees[0].cliSessions, undefined, 'old CLI session ids are cleared');
   assert.equal(state.defaultModelId, 'mock');
   assert.deepEqual(state.departments[0].allowedAdapters, ['claude-code']);
   const note = state.audit.find((a) => a.action === 'migration.remote-brains-removed');

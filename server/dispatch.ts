@@ -19,7 +19,6 @@ import {
   parseExecuteReport,
   parseHandoff,
   parseReview,
-  resolveDraftPlan,
   runAdapter,
   type ContinuationReport,
 } from './adapters.js';
@@ -49,26 +48,12 @@ export function newId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** Writes a real draft; the demo brain only pretends. */
+const isReal = (model: ModelConfig): boolean => model.adapter !== 'mock';
+
 /** A runtime that can actually perform an outward action (has tools). */
 function isToolCapable(model: ModelConfig): boolean {
   return model.adapter !== 'mock' && model.adapter !== 'openai-compatible';
-}
-
-/**
- * A real (non-mock) runtime that may write a draft: chat APIs have no
- * tools, Claude Code/Cursor drafts are tool-restricted, and
- * Antigravity/Gemini/OpenCode drafts are blocked by default (#25/#29).
- */
-function isRealDraftCapable(config: AppConfig, model: ModelConfig): boolean {
-  return model.adapter !== 'mock' && resolveDraftPlan(config, model).kind !== 'blocked';
-}
-
-function blockedDraftNames(config: AppConfig, candidates: ModelConfig[]): string {
-  return [
-    ...new Set(
-      candidates.filter((m) => isToolCapable(m) && !isRealDraftCapable(config, m)).map((m) => m.name),
-    ),
-  ].join(', ');
 }
 
 const MOCK_DRAFT_WAITING =
@@ -239,7 +224,7 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
   // burst cannot queue past the cap; a task cancelled before it
   // starts releases the reservation (see cancelTask/passTask).
   // Verification policy snapshot (main-program org settings;
-  // the executor never sees it): the tier's evidence/reviewer rules are
+  // the AI never sees it): the tier's evidence/reviewer rules are
   // stamped on the task now, so changing settings mid-task cannot
   // weaken a task already in flight. A limited (weaker) brain
   // upgrades any tier to evidence + reviewer — its "complete"
@@ -339,17 +324,14 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
   task.handoffCandidates = handoffCandidateNames(store, confidential, employee);
   if (outward) {
     // Warn up front when this employee could never execute the outward
-    // action (chat-only/mock only, #20) or could never write a real
-    // draft because every tool-capable runtime's drafts are blocked by
-    // default (Antigravity/Gemini/OpenCode, #29), instead of failing
-    // right after creation or after approval.
+    // action (chat-only/mock only, #20), instead of failing right after
+    // creation or after approval.
     const department = store.state.departments.find((d) => d.id === employee.departmentId);
     const demoMode = isDemoMode(config);
     const { candidates, error: routingError } = department
       ? resolveCandidates(employee, department, task, store.state.models)
       : { candidates: [] as ModelConfig[], error: 'Department not found' };
     const toolCapable = candidates.filter(isToolCapable);
-    const realDraftCapable = candidates.filter((m) => isRealDraftCapable(config, m));
     if (demoMode) {
       task.error =
         'Heads-up: demo mode cannot perform outward actions, and its draft is pretend. After a real AI service with tools is connected, approving writes a real draft first for your approval.';
@@ -357,13 +339,8 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
       task.error = `Heads-up: ${routingError ?? 'No usable model'}. Fix the setup before this outward task can draft or execute.`;
     } else if (toolCapable.length === 0) {
       task.error = candidates.every((m) => m.adapter === 'mock')
-        ? `Heads-up: ${employee.name} only has Mock (demo), so this outward action cannot be executed yet and the draft will be pretend. Give the employee a CLI runtime (Claude Code or Grok Build), then approve \u2014 a real draft will be written first.`
-        : `Heads-up: ${employee.name} runs on a chat-only AI service with no tools, so this outward action cannot be executed yet. The draft will wait until the employee gets a CLI runtime (Claude Code or Grok Build).`;
-    } else if (realDraftCapable.length === 0) {
-      task.error =
-        `Heads-up: ${employee.name}'s only tool-capable runtime(s) (${blockedDraftNames(config, candidates)}) ` +
-        'have drafts blocked by default, because their draft tool restriction cannot be guaranteed, so this outward task cannot write a real draft yet. ' +
-        'Add the runtime to acknowledgeDraftRisk in config.local.json, or give the employee Claude Code, Codex, or OpenCode.';
+        ? `Heads-up: ${employee.name} only has Mock (demo), so this outward action cannot be executed yet and the draft will be pretend. Give the employee a CLI runtime (Claude Code or Codex), then approve \u2014 a real draft will be written first.`
+        : `Heads-up: ${employee.name} runs on a chat-only AI service with no tools, so this outward action cannot be executed yet. The draft will wait until the employee gets a CLI runtime (Claude Code or Codex).`;
     }
   }
   store.state.tasks.unshift(task);
@@ -660,7 +637,7 @@ function settleIncomplete(
  * claim, not proof: when the task's tier (or a limited brain)
  * requires it, the result must carry an Evidence section and a
  * reviewer employee must approve before the task finishes.
- * The executor is not involved in any of this decision-making — it
+ * server/ai is not involved in any of this decision-making — it
  * only executes the author/reviewer runs main queues, exactly like any
  * other dispatch, so budget caps, the queue, sessions, and cancel
  * all apply to verification rounds too.
@@ -1476,7 +1453,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
   // path into the execute phase (approval, approve-again, restart
   // recovery, legacy state), not just decideApproval.
   if (!isReviewRun(task) && task.outward && task.draftIsMock && (phase === 'execute' || !demoMode)) {
-    const realDraftCapable = demoMode ? [] : candidates.filter((m) => isRealDraftCapable(config, m));
+    const realDraftCapable = demoMode ? [] : candidates.filter(isReal);
     if (phase === 'execute' && realDraftCapable.length > 0) {
       task.phase = 'draft';
       phase = 'draft';
@@ -1493,11 +1470,8 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
       candidates = realDraftCapable;
     } else {
       task.phase = 'draft';
-      const blocked = blockedDraftNames(config, candidates);
       returnToApproval(
-        blocked
-          ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Add the runtime to acknowledgeDraftRisk in config.local.json, or give this employee Claude Code, Codex, or OpenCode, then approve again \u2014 a real draft will be written first for your approval.`
-          : `Demo mode: ${MOCK_DRAFT_WAITING}`,
+        `Demo mode: ${MOCK_DRAFT_WAITING}`,
         `"${task.title}" cannot execute a pretend demo draft yet; awaiting a fresh approval to write a real draft first`,
       );
       return;
@@ -1526,7 +1500,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
           ? realDraft
             ? 'This approved draft was written by a real AI, but only demo mode is available now, so nothing was sent. Your draft is preserved: reconnect your AI service, then approve again.'
             : `Demo mode: ${MOCK_DRAFT_WAITING}`
-          : `"${first?.name ?? 'This AI service'}" is a chat-only AI service with no tools, so it cannot actually send, comment, merge, or print. Nothing was performed. Give this employee a CLI runtime (Claude Code or Grok Build), then approve again.`,
+          : `"${first?.name ?? 'This AI service'}" is a chat-only AI service with no tools, so it cannot actually send, comment, merge, or print. Nothing was performed. Give this employee a CLI runtime (Claude Code or Codex), then approve again.`,
         `"${task.title}" cannot execute yet (no tool-capable runtime); draft preserved, awaiting a fresh approval`,
       );
       return;
@@ -1872,7 +1846,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
   }
 
   if (task.continuation?.stopRequested && !outwardExecute) {
-    // The boss cancelled mid-round (the executor stopped the agent, or an
+    // The boss cancelled mid-round (server/ai stopped the AI, or an
     // API/demo run failed after the stop flag): park honestly with
     // the partial result preserved, never plain "failed".
     const cont = task.continuation;
@@ -2372,9 +2346,7 @@ export function decideApproval(
       !task.draft ||
       !task.draftIsMock ||
       (!isDemoMode(config) &&
-        resolveCandidates(employee, department, task, store.state.models).candidates.some((m) =>
-          isRealDraftCapable(config, m),
-        ));
+        resolveCandidates(employee, department, task, store.state.models).candidates.some(isReal));
     if (willRun) {
       task.budgetReservation = reserveBudget(store.state, employee, department, {
         now: options.now,
@@ -2433,7 +2405,7 @@ export function decideApproval(
       task,
       store.state.models,
     );
-    const realDraftCapable = demoMode ? [] : candidates.filter((m) => isRealDraftCapable(config, m));
+    const realDraftCapable = demoMode ? [] : candidates.filter(isReal);
     task.phase = 'draft';
     if (realDraftCapable.length > 0) {
       task.status = 'queued';
@@ -2448,12 +2420,9 @@ export function decideApproval(
       return task;
     }
     task.status = 'awaiting_approval';
-    const blocked = blockedDraftNames(config, candidates);
-    const waitingError = blocked
-      ? `Nothing was sent. This draft is pretend (demo), and drafts are blocked by default for ${blocked}, so a real draft cannot be written yet. Add the runtime to acknowledgeDraftRisk in config.local.json, or give this employee Claude Code, Codex, or OpenCode, then approve again \u2014 a real draft will be written first for your approval.`
-      : routingError
-        ? `Nothing was sent. This draft is pretend (demo), so it will never be executed as written. Fix the setup first (${routingError}), then approve again \u2014 a real draft will be written first for your approval.`
-        : `Demo mode: ${MOCK_DRAFT_WAITING}`;
+    const waitingError = routingError
+      ? `Nothing was sent. This draft is pretend (demo), so it will never be executed as written. Fix the setup first (${routingError}), then approve again \u2014 a real draft will be written first for your approval.`
+      : `Demo mode: ${MOCK_DRAFT_WAITING}`;
     if (employee && employee.currentTaskId === null) employee.status = 'waiting';
     // Nothing could be done with this approval, so it is not spent:
     // the same approval stays pending instead of recording an

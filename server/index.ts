@@ -32,7 +32,8 @@ import {
 } from './dispatch.js';
 import { startScheduler } from './scheduler.js';
 import { DEVICE_SESSION_MAX_AGE_SECONDS, Pairing } from './pairing.js';
-import { ai, anyOwl, paseo, runsOnAnyOwl } from './ai/index.js';
+import { ai, anyOwl, runsOnAnyOwl } from './ai/index.js';
+import { stopOldExecutor } from './oldExecutor.js';
 import { moveWorkFolders } from './workFolders.js';
 import { Notifications } from './notifications.js';
 import {
@@ -343,9 +344,8 @@ function isMasterOnlyRoute(method: string, pathname: string, deviceId: string): 
   // Changing which web address may reach the office is a sign-in
   // change: master key on this computer only, never a paired phone.
   if (pathname === '/api/office-address' && method !== 'GET') return true;
-  // Restarting/stopping the AI executor is the owner's call on this
-  // computer: master-only. Reading its status is everyday.
-  if (pathname.startsWith('/api/executor') && method !== 'GET') return true;
+  // Which AI works here, and with which rights, is the owner's call on
+  // this computer: master-only. Reading how things stand is everyday.
   if (pathname.startsWith('/api/anyowl') && method !== 'GET') return true;
   // AI architect: a paired device may ask for a plan and read the
   // preview, but restructuring the company (apply) or undoing a
@@ -776,79 +776,6 @@ app.post('/api/anyowl/disconnect', async () => {
   return status;
 });
 
-// Executor: the bundled Paseo daemon, for the signed-in AIs that
-// AnyOwl has no way for yet. It is started only when an employee has
-// one of those. Supervised by main on loopback; relay (remote
-// pairing) is off unless the owner switches it on. Status never
-// carries the daemon password; every non-GET executor route —
-// restart, relay toggle, pairing offer — is master-only (see
-// isMasterOnlyRoute).
-/** Does any employee have an AI that only Paseo can run? */
-function needsPaseo(): boolean {
-  const used = new Set(
-    store.state.employees.flatMap((e) => [e.defaultModelId, ...(e.fallbackModelIds ?? [])]),
-  );
-  return ai.needsPaseo(store.state.models.filter((m) => used.has(m.id)).map((m) => m.adapter));
-}
-function publicExecutorStatus(): Record<string, unknown> {
-  // Paired devices may read status; the daemon home path, port, and
-  // pid stay on this computer (they help nobody on a phone).
-  const { home: _home, port: _port, pid: _pid, ...rest } = paseo.status();
-  return { ...rest, needed: needsPaseo() };
-}
-app.get('/api/executor', async () => publicExecutorStatus());
-
-app.post('/api/executor/restart', async () => {
-  const status = await paseo.restart();
-  store.audit('executor.restarted', `Paseo executor restarted (state: ${status.state})`);
-  store.save();
-  return { ok: status.state === 'running', ...publicExecutorStatus() };
-});
-
-app.post('/api/executor/start', async () => {
-  const status = await paseo.start();
-  store.audit('executor.started', `Paseo executor start requested (state: ${status.state})`);
-  store.save();
-  return { ok: status.state === 'running', ...publicExecutorStatus() };
-});
-
-app.post('/api/executor/stop', async () => {
-  await paseo.stop();
-  store.audit('executor.stopped', 'Paseo executor stopped by the boss; AI work will wait');
-  store.save();
-  return { ok: true, ...publicExecutorStatus() };
-});
-
-app.post('/api/executor/relay', async (req, reply) => {
-  const body = (req.body ?? {}) as Record<string, unknown>;
-  if (typeof body.enabled !== 'boolean') {
-    return reply.code(400).send({ error: 'Send { "enabled": true } or { "enabled": false }.' });
-  }
-  try {
-    const status = await paseo.setRelayEnabled(body.enabled);
-    store.audit(
-      body.enabled ? 'executor.relay.enabled' : 'executor.relay.disabled',
-      body.enabled
-        ? 'Paseo relay switched ON by the boss: paired devices get full control of this computer\u2019s AI'
-        : 'Paseo relay switched OFF by the boss: remote pairing revoked',
-    );
-    store.save();
-    return { ok: true, ...publicExecutorStatus(), relayEnabled: status.relayEnabled };
-  } catch (err) {
-    return reply.code(502).send({ error: err instanceof Error ? err.message : 'Relay switch failed.' });
-  }
-});
-
-app.post('/api/executor/pairing', async (_req, reply) => {
-  try {
-    // The offer URL is a credential: returned to the master screen
-    // only, never audited or logged.
-    return await paseo.pairingOffer();
-  } catch (err) {
-    return reply.code(502).send({ error: err instanceof Error ? err.message : 'No pairing code available.' });
-  }
-});
-
 // The browser gets active work plus the newest slice of history and
 // honest totals (publicState); the full history stays in the saved
 // file and is reachable through GET /api/tasks search/paging.
@@ -1160,7 +1087,7 @@ function architectBrains() {
         : model.id === SETUP_MODEL_ID
           ? Boolean(config.setup && config.setup.provider !== 'demo')
           : !SEED_BRAIN_IDS.has(model.id);
-      const draftPlan = resolveDraftPlan(config, model);
+      const draftPlan = resolveDraftPlan(model);
       return {
         id: model.id,
         name: model.name,
@@ -3185,10 +3112,10 @@ if (existsSync(distDir)) {
 }
 
 const schedulerTimer = startScheduler(store, config);
-// Both in the background: the office must open even if one of them is
-// slow or broken (its status says so, and tasks fail plainly).
+// In the background: the office must open even if AnyOwl is slow or
+// broken (its status says so, and tasks fail plainly).
 void anyOwl.start().catch(() => undefined);
-if (needsPaseo()) void paseo.start().catch(() => undefined);
+void stopOldExecutor(config.dataDir);
 await app.listen({ host: '127.0.0.1', port: config.port });
 console.log(
   config.token

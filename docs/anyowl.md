@@ -8,10 +8,20 @@ your computer that lets apps use the AI you already have. It is your
 program, not a part of Agent Quarter. You decide there what the
 office may do, and you can change that or stop it at any time.
 
-Demo and API-key brains need no AnyOwl. Grok Build, Antigravity,
-Gemini CLI, GitHub Copilot, Muse Code and OpenCode still run through
-the bundled [Paseo](paseo.md), because AnyOwl has no full way for
-them yet.
+Demo and API-key brains need no AnyOwl.
+
+## Other subscriptions
+
+Grok Build (formerly Cursor), Antigravity, Gemini CLI, GitHub
+Copilot, Muse Code and OpenCode are not available for now, because
+AnyOwl cannot run them yet. Version 0.4 ran them through a program
+of its own that is no longer a part of Agent Quarter.
+
+An employee who has one of them keeps every setting, all history and
+all files. Their tasks stop and say why. No other AI takes over by
+itself, also not one from the fallback list, and confidential work
+goes nowhere else. To go on now, choose another AI for the employee.
+When AnyOwl can run theirs, they go on where they are.
 
 ## Connect once
 
@@ -73,6 +83,9 @@ folders** in the AI service tab.
   and goes on working there.
 - Each employee's conversation is kept by AnyOwl for 60 days after
   its last use. After that, the employee starts a new one.
+- If you come from version 0.4, a folder `paseo` in the data folder
+  holds the conversations of that time. Nothing uses it any more; you
+  may delete it.
 
 To end it, press **Disconnect** in the AI service tab, or remove
 Agent Quarter on the AnyOwl page.

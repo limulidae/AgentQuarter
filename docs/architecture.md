@@ -54,22 +54,22 @@ A custom base URL can override any of them (e.g. a company-internal endpoint).
 
 The office never starts a subscription's program for a task itself.
 Everything it asks of a signed-in AI goes through one module,
-`server/ai`, which has two ways behind it:
+`server/ai`, to [AnyOwl](anyowl.md): the person's own program, which
+they install and allow once. The person decides on AnyOwl's page what
+an AI may do. The office reaches it at `127.0.0.1`, with a proof that
+it is the person's AnyOwl and one token.
 
-|                               | [AnyOwl](anyowl.md)                                                    | [Paseo](paseo.md)                                                         |
-| ----------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Runs                          | Claude Code, Codex                                                     | Grok Build, Antigravity, Gemini CLI, GitHub Copilot, OpenCode, Muse Code  |
-| Is                            | The person's own program, installed and allowed once                   | Bundled, supervised by the office, started only when one of these is used |
-| Who decides what an AI may do | The person, on AnyOwl's page                                           | The office's draft policy and each program's own modes                    |
-| Reached at                    | `127.0.0.1`, with a proof that it is the person's AnyOwl and one token | `127.0.0.1` on a free port, with a generated password                     |
+Which AIs AnyOwl can run for the office stands in one list,
+`ANYOWL_AI` in `shared/anyowl.ts`. An AI that is known but not in it
+is refused plainly, and everything that belongs to it is kept. Adding
+its line brings it back.
 
 The office keeps all policy: approvals, round caps, task tiers,
 verification rules, reviewers and budget caps. Demo and API-key
 brains stay in the main program, because they need no sign-in.
 
 From elsewhere, you use the office itself (pair a phone, or your own
-tunnel). AnyOwl is never reachable from outside. For the AIs that run
-through Paseo, its relay can be switched on; see [paseo.md](paseo.md).
+tunnel). AnyOwl is never reachable from outside.
 
 ## Architecture
 
@@ -82,7 +82,7 @@ server/
   adapters.ts       Prompts and brain dispatch: mock/API here, signed-in AI through ai/
   ai/index.ts       The one place that knows what runs a signed-in AI
   ai/anyowl.ts      AnyOwl: connecting, questions, stopping, conversations
-  ai/paseo.ts       The bundled Paseo daemon, for the AIs that AnyOwl has no way for yet
+  oldExecutor.ts    Ends the background program that version 0.4 may have left running
   workFolders.ts    Moves the employees' folders out of the data folder
   scheduler.ts      Cron routines
   store.ts          JSON file store (data/state.json)
@@ -110,7 +110,6 @@ npm run build
 
 - Storage is a JSON file — fine for one person on one machine. Concurrent multi-user editing and large task history need SQLite (the `store.ts` interface is isolated; roadmap uses `node:sqlite`, no native dependencies).
 - Subscription brains keep one continuing conversation per employee, but there is no token-by-token streaming view in the office; employee status is idle / working / waiting / error.
-- For the AIs that run through Paseo, draft restrictions are best-effort (each program's plan/read-only mode + tool policy), not a sandbox — see [paseo.md](paseo.md).
 - No login system — security relies on localhost binding, the Origin/Host guard, and the optional token. Do not expose the port to your LAN or the public internet. See [SECURITY.md](../SECURITY.md) for supported versions and how to report a vulnerability privately.
 - Each floor renders at most 8 department pods in 3D; additional departments appear in the cards below and in the org chart.
 - Routines are scheduled patrols, not webhook-triggered.
