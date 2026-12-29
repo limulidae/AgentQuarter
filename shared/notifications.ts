@@ -8,7 +8,13 @@
  * (one owner, several screens).
  */
 export type NotificationKind =
-  'task_done' | 'task_approval' | 'task_error' | 'task_needs_verification' | 'task_needs_attention';
+  | 'task_done'
+  | 'task_approval'
+  | 'task_error'
+  | 'task_needs_verification'
+  | 'task_needs_attention'
+  /** The AI waits until the person allows something in AnyOwl. */
+  | 'task_waiting';
 
 export interface AppNotification {
   id: string;

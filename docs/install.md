@@ -160,7 +160,10 @@ Your company, settings, and keys are **not** in the app folder. They
 live in your user data folder — Windows `%APPDATA%\AgentQuarter`,
 Mac `~/Library/Application Support/AgentQuarter`, Linux
 `~/.local/share/agent-quarter` — with logs in its `logs` folder and
-backups in its `backups` folder. **Upgrading is just replacing the
+backups in its `backups` folder. What your employees write is in
+`Agent Quarter Files` in your home folder, unless you gave them a
+folder of their own; from 0.4.1 or older, the first start moves it
+there. **Upgrading is just replacing the
 app folder** with the newer download and double-clicking again:
 people, departments, routines, connected services, and keys carry
 over automatically. If a data format ever changes, the first launch

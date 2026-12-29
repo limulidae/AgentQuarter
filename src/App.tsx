@@ -45,6 +45,7 @@ import {
   type AuditPage,
   fetchExport,
   getJson,
+  openAnyOwl,
   fetchScheduleInfo,
   fetchSetupStatus,
   type ScheduleInfo,
@@ -526,7 +527,9 @@ export default function App() {
                 {live ? t.liveConnected : t.liveDisconnected}
               </span>
               <NotificationCenter
-                refreshKey={state.tasks.map((task) => `${task.id}:${task.status}`).join('|')}
+                refreshKey={state.tasks
+                  .map((task) => `${task.id}:${task.status}:${task.waitingFor === undefined ? '' : 'waits'}`)
+                  .join('|')}
                 onOpenTask={(taskId) => firePanelAction('focus-task', taskId)}
                 onOpenApprovals={() => setTab('approvals')}
                 onOpenDevices={() => setDevicesOpen(true)}
@@ -2971,6 +2974,7 @@ function TasksPanel({
             task={detail}
             modelName={modelName}
             onChanged={onChanged}
+            paired={paired}
             onOpenTask={(id) => {
               setDetailId(id);
               fetchTask(id)
@@ -3014,9 +3018,12 @@ function TaskDetail({
   modelName,
   onChanged,
   onOpenTask,
+  paired,
 }: {
   state: OfficeState;
   task: Task;
+  /** Only the computer of the office can open AnyOwl. */
+  paired: boolean;
   modelName: (id: string | null) => string;
   onChanged: () => Promise<void>;
   /** #68: open the freshly redispatched task in this drawer. */
@@ -3116,7 +3123,22 @@ function TaskDetail({
         {task.source === 'routine' ? ` · ${t.routineDispatch}` : ''}
         {task.confidential ? ` · ${t.confidentialTag}` : ''}
         {task.resultIsMock || task.draftIsMock ? ` · ${t.mockTag}` : ''}
+        {task.ranAs ? ` · ${t.taskRanAs(task.ranAs)}` : ''}
       </p>
+      {task.status === 'running' && task.waitingFor !== undefined && (
+        <div className="owl-waits" role="status">
+          <Icon name="hand" size={18} />
+          <span>
+            <strong>{t.taskWaits}</strong>
+            {task.waitingFor && <code>{task.waitingFor}</code>}
+          </span>
+          {!paired && (
+            <button type="button" className="primary small" onClick={() => void act(() => openAnyOwl())}>
+              {t.owlOpen}
+            </button>
+          )}
+        </div>
+      )}
       {verificationLine(t, task) && (
         <p className="task-card-meta verification-line">
           <Icon name="check" size={13} /> {verificationLine(t, task)}
@@ -4116,6 +4138,7 @@ function ApprovalsPanel({
             task={detail}
             modelName={modelName}
             onChanged={onChanged}
+            paired={paired}
             onOpenTask={(id) => setDetailId(id)}
           />
         </Drawer>
@@ -5152,6 +5175,12 @@ function SettingsPanel({
           />
         </Drawer>
       )}
+      <p className="hint about-line">
+        {t.aboutLine}{' '}
+        <a href="https://github.com/limulidae/AgentQuarter" target="_blank" rel="noreferrer">
+          {t.aboutSource}
+        </a>
+      </p>
     </main>
   );
 }

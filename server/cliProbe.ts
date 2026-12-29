@@ -8,12 +8,11 @@ import { delimiter, join } from 'node:path';
 /**
  * In-main CLI probe runner, salvaged from the retired quarterd runner.
  *
- * Subscription brains themselves run through the bundled Paseo daemon
- * (server/paseoExecutor.ts — the sole Paseo importer). What stays here
+ * Subscription brains themselves run through server/ai. What stays here
  * is the small, bounded machinery main still needs directly:
  * version/account/model probes for service detection (known CLIs only,
  * never a prompt, so no quota is spent), the secret-stripped child
- * environment those probes (and the Paseo daemon) inherit, and the
+ * environment those probes (and the programs of server/ai) inherit, and the
  * process-tree kill path. runCli/buildCommand remain for the probe
  * tests and template validation; no production path sends a task
  * prompt through them anymore.
@@ -93,14 +92,18 @@ export interface RunResult {
   /** Set only on unambiguous auth/quota evidence; see FailureKind. */
   failureKind?: FailureKind;
   /**
-   * True when the CLI process actually started and exited (any code).
+   * False only when it is certain that nothing ran, so an approved
+   * outward action was not attempted. True when the CLI process
+   * actually started and exited (any code).
    * Session bookkeeping uses it: a Claude conversation handed
    * --session-id exists once the program ran, even if the task then
    * failed, so the next task must --resume it, not re-create it.
    * False/absent when the program never started (not installed…).
    */
   spawned?: boolean;
-  /** Per-employee session outcome, set by the Paseo execution path. */
+  /** What answered, as people call it: "Claude · Opus 5.6". */
+  ranAs?: string;
+  /** The employee's conversation after the run (server/ai). */
   session?: import('../shared/session.js').SessionOutcome;
 }
 

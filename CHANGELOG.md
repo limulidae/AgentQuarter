@@ -6,8 +6,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A link to the source code at the end of the Organization settings,
+  as the AGPL asks.
+
 ### Changed
 
+- **Claude Code and Codex now work through AnyOwl**, your own
+  program that lets apps use the AI you already have. You connect
+  it once in the AI service tab and decide there what employees may
+  do: which folders, whether each command asks you first, the web,
+  and how much a day. Before, approved and ordinary work ran without
+  asking. Drafts can only read, files that hold keys stay unread,
+  and confidential work goes to the AI you chose or to none. See
+  [docs/anyowl.md](docs/anyowl.md). The other subscriptions still
+  run through the bundled Paseo, which now starts only when an
+  employee uses one of them.
+- **Employees' own folders moved** from the data folder to
+  `Agent Quarter Files` in your home folder. The first start moves
+  them, and the folder settings follow.
+- **A task shows which AI and model answered it**, and says when it
+  waits until you allow something. The bell rings then too.
+- **An approval is no longer spent when nothing ran.** If the AI
+  could not be reached at all, the draft goes back to be approved.
+- Employees with Claude Code or Codex begin a new conversation once.
 - **The license is now AGPL-3.0-only** (it was MIT). Anyone can
   still read, run, and change Agent Quarter; whoever offers a
   changed version to others over a network must offer them its

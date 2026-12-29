@@ -49,21 +49,24 @@ Anthropic 與 Gemini 走它們的 OpenAI 相容 endpoint
 OpenAI 用 `https://api.openai.com/v1`，OpenRouter 用 `https://openrouter.ai/api/v1`。
 任何一家都可以用自訂 base URL 覆寫（例如公司內部 endpoint）。
 
-## 主程式與 Paseo 執行器：分工
+## 誰來執行 AI
 
-Agent Quarter 是一個程式，監督一個內建的背景 daemon：
-[Paseo](paseo.zh-TW.md)（版本固定、home 隔離在資料目錄下、只綁
-loopback）。
+辦公室自己從不為任務啟動訂閱的程式。它對已登入的 AI 的所有要求，都走
+同一個模組 `server/ai`，後面有兩條路：
 
-|                            | 主程式（辦公室）                                                                                                             | 內建 Paseo daemon（執行器）                                                                                          |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| 負責                       | UI/server、組織圖、任務、批准、主動巡邏、AI 建築師、通知，以及所有政策（輪數上限、任務分級、驗證規則、審查者指派、預算上限） | 執行訂閱程式、每位員工的 agent session、取消、timeout、草稿工具限制（盡力而為——見 [paseo.zh-TW.md](paseo.zh-TW.md)） |
-| 何時跑                     | 你打開辦公室時                                                                                                               | 在背景跑，由主程式監督；關掉瀏覽器分頁也不會停                                                                       |
-| 會自己 spawn 訂閱 CLI 嗎？ | **不會**直接 spawn——透過執行器（`server/paseoExecutor.ts`，唯一 import `@getpaseo/*` 的地方）                                | 會，經它的 provider，環境清除秘密                                                                                    |
+|                    | [AnyOwl](anyowl.zh-TW.md)                            | [Paseo](paseo.zh-TW.md)                                                  |
+| ------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------ |
+| 執行               | Claude Code、Codex                                   | Grok Build、Antigravity、Gemini CLI、GitHub Copilot、OpenCode、Muse Code |
+| 是什麼             | 使用者自己的程式，安裝後允許一次                     | 內建，由辦公室監督，用到這些 AI 時才啟動                                 |
+| 誰決定 AI 能做什麼 | 使用者，在 AnyOwl 的頁面                             | 辦公室的草稿政策和各程式自己的模式                                       |
+| 怎麼連             | `127.0.0.1`，先證明是使用者的 AnyOwl，再用一個 token | `127.0.0.1` 的空閒 port，密碼自動產生                                    |
 
-Mock/demo 和 API key 的腦留在主程式（不需要 host 登入）。其他所有執行——本機任務、建築師規劃——都走執行器同一條路徑。裝置抽屜顯示執行器的白話狀態（執行中、版本、重新啟動）與 relay 配對控制；它停了，這台電腦的 AI 工作就會等，並且明說。
+所有政策都留在辦公室：批准、輪數上限、任務分級、驗證規則、審查者和
+預算上限。Demo 和 API key 的大腦留在主程式，因為不需要登入。
 
-遠端使用是 Paseo relay 配對，預設關閉、限主鑰匙開啟：配對的裝置取得這台電腦 AI 的完整控制權，關閉 relay 即撤銷。已經沒有遠端主機大腦。見 [docs/paseo.zh-TW.md](paseo.zh-TW.md)。
+人在外面時，用的是辦公室本身（配對手機，或你自己的通道）。AnyOwl 永遠
+不會對外開放。走 Paseo 的 AI 可以另外開啟它的 relay，見
+[paseo.zh-TW.md](paseo.zh-TW.md)。
 
 ## 架構
 
@@ -73,8 +76,11 @@ server/
   index.ts          Fastify API（只綁 127.0.0.1）+ 靜態前端
   dispatch.ts       派工、批准、fallback、狀態更新
   routing.ts        model 路由與政策（允許清單/機密/部門限制）
-  adapters.ts       腦的派工：mock/API 在主程式、訂閱 CLI 經執行器
-  paseoExecutor.ts  監督內建 Paseo daemon；provider 對應、草稿政策、session、relay
+  adapters.ts       提示詞與腦的派工：mock/API 在這裡、已登入的 AI 經 ai/
+  ai/index.ts       唯一知道誰在執行已登入 AI 的地方
+  ai/anyowl.ts      AnyOwl：連線、提問、停止、對話
+  ai/paseo.ts       內建 Paseo daemon，給 AnyOwl 還不支援的 AI
+  workFolders.ts    把員工的資料夾搬出資料目錄
   scheduler.ts      cron routines
   store.ts          JSON 檔案儲存（data/state.json）
   seed.ts           種子公司（3 層樓、9 部門、20 員工）
@@ -84,7 +90,7 @@ server/
 src/
   App.tsx           辦公室/組織圖/任務/巡邏/批准/Model/組織設定
   Office3D.tsx      Three.js 3D 辦公室（樓層切換、部門 pod、員工狀態）
-tests/              單元 + 端到端測試（含執行器政策與真 daemon smoke）
+tests/              單元 + 端到端測試（anyowl-real.mjs 用真的 AnyOwl 和 AI 程式）
 ```
 
 前端經 WebSocket 接收即時狀態，僅斷線時 15 秒輪詢。
@@ -100,7 +106,7 @@ npm run build
 ## MVP 限制（誠實版）
 
 - 儲存是 JSON 檔案，單機單人夠用；多人同時編輯、大量歷史任務需要換 SQLite（`store.ts` 介面已隔離，roadmap 用 `node:sqlite`，不加原生依賴）。
-- CLI adapter 是「一次派工、等結果」，不是常駐 session；員工狀態是 idle/working/waiting/error，沒有逐字串流畫面。
+- 訂閱大腦每位員工有一個延續的對話，但辦公室沒有逐字串流畫面；員工狀態是 idle/working/waiting/error。
 - 沒有登入系統，靠 localhost 綁定、Origin/Host 檢查與可選 token；不要把 port 暴露到區網或公開網路。支援版本與私下回報漏洞的方式見 [SECURITY.md](../SECURITY.md)。
 - 每層 3D 最多畫 8 個部門 pod，更多部門在下方卡片與組織圖看。
 - Routines 是定時巡邏，不是 webhook 即時觸發。
@@ -111,4 +117,4 @@ npm run build
 - 員工常駐 session 與跨部門交接（任務自動轉派）
 - 預算/額度追蹤、部門政策編輯 UI（runtime 允許清單）
 - 桌面 App 打包（免裝 Node）
-- 託管雲端辦公室（目前辦公室是自架；遠端使用 AI 是 Paseo relay 配對——見 [docs/paseo.zh-TW.md](paseo.zh-TW.md)）；公開服務用的 mTLS 強化
+- 託管雲端辦公室（目前辦公室是自架）；公開服務用的 mTLS 強化

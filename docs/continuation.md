@@ -8,18 +8,18 @@ returned was the end of the task — complete or not.
 Now every employee reports whether the whole task is actually
 finished, and unfinished work automatically continues.
 
-## Architecture boundary: policy in main, execution in Paseo
+## Architecture boundary: policy in main, execution in `server/ai`
 
-|            | Main program (the office)                                                                                                                         | Bundled Paseo daemon (the executor)                                                         |
+|            | Main program (the office)                                                                                                                         | AnyOwl or Paseo, through `server/ai`                                                        |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | Owns       | Policy: max rounds (per task / tier / company default), task tiering, verification rules, reviewer assignment, budget caps, approvals, task state | Mechanics: running the subscription programs, per-employee agent sessions, cancel, timeouts |
-| Per round  | Sends the round to the executor; reserves budget before queueing; parses `AQ_STATUS`; decides next round / approval / verification hold           | Runs the agent, returns its output; stops the agent on cancel                               |
+| Per round  | Sends the round out; reserves budget before queueing; parses `AQ_STATUS`; decides next round / approval / verification hold                       | Runs the agent, returns its output; stops the agent on cancel                               |
 | Completion | Decides whether a `complete` claim is trusted (evidence/reviewer gate)                                                                            | Never decides — output is a claim report, not proof                                         |
 
 API-key and demo brains run in main (no host sign-in), so main parses
 their markers with the same shared parser (`shared/continuation.ts`)
 and applies the same policy. Subscription brains run through the
-executor; main parses their markers the same way.
+`server/ai`; main parses their markers the same way.
 
 ## The AQ_STATUS marker
 
@@ -59,8 +59,8 @@ Rules applied when reading it (`parseContinuation` in
 When a round reports `incomplete`, the same task is re-dispatched to
 the same employee for the next round:
 
-- Same dispatch path as any task (queue, routing, budget, executor),
-  so a subscription employee's Paseo agent continues the same
+- Same dispatch path as any task (queue, routing, budget),
+  so a subscription employee continues the same
   conversation (see [cli-sessions.md](cli-sessions.md)).
   One-shot brains (API-key, demo) get
   a context summary in the prompt instead: round x/y, the stated

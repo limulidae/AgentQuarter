@@ -55,29 +55,11 @@ test('draft plan: mock/openai-compatible have no tools', () => {
 });
 
 test('draft plan: claude/codex/opencode restricted; mode-required adapters checked at run time', () => {
-  const claude = resolveDraftPlan(baseConfig, modelOf('claude-code'));
-  assert.equal(claude.kind, 'restricted');
-  if (claude.kind === 'restricted') {
-    assert.equal(claude.policy.modeId, 'plan');
-    assert.equal(claude.policy.toolPolicy.unmatched, 'deny');
-    assert.deepEqual(
-      claude.policy.toolPolicy.preapproved.map((t) => t.name),
-      ['Read', 'Grep', 'Glob'],
-    );
-    const denied = claude.policy.options?.disallowedTools as string[];
-    for (const tool of ['Edit', 'Write', 'Bash', 'WebFetch', 'WebSearch']) {
-      assert.ok(denied.includes(tool), `${tool} disallowed`);
-    }
+  // What a draft may really do is tested where it is held: for AnyOwl
+  // in anyowl.test.ts, for Paseo in paseo-executor.test.ts.
+  for (const kind of ['claude-code', 'codex', 'opencode'] as const) {
+    assert.equal(resolveDraftPlan(baseConfig, modelOf(kind)).kind, 'restricted', kind);
   }
-  const codex = resolveDraftPlan(baseConfig, modelOf('codex'));
-  assert.equal(codex.kind, 'restricted');
-  if (codex.kind === 'restricted') {
-    assert.equal(codex.policy.options?.sandbox_mode, 'read-only');
-    assert.equal(codex.policy.options?.web_search, 'disabled');
-  }
-  const opencode = resolveDraftPlan(baseConfig, modelOf('opencode'));
-  assert.equal(opencode.kind, 'restricted');
-  if (opencode.kind === 'restricted') assert.equal(opencode.policy.modeId, 'plan');
   // Antigravity/gemini/cursor(grok): restricted only when the
   // provider lists a plan/strict mode — enforced in the executor.
   for (const kind of ['antigravity', 'gemini', 'cursor'] as const) {
@@ -99,15 +81,8 @@ test('buildCommand preserves $ patterns and literal placeholders in the prompt v
   assert.deepEqual(r.args, ['-p', draft, '--model', 'gpt-x']);
 });
 
-test('claude draft policy has read-only tools, no write/outward tools', async () => {
+test('execute report: only an explicit performed:true counts', async () => {
   const { parseExecuteReport } = await import('../server/adapters.js');
-  const plan = resolveDraftPlan(baseConfig, modelOf('claude-code'));
-  assert.equal(plan.kind, 'restricted');
-  if (plan.kind === 'restricted') {
-    const allowed = plan.policy.toolPolicy.preapproved.map((t) => t.name);
-    assert.ok(!allowed.includes('Edit') && !allowed.includes('Write') && !allowed.includes('WebFetch'));
-    assert.ok(!allowed.includes('Bash'));
-  }
   assert.deepEqual(parseExecuteReport('done\nAQ_RESULT: {"performed": true, "evidence": "https://x/1"}'), {
     performed: true,
     evidence: 'https://x/1',

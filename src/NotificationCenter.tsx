@@ -51,6 +51,8 @@ function headline(t: Messages, n: AppNotification): string {
       return t.notifNeedsVerification(n.taskTitle);
     case 'task_needs_attention':
       return t.notifNeedsAttention(n.taskTitle);
+    case 'task_waiting':
+      return t.notifWaiting(n.taskTitle);
   }
 }
 

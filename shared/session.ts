@@ -2,17 +2,16 @@ import type { AdapterKind, CliSessionRecord, Employee, EmployeeSessionState, Mod
 
 /**
  * Per-employee agent session continuity: one employee = one continuing
- * Paseo agent per slot (ordinary / confidential), resumed by agent id
- * through the bundled Paseo daemon (server/paseoExecutor.ts). Every
- * subscription-CLI adapter gets a session this way — Paseo owns the
- * provider conversation, so AQ no longer needs per-CLI resume flags.
+ * conversation per slot (ordinary / confidential), kept by whatever
+ * runs the AI (server/ai) and resumed by its id. Every
+ * subscription-CLI adapter gets a session this way.
  * Demo (mock) and API-key (openai-compatible) brains run in main and
  * have no agent to resume: one-shot, labeled as such.
  *
  * Division of labour: main owns the per-employee record (stored in
  * the office state file, bound to brain + department + workspace);
- * the executor creates/resumes/deletes the Paseo agent and reports
- * the outcome back. Pre-Paseo session ids (Claude UUIDs, Cursor chat
+ * server/ai begins, continues and deletes the conversation and reports
+ * the outcome back. Pre-0.4.0 session ids (Claude UUIDs, Cursor chat
  * ids) are invalid here and are cleared by state migration.
  */
 
@@ -35,16 +34,16 @@ export function sessionSupported(adapter: AdapterKind): boolean {
 /** What main asks the executor to run with. */
 export interface SessionDescriptor {
   adapter: AdapterKind;
-  /** Existing Paseo agent id, or null when a fresh agent is needed. */
+  /** Id of the existing conversation, or null when a new one is needed. */
   sessionId: string | null;
-  /** True when the agent already exists in Paseo. */
+  /** True when the conversation already exists. */
   established: boolean;
 }
 
 /** What the executor reports back after the run. */
 export interface SessionOutcome {
   status: 'active' | 'unsupported' | 'none';
-  /** Paseo agent id in use after the run. */
+  /** Id of the conversation after the run. */
   sessionId?: string;
   established?: boolean;
   /** Plain reason when status is 'unsupported'. */

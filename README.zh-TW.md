@@ -81,8 +81,9 @@ sudo apt update && sudo apt install agent-quarter
 
 - [安裝與升級](docs/install.zh-TW.md)——安裝包、資料位置、手機配對
 - [使用你的辦公室](docs/guide.zh-TW.md)——組織圖、model、巡邏、核准、交接、AI 建築師
-- [架構與開發](docs/architecture.zh-TW.md)——主程式 + Paseo executor、測試、誠實的限制
-- [Paseo 執行器](docs/paseo.zh-TW.md)——訂閱怎麼跑、草稿限制、relay 配對、升級遷移
+- [架構與開發](docs/architecture.zh-TW.md)——怎麼做的、測試、誠實的限制
+- [AnyOwl](docs/anyowl.zh-TW.md)——你的 Claude 和 Codex 怎麼在這裡工作、你允許什麼
+- [Paseo](docs/paseo.zh-TW.md)——其他訂閱怎麼跑
 - [驗證](docs/verification.md) · [續做迴圈](docs/continuation.md)
 - [貢獻指南](CONTRIBUTING.md) · [安全性](SECURITY.md)
 

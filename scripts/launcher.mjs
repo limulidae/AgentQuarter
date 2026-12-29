@@ -56,6 +56,14 @@ function defaultDataDir() {
 }
 
 const dataDir = defaultDataDir();
+// The employees' own folders are an ordinary folder of the person, not
+// a part of the data folder: AIs work in them, and the data folder
+// holds the office's records and its access token.
+const workDir = process.env.AQ_WORK_DIR
+  ? resolve(process.env.AQ_WORK_DIR)
+  : process.env.AQ_DATA_DIR
+    ? join(dataDir, 'workspaces')
+    : join(homedir(), 'Agent Quarter Files');
 const configPath = process.env.AQ_CONFIG_PATH
   ? resolve(process.env.AQ_CONFIG_PATH)
   : join(dataDir, 'config.local.json');
@@ -109,7 +117,7 @@ async function confirmSiblingAdoption(legacyRoot) {
 // session token and paired-device sessions belong to the old install
 // (whoever planted the folder would know them), and quarterd.json is
 // a stale daemon discovery file. Fresh ones are created on start.
-const ADOPTION_EXCLUDED = new Set(['.session-token', 'devices.json', 'quarterd.json']);
+const ADOPTION_EXCLUDED = new Set(['.session-token', 'devices.json', 'quarterd.json', 'anyowl-token']);
 
 async function prepareDataDir() {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -321,6 +329,7 @@ async function main() {
       PORT: String(port),
       AQ_DATA_DIR: dataDir,
       AQ_CONFIG_PATH: configPath,
+      AQ_WORK_DIR: workDir,
       ...(appVersion ? { AQ_APP_VERSION: appVersion } : {}),
     },
     stdio: ['ignore', 'pipe', 'pipe'],

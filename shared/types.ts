@@ -32,9 +32,8 @@ export interface Department {
 export type EmployeeStatus = 'idle' | 'working' | 'waiting' | 'error';
 
 /**
- * One employee's continuing agent conversation ("one employee = one
- * Paseo agent" per slot; see server/paseoExecutor.ts). The id is a
- * credential of
+ * One employee's continuing conversation with an AI, one per slot
+ * (kept by AnyOwl or Paseo; see server/ai). The id is a credential of
  * sorts — anyone local who knows it could resume that conversation —
  * so it lives only in the saved state file on this computer: it is
  * stripped from the browser push, config export/import, and the AI
@@ -56,9 +55,9 @@ export interface CliSessionRecord {
   departmentId: string;
   /** Working directory the CLI session was created in. */
   cwd: string;
-  /** Paseo agent id; '' only on an unsupported marker (below). */
+  /** Id of the conversation; '' only on an unsupported marker (below). */
   sessionId: string;
-  /** True once the agent has actually been created in Paseo. */
+  /** True once the conversation has actually begun. */
   established: boolean;
   /**
    * Set when the executor found this setup cannot carry a session:
@@ -111,11 +110,11 @@ export interface Employee {
    */
   dailyTaskCap?: number;
   /**
-   * Continuing agent sessions (Paseo agent ids), one ordinary + one
+   * Continuing conversations (their ids), one ordinary + one
    * confidential, so the employee remembers earlier tasks. Absent
    * until the first CLI-brain run, and absent in older state files
-   * (pre-Paseo session ids are cleared by migration — they name
-   * conversations the new executor cannot resume).
+   * (ids from before 0.4.0 are cleared by migration — they name
+   * conversations that cannot be resumed).
    */
   cliSessions?: { normal?: CliSessionRecord; confidential?: CliSessionRecord };
   /**
@@ -304,6 +303,14 @@ export interface Task {
   draftModelUsedId: string | null;
   /** True when the draft came from the mock adapter (never presented as real). */
   draftIsMock: boolean;
+  /**
+   * What the AI wants to do and may not without the person, who is
+   * asked on AnyOwl's page. '' = asked, but the words are private.
+   * Only while the task runs.
+   */
+  waitingFor?: string;
+  /** What answered last, as people call it: "Claude · Opus 5.6". */
+  ranAs?: string;
   /**
    * True once a tool-capable runtime has actually started the execute
    * phase, so the outward action may already have happened. Absent in

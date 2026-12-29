@@ -125,7 +125,9 @@ VPN 或 Tailscale；如果你用公開網域掛出去，鑰匙和配對就是
 資料夾——Windows `%APPDATA%\AgentQuarter`、Mac
 `~/Library/Application Support/AgentQuarter`、Linux
 `~/.local/share/agent-quarter`——log 在裡面的 `logs`，備份在
-`backups`。**升級只要把程式資料夾換成新版下載、再點兩下**：
+`backups`。員工寫的檔案在你家目錄的 `Agent Quarter Files`（除非你
+幫他們指定了資料夾）；從 0.4.1 或更早更新時，第一次啟動會搬過去。
+**升級只要把程式資料夾換成新版下載、再點兩下**：
 員工、部門、巡邏、已連接服務和鑰匙全部自動保留。資料格式若
 有更動，第一次啟動會逐步自動更新、先備份舊格式，並顯示白話
 提示；出任何問題都會停下來，你的原始資料原封不動。用舊版

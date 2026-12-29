@@ -50,21 +50,26 @@ Anthropic and Gemini are reached through their OpenAI-compatible endpoints
 OpenAI uses `https://api.openai.com/v1` and OpenRouter `https://openrouter.ai/api/v1`.
 A custom base URL can override any of them (e.g. a company-internal endpoint).
 
-## Main program and the Paseo executor: who does what
+## Who runs the AI
 
-Agent Quarter is one program that supervises a bundled background
-daemon: [Paseo](paseo.md) (pinned version, isolated home under the
-data directory, loopback only).
+The office never starts a subscription's program for a task itself.
+Everything it asks of a signed-in AI goes through one module,
+`server/ai`, which has two ways behind it:
 
-|                           | Main program (the office)                                                                                                                                                    | Bundled Paseo daemon (the executor)                                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owns                      | UI/server, org chart, tasks, approvals, routines, AI architect, notifications, and all policy (round caps, task tiers, verification rules, reviewer assignment, budget caps) | Running the subscription programs, per-employee agent sessions, cancel, timeouts, draft tool restrictions (best-effort — see [paseo.md](paseo.md)) |
-| Runs                      | When you open the office                                                                                                                                                     | In the background, supervised by main; survives closing the browser tab                                                                            |
-| Spawns subscription CLIs? | **Never** directly — it asks the executor (`server/paseoExecutor.ts`, the only importer of `@getpaseo/*`)                                                                    | Yes, through its providers, with a secret-stripped environment                                                                                     |
+|                               | [AnyOwl](anyowl.md)                                                    | [Paseo](paseo.md)                                                         |
+| ----------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Runs                          | Claude Code, Codex                                                     | Grok Build, Antigravity, Gemini CLI, GitHub Copilot, OpenCode, Muse Code  |
+| Is                            | The person's own program, installed and allowed once                   | Bundled, supervised by the office, started only when one of these is used |
+| Who decides what an AI may do | The person, on AnyOwl's page                                           | The office's draft policy and each program's own modes                    |
+| Reached at                    | `127.0.0.1`, with a proof that it is the person's AnyOwl and one token | `127.0.0.1` on a free port, with a generated password                     |
 
-Mock/demo and API-key brains stay in main (they need no host sign-in). Everything else — local tasks, architect planning — goes through the executor's one execution path. The devices drawer shows the executor's plain status (running, version, restart) and the relay pairing controls; if it is stopped, AI work on that computer waits and says so.
+The office keeps all policy: approvals, round caps, task tiers,
+verification rules, reviewers and budget caps. Demo and API-key
+brains stay in the main program, because they need no sign-in.
 
-Remote use is Paseo relay pairing, off by default and master-only to switch on: a paired device gets full control of this computer's AI, and switching relay off revokes it. There are no remote-host brains anymore. See [docs/paseo.md](paseo.md).
+From elsewhere, you use the office itself (pair a phone, or your own
+tunnel). AnyOwl is never reachable from outside. For the AIs that run
+through Paseo, its relay can be switched on; see [paseo.md](paseo.md).
 
 ## Architecture
 
@@ -74,8 +79,11 @@ server/
   index.ts          Fastify API (127.0.0.1 only) + static frontend
   dispatch.ts       Dispatch, approvals, fallback, status updates
   routing.ts        Model routing and policy (allowlists / confidential / department rules)
-  adapters.ts       Brain dispatch: mock/API in main, subscription CLIs via the executor
-  paseoExecutor.ts  Supervises the bundled Paseo daemon; provider mapping, draft policy, sessions, relay
+  adapters.ts       Prompts and brain dispatch: mock/API here, signed-in AI through ai/
+  ai/index.ts       The one place that knows what runs a signed-in AI
+  ai/anyowl.ts      AnyOwl: connecting, questions, stopping, conversations
+  ai/paseo.ts       The bundled Paseo daemon, for the AIs that AnyOwl has no way for yet
+  workFolders.ts    Moves the employees' folders out of the data folder
   scheduler.ts      Cron routines
   store.ts          JSON file store (data/state.json)
   seed.ts           Seed company (3 floors, 9 departments, 20 employees)
@@ -85,7 +93,7 @@ server/
 src/
   App.tsx           Office / org chart / tasks / routines / approvals / models / organization
   Office3D.tsx      Three.js 3D office (floor switcher, department pods, employee status)
-tests/              Unit + end-to-end tests (incl. executor policy and a real-daemon smoke)
+tests/              Unit + end-to-end tests (anyowl-real.mjs tries the real AnyOwl and AI programs)
 ```
 
 The frontend receives live state over WebSocket and only polls (15s) while disconnected.
@@ -101,8 +109,8 @@ npm run build
 ## MVP limitations (honest version)
 
 - Storage is a JSON file — fine for one person on one machine. Concurrent multi-user editing and large task history need SQLite (the `store.ts` interface is isolated; roadmap uses `node:sqlite`, no native dependencies).
-- Subscription brains keep continuing Paseo agent sessions per employee, but there is no token-by-token streaming view in the office; employee status is idle / working / waiting / error.
-- Draft-phase tool restrictions are best-effort (provider plan/read-only modes + tool policy), not a sandbox — see [paseo.md](paseo.md).
+- Subscription brains keep one continuing conversation per employee, but there is no token-by-token streaming view in the office; employee status is idle / working / waiting / error.
+- For the AIs that run through Paseo, draft restrictions are best-effort (each program's plan/read-only mode + tool policy), not a sandbox — see [paseo.md](paseo.md).
 - No login system — security relies on localhost binding, the Origin/Host guard, and the optional token. Do not expose the port to your LAN or the public internet. See [SECURITY.md](../SECURITY.md) for supported versions and how to report a vulnerability privately.
 - Each floor renders at most 8 department pods in 3D; additional departments appear in the cards below and in the org chart.
 - Routines are scheduled patrols, not webhook-triggered.
@@ -114,4 +122,4 @@ npm run build
 - Resident employee sessions and cross-department handoffs (automatic task reassignment)
 - Budget / quota tracking, department policy editing UI (runtime allowlists)
 - Signed installers (Microsoft/Apple code signing + notarization) so first launch has no SmartScreen/Gatekeeper warning
-- Hosted cloud office (today the office is self-hosted; remote AI use is Paseo relay pairing — see [docs/paseo.md](paseo.md)); mTLS hardening for a public offering
+- Hosted cloud office (today the office is self-hosted); mTLS hardening for a public offering

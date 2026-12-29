@@ -12,6 +12,7 @@ import {
   loadConfig,
   SETUP_API_KEY_ENV,
   SETUP_MODEL_ID,
+  workDirOf,
 } from './config.js';
 import { parkQueuedTasksForShutdown, pruneBackups, Store } from './store.js';
 import { killAllCliChildren, resolveDraftPlan, runBrainPrompt } from './adapters.js';
@@ -31,7 +32,8 @@ import {
 } from './dispatch.js';
 import { startScheduler } from './scheduler.js';
 import { DEVICE_SESSION_MAX_AGE_SECONDS, Pairing } from './pairing.js';
-import { paseoExecutor } from './paseoExecutor.js';
+import { ai, anyOwl, paseo, runsOnAnyOwl } from './ai/index.js';
+import { moveWorkFolders } from './workFolders.js';
 import { Notifications } from './notifications.js';
 import {
   OFFICE_ADDRESS_ERRORS,
@@ -104,7 +106,7 @@ import {
   writeServicesToConfigFile,
   type ConnectInput,
 } from './services.js';
-import { SERVICES, serviceIdFromSentinel, serviceKeySentinel } from '../shared/services.js';
+import { SERVICES, serviceDef, serviceIdFromSentinel, serviceKeySentinel } from '../shared/services.js';
 import {
   applyPlan,
   architectSystemPrompt,
@@ -163,19 +165,42 @@ function modelEndpointError(model: ModelConfig, allowedAqSentinel?: string | nul
 
 const config = loadConfig();
 const store = new Store(config.dataDir);
+// 0.4.1 and older kept the employees' folders inside the data folder.
+{
+  const old = join(config.dataDir, 'workspaces');
+  const now = workDirOf(config);
+  try {
+    const { moved, stayed } = moveWorkFolders(old, now, store.state);
+    for (const { name, why } of stayed) console.error(`The work folder ${name} stays in ${old}: ${why}.`);
+    // Whoever's files could not move goes on working where they are.
+    if (stayed.length > 0) config.workspaces.push(old);
+    if (moved.length > 0) {
+      store.audit('work-folders.moved', `${moved.length} work folder(s) moved to ${now}`);
+      console.log(`Your employees' work folders are now in ${now}`);
+    }
+    if (stayed.length > 0) {
+      store.audit(
+        'work-folders.stayed',
+        `${stayed.length} work folder(s) could not move and stay in ${old}: ${stayed.map((s) => `${s.name} (${s.why})`).join(', ')}`,
+      );
+    }
+    if (moved.length + stayed.length > 0) store.save();
+  } catch (err) {
+    config.workspaces.push(old);
+    console.error(`Could not move the work folders: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
 // Paired phones/tablets hold their own revocable sessions; the master
 // key itself never leaves this computer (see server/pairing.ts).
 const pairing = new Pairing(config.dataDir);
 // Division of labour: main is the office (UI/server, org, tasks,
-// approvals, routines, architect); subscription-CLI brains run
-// through the bundled Paseo daemon AQ supervises on this computer
-// only (server/paseoExecutor.ts — isolated home, loopback, relay
-// off). Completion notifications (bell) are generated in main from
+// approvals, routines, architect); signed-in AIs run through
+// server/ai. Completion notifications (bell) are generated in main from
 // task transitions.
 const notifications = new Notifications(config.dataDir);
 notifications.observe(store.state);
-paseoExecutor.bind(config);
-/** Best-effort: delete an employee's Paseo session agents when their
+ai.bind(config);
+/** Best-effort: forget an employee's conversations when their
  *  records are cleared (reset, brain/department/workspace change,
  *  deletion) so the old conversation cannot be resumed by id. */
 function deleteSessionAgents(
@@ -186,7 +211,7 @@ function deleteSessionAgents(
     employee.cliSessions?.normal?.sessionId,
     employee.cliSessions?.confidential?.sessionId,
   ]) {
-    if (agentId) void paseoExecutor.deleteAgent(agentId).catch(() => undefined);
+    if (agentId) void ai.deleteAgent(agentId).catch(() => undefined);
   }
 }
 // Legacy single-setup installs become normal services at startup (#45), so
@@ -320,6 +345,7 @@ function isMasterOnlyRoute(method: string, pathname: string, deviceId: string): 
   // Restarting/stopping the AI executor is the owner's call on this
   // computer: master-only. Reading its status is everyday.
   if (pathname.startsWith('/api/executor') && method !== 'GET') return true;
+  if (pathname.startsWith('/api/anyowl') && method !== 'GET') return true;
   // AI architect: a paired device may ask for a plan and read the
   // preview, but restructuring the company (apply) or undoing a
   // restructure is master-only — a stolen phone must not be able to
@@ -706,36 +732,87 @@ app.post('/api/office-address/test', async (_req, reply) => {
   return probeOfficeAddress(address);
 });
 
-// Executor: the bundled Paseo daemon that runs this computer's
-// signed-in AI, supervised by main on loopback; relay (remote
+// AnyOwl: the person's own program that runs their signed-in AI. The
+// office asks to be allowed there; what it may do is decided there.
+// Reading how it stands is everyday; connecting is master-only (see
+// isMasterOnlyRoute), because it hands this computer's AI to the office.
+app.get('/api/anyowl', async (req) => {
+  const status = await anyOwl.status();
+  if (req.aqCredential?.kind !== 'device') return status;
+  // Folder names and the code to compare help nobody on a phone.
+  return { ...status, asked: null, missingFolders: [], trouble: null };
+});
+
+app.post('/api/anyowl/open', async (_req, reply) => {
+  try {
+    await anyOwl.openPage();
+    return { ok: true };
+  } catch (err) {
+    return reply.code(502).send({ error: err instanceof Error ? err.message : 'AnyOwl did not open.' });
+  }
+});
+
+app.post('/api/anyowl/connect', async (_req, reply) => {
+  try {
+    const status = await anyOwl.connect();
+    if (status.asked) {
+      store.audit('anyowl.asked', 'Asked on the AnyOwl page to be allowed to use your AI');
+      store.save();
+    }
+    return status;
+  } catch (err) {
+    return reply.code(502).send({ error: err instanceof Error ? err.message : 'AnyOwl did not answer.' });
+  }
+});
+
+app.post('/api/anyowl/disconnect', async () => {
+  const status = await anyOwl.disconnect();
+  store.audit(
+    'anyowl.disconnected',
+    'Disconnected from AnyOwl; signed-in AI cannot work until it is connected again',
+  );
+  store.save();
+  return status;
+});
+
+// Executor: the bundled Paseo daemon, for the signed-in AIs that
+// AnyOwl has no way for yet. It is started only when an employee has
+// one of those. Supervised by main on loopback; relay (remote
 // pairing) is off unless the owner switches it on. Status never
 // carries the daemon password; every non-GET executor route —
 // restart, relay toggle, pairing offer — is master-only (see
 // isMasterOnlyRoute).
+/** Does any employee have an AI that only Paseo can run? */
+function needsPaseo(): boolean {
+  const used = new Set(
+    store.state.employees.flatMap((e) => [e.defaultModelId, ...(e.fallbackModelIds ?? [])]),
+  );
+  return ai.needsPaseo(store.state.models.filter((m) => used.has(m.id)).map((m) => m.adapter));
+}
 function publicExecutorStatus(): Record<string, unknown> {
   // Paired devices may read status; the daemon home path, port, and
   // pid stay on this computer (they help nobody on a phone).
-  const { home: _home, port: _port, pid: _pid, ...rest } = paseoExecutor.status();
-  return rest;
+  const { home: _home, port: _port, pid: _pid, ...rest } = paseo.status();
+  return { ...rest, needed: needsPaseo() };
 }
 app.get('/api/executor', async () => publicExecutorStatus());
 
 app.post('/api/executor/restart', async () => {
-  const status = await paseoExecutor.restart();
+  const status = await paseo.restart();
   store.audit('executor.restarted', `Paseo executor restarted (state: ${status.state})`);
   store.save();
   return { ok: status.state === 'running', ...publicExecutorStatus() };
 });
 
 app.post('/api/executor/start', async () => {
-  const status = await paseoExecutor.start();
+  const status = await paseo.start();
   store.audit('executor.started', `Paseo executor start requested (state: ${status.state})`);
   store.save();
   return { ok: status.state === 'running', ...publicExecutorStatus() };
 });
 
 app.post('/api/executor/stop', async () => {
-  await paseoExecutor.stop();
+  await paseo.stop();
   store.audit('executor.stopped', 'Paseo executor stopped by the boss; AI work will wait');
   store.save();
   return { ok: true, ...publicExecutorStatus() };
@@ -747,7 +824,7 @@ app.post('/api/executor/relay', async (req, reply) => {
     return reply.code(400).send({ error: 'Send { "enabled": true } or { "enabled": false }.' });
   }
   try {
-    const status = await paseoExecutor.setRelayEnabled(body.enabled);
+    const status = await paseo.setRelayEnabled(body.enabled);
     store.audit(
       body.enabled ? 'executor.relay.enabled' : 'executor.relay.disabled',
       body.enabled
@@ -765,7 +842,7 @@ app.post('/api/executor/pairing', async (_req, reply) => {
   try {
     // The offer URL is a credential: returned to the master screen
     // only, never audited or logged.
-    return await paseoExecutor.pairingOffer();
+    return await paseo.pairingOffer();
   } catch (err) {
     return reply.code(502).send({ error: err instanceof Error ? err.message : 'No pairing code available.' });
   }
@@ -936,7 +1013,14 @@ app.post('/api/services/test', async (req) => {
     return { ok: false, message: TEST_BURST_MESSAGE };
   }
   try {
-    return await testService(config, input);
+    const tested = await testService(config, input);
+    const def = serviceDef(input.id ?? '');
+    if (!tested.ok || !def || !runsOnAnyOwl(def.adapter)) return tested;
+    // Signed in is not enough: without AnyOwl no employee can use it.
+    const owl = await anyOwl.status();
+    return owl.state === 'ready'
+      ? tested
+      : { ok: false, message: `${tested.message} ${anyOwl.notReady(owl.state)}` };
   } catch (err) {
     return { ok: false, message: String(err instanceof Error ? err.message : err) };
   }
@@ -1266,7 +1350,7 @@ app.post('/api/architect/chat', async (req, reply) => {
   // while the job lives. Failures land on the job, never unhandled.
   void (async () => {
     try {
-      const cwd = join(config.dataDir, 'workspaces', 'architect');
+      const cwd = join(workDirOf(config), 'architect');
       mkdirSync(cwd, { recursive: true });
       const result = await runBrainPrompt(config, model, prompt, cwd);
       if (!result.ok) {
@@ -3099,10 +3183,10 @@ if (existsSync(distDir)) {
 }
 
 const schedulerTimer = startScheduler(store, config);
-// Start the bundled Paseo executor in the background: the office
-// must open even if the daemon is slow or broken (status shows the
-// plain error, tasks fail plainly, Restart is one click).
-void paseoExecutor.start().catch(() => undefined);
+// Both in the background: the office must open even if one of them is
+// slow or broken (its status says so, and tasks fail plainly).
+void anyOwl.start().catch(() => undefined);
+if (needsPaseo()) void paseo.start().catch(() => undefined);
 await app.listen({ host: '127.0.0.1', port: config.port });
 console.log(
   config.token
@@ -3157,9 +3241,8 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         }
       }
       if (stopped > 0) console.log(`Stopped ${stopped} running agent task(s).`);
-      // Agents are stopped; now stop the Paseo daemon itself so no
-      // executor outlives the office.
-      await paseoExecutor.shutdown().catch(() => undefined);
+      // The work is stopped; now let go of the programs that ran it.
+      await ai.shutdown().catch(() => undefined);
       // Closing can wait on an open request/WebSocket; bound it so
       // shutdown still finishes promptly once programs are stopped.
       await Promise.race([

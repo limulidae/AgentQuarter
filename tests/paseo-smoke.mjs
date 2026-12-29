@@ -2,7 +2,7 @@
  * Real Paseo daemon smoke (not in the default test suite):
  *   node tests/paseo-smoke.mjs
  * Starts the bundled @getpaseo/cli daemon with an isolated home the
- * same way server/paseoExecutor.ts does (loopback free port,
+ * same way server/ai/paseo.ts does (loopback free port,
  * generated password, relay off, ACP grok/gemini registration with
  * labels), waits for /api/health, connects the SDK, prints the
  * provider snapshot, then stops the daemon. No agent task runs, so

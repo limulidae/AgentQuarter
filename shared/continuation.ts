@@ -2,7 +2,7 @@
  * Continuation-loop mechanics, owned by the main program: marker
  * parsing, round counting, and the decision of what happens next
  * (next round, approval, budget reservation, verification hold).
- * The Paseo executor only runs one prompt per dispatch and returns
+ * Whatever runs the AI (server/ai) only runs one prompt per dispatch and returns
  * the text; policy (max rounds, task tiering, verification rules,
  * reviewer assignment) lives in the office settings.
  *

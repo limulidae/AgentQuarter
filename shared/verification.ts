@@ -2,7 +2,7 @@
  * Verification policy: who checks finished work before it counts as
  * done. This is MAIN-program policy (the office decides task tiers,
  * evidence rules, and reviewer assignment in Organization settings);
- * the Paseo executor stays thin — it only executes the runs main
+ * whatever runs the AI (server/ai) only executes the runs main
  * hands it. See docs/verification.md.
  *
  * The rule this exists for: an employee reporting "complete"

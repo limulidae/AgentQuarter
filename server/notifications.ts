@@ -35,6 +35,9 @@ const MAX_SEEN_KEYS = 2000;
  */
 const BURST_BASELINE = 20;
 
+/** One task may ask for many things in a row: the bell rings once in this time. */
+const WAITING_AGAIN_MS = 5 * 60_000;
+
 const KIND_BY_STATUS: Partial<Record<TaskStatus, NotificationKind>> = {
   done: 'task_done',
   awaiting_approval: 'task_approval',
@@ -68,6 +71,9 @@ export class Notifications {
   private prevStatus = new Map<string, TaskStatus>();
   private seenSet = new Set<string>();
   private baselined = false;
+  /** Tasks whose AI waits for the person, and when the bell last said so. */
+  private waiting = new Set<string>();
+  private toldWaiting = new Map<string, number>();
 
   constructor(dataDir: string) {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -196,6 +202,7 @@ export class Notifications {
         if (kind) this.remember(this.keyFor(task, kind, pendingApproval.get(task.id)));
       }
     }
+    created.push(...this.nowWaiting(state, employeeName, now));
     this.prevStatus = new Map(state.tasks.map((t) => [t.id, t.status]));
     this.baselined = true;
     this.data.lastObservedAt = now.toISOString();
@@ -211,8 +218,37 @@ export class Notifications {
     // The persisted lastObservedAt may lag the in-memory one; that
     // only widens restart catch-up to tasks whose keys are not yet
     // remembered, which the dedupe set already excludes.
-    if (first || candidates.length > 0) this.save();
+    if (first || candidates.length > 0 || created.length > 0) this.save();
     return created;
+  }
+
+  /**
+   * Work that began to wait for the person since the last look. It is
+   * not a status, and it is over in a moment or it stops the task until
+   * someone looks, so it is told but never replayed.
+   */
+  private nowWaiting(state: OfficeState, names: Map<string, string>, now: Date): AppNotification[] {
+    const out: AppNotification[] = [];
+    const waiting = state.tasks.filter((t) => t.status === 'running' && t.waitingFor !== undefined);
+    for (const task of waiting) {
+      if (this.waiting.has(task.id)) continue;
+      if (now.getTime() - (this.toldWaiting.get(task.id) ?? 0) < WAITING_AGAIN_MS) continue;
+      this.toldWaiting.set(task.id, now.getTime());
+      out.push({
+        id: `ntf-${randomUUID()}`,
+        kind: 'task_waiting',
+        taskId: task.id,
+        taskTitle: task.title.slice(0, 200),
+        employeeName: names.get(task.employeeId) ?? '',
+        detail: (task.waitingFor ?? '').split('\n')[0].slice(0, 240),
+        at: now.toISOString(),
+        readAt: null,
+      });
+    }
+    this.waiting = new Set(waiting.map((t) => t.id));
+    const running = new Set(state.tasks.filter((t) => t.status === 'running').map((t) => t.id));
+    for (const id of this.toldWaiting.keys()) if (!running.has(id)) this.toldWaiting.delete(id);
+    return out;
   }
 
   private keyFor(task: Task, kind: NotificationKind, approvalId: string | undefined): string {
@@ -262,6 +298,7 @@ const KNOWN_KINDS = new Set<string>([
   'task_error',
   'task_needs_verification',
   'task_needs_attention',
+  'task_waiting',
 ]);
 
 function isNotification(value: unknown): value is AppNotification {

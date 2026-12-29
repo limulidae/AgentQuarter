@@ -618,12 +618,6 @@ const en = {
   wizTestOk: 'It works! Your AI answered.',
   wizSaveContinue: 'Save and continue',
   wizBack: 'Back',
-  wizCliBody:
-    'Your employees will use the AI coding app already signed in on this computer, run for you by Paseo, a background program Agent Quarter bundles. No key needed, and your sign-in never leaves this computer.',
-  wizCliPick: 'Which app is installed?',
-  wizCliOutwardTag: 'draft restrictions checked at run time',
-  wizCliOutwardNote:
-    'Outward tasks (send mail, comment, merge) always start as a draft you approve. Drafts run under each program\u2019s read-only/plan restrictions (best-effort, not a sandbox); a program with no such mode has its drafts blocked until you explicitly accept the risk in local config.',
   wizDemoBody: 'Look around first. Employees give pretend answers until you add a real AI.',
   wizCompanyTitle: 'Name your company',
   wizCompanyBody:
@@ -777,10 +771,49 @@ const en = {
     'Employees who could use it as a backup will lose that option. This cannot be undone.',
   emptyModelsTitle: 'No AI brains match',
   emptyModelsBody: 'Try another search, or add a new AI brain.',
+  // AnyOwl: one sentence and one main button for each state.
+  owlMissing: 'Claude and Codex need AnyOwl',
+  owlMissingWords:
+    'AnyOwl is a free program that lets apps on this computer use the AI you already pay for. Install it, then come back here.',
+  owlGet: 'Get AnyOwl',
+  owlStopped: 'AnyOwl is not running',
+  owlStoppedWords: 'Claude and Codex cannot work until it runs.',
+  owlStart: 'Start AnyOwl',
+  owlTrouble: (why: string) => `The last start failed: ${why}`,
+  owlUnlinked: 'Connect to AnyOwl once',
+  owlUnlinkedWords:
+    'Then your employees can work with your own Claude and Codex. AnyOwl shows you what Agent Quarter asks for, and you decide.',
+  owlRefused: 'You said no on the AnyOwl page. You can connect again whenever you like.',
+  owlConnect: 'Connect to AnyOwl',
+  owlAsking: 'Allow Agent Quarter in AnyOwl',
+  owlAskingWords: 'AnyOwl asks you on its own page. Check that it shows the same code:',
+  owlOpen: 'Open AnyOwl',
+  owlPaused: 'AnyOwl is paused',
+  owlPausedWords: 'Claude and Codex start no new work. Press Resume in AnyOwl.',
+  owlNoAi: 'AnyOwl has no AI ready',
+  owlNoAiWords: 'Open AnyOwl to see what is missing. Often you only have to sign in again.',
+  owlReady: 'Connected to AnyOwl',
+  owlReadyWords: (names: string) => `Your employees can work with ${names}.`,
+  owlAnd: ' and ',
+  owlRunning: (n: number) => `${n} task${n === 1 ? ' is' : 's are'} running now.`,
+  owlWaiting: (n: number) =>
+    n === 1
+      ? 'A task waits until you allow something in AnyOwl.'
+      : `${n} tasks wait until you allow something in AnyOwl.`,
+  owlNoLeft:
+    'Today\u2019s limit in AnyOwl is used up. It starts again at midnight, or you can raise it there.',
+  owlFolders: 'These folders are not allowed yet, so work in them fails:',
+  owlFoldersAsk: 'Ask for these folders',
+  owlNoCommands: 'You allowed no commands, so employees can only write files. You can change that in AnyOwl.',
+  owlDisconnect: 'Disconnect',
+  owlDisconnectConfirm:
+    'Disconnect from AnyOwl? Employees with Claude or Codex cannot work until you connect again.',
+  taskWaits: 'Waits until you allow this in AnyOwl:',
+  taskRanAs: (who: string) => `answered by ${who}`,
   // AI subscriptions: many at once, plain language.
   subsTitle: 'Your AI subscriptions',
   subsHint:
-    'Connect every AI you already pay for — Claude, Grok Build (formerly Cursor), Antigravity, Gemini, API keys, your own service. Signed-in subscriptions run through Paseo, bundled and supervised by Agent Quarter on this computer. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys and sign-ins never leave it.',
+    'Connect every AI you already pay for: Claude, Codex, Grok Build (formerly Cursor), Antigravity, Gemini, API keys, your own service. Your sign-ins stay in each AI\u2019s own program. They all work side by side; each employee can use a different brain. Personal use on this computer only — keys and sign-ins never leave it.',
   subsStep1: 'Pick a service you have',
   subsStep2: 'Press Add (paste a key only for API services)',
   subsStep3: 'Give employees brains in Organization — or set a default below',
@@ -1023,6 +1056,10 @@ const en = {
   notifError: (title: string) => `Problem: ${title}`,
   notifNeedsVerification: (title: string) => `Needs your check: ${title}`,
   notifNeedsAttention: (title: string) => `Stopped incomplete, needs you: ${title}`,
+  // Quiet line at the end of the settings (the licence asks for it).
+  aboutLine: 'Agent Quarter is free software under the AGPL-3.0 licence.',
+  aboutSource: 'Source code',
+  notifWaiting: (title: string) => `Waits until you allow it in AnyOwl: ${title}`,
   notifBrowserTitle: 'Browser notifications',
   notifBrowserBody:
     'Let this browser pop up a notice when work finishes or needs you, even while this tab is in the background. Nothing is sent to any outside service — the notice comes straight from this page.',

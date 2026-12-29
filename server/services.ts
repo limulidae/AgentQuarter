@@ -33,7 +33,6 @@ import {
 } from './setup.js';
 import type { Store } from './store.js';
 import { probeKnownCli } from './cliProbe.js';
-import { paseoExecutor } from './paseoExecutor.js';
 import { CONFIG_SCHEMA_VERSION } from './migrate.js';
 import { modelNameError, moveEmployeeToBrain } from './routing.js';
 import { apiKeyError } from './validate.js';
@@ -732,7 +731,6 @@ export async function refreshServiceModels(
   id: string,
   opts: { force?: boolean; fetchFn?: typeof fetch; now?: number } = {},
 ): Promise<ModelListResult> {
-  paseoExecutor.bind(config);
   bindProbeCommands(config);
   const def = serviceDef(id);
   if (!def || !modelsSupported(def)) {
@@ -974,7 +972,6 @@ export async function serviceStatuses(
   state: OfficeState,
   opts: { probe?: boolean } = {},
 ): Promise<ServicesReport> {
-  paseoExecutor.bind(config);
   bindProbeCommands(config);
   const legacy = legacyServiceId(config);
   const defaultBrain = defaultBrainModelId(config, state);
@@ -1610,7 +1607,6 @@ export async function testService(
   input: ConnectInput,
   fetchFn: typeof fetch = fetch,
 ): Promise<ServiceTestResult> {
-  paseoExecutor.bind(config);
   bindProbeCommands(config);
   const def = serviceDef(input.id ?? '');
   if (!def) return { ok: false, message: 'Please choose which AI service to test.' };

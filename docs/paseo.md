@@ -1,14 +1,15 @@
-# The Paseo executor: how your subscriptions run
+# Paseo: how the other subscriptions run
 
 [← Back to README](../README.md) · [繁體中文](paseo.zh-TW.md)
 
-Since 0.4.0, Agent Quarter runs your signed-in AI subscriptions
-(Claude Code, Grok Build, Antigravity, Gemini CLI, Codex, GitHub
-Copilot, OpenCode, Muse Code) through
+Claude Code and Codex work through [AnyOwl](anyowl.md). The other
+signed-in subscriptions (Grok Build, Antigravity, Gemini CLI, GitHub
+Copilot, OpenCode, Muse Code) run through
 [Paseo](https://github.com/getpaseo/paseo), a background program
 Agent Quarter bundles and supervises for you. You do not install or
 configure Paseo separately, and your sign-ins never leave this
-computer. Demo and API-key brains still run in the main program.
+computer. It is started only when an employee uses one of these.
+Demo and API-key brains run in the main program.
 
 ## Who does what
 
@@ -47,10 +48,6 @@ Outward actions still run draft-first, and you approve the exact
 draft before anything is sent. Drafts run under each program's own
 read-only/plan restrictions, chosen by the executor:
 
-- **Claude Code**: plan mode, write/bash/web tools disallowed,
-  credential files denied to read tools, and a deny-unlisted tool
-  policy.
-- **Codex**: read-only sandbox, approvals off, web search disabled.
 - **OpenCode**: plan mode with edit/bash/web permission denied.
 - **Antigravity, Grok Build, Gemini CLI, Copilot, Muse Code**: the
   program's plan/strict mode, checked with the provider at run

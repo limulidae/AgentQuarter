@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadDotEnv, resolveToken, type AppConfig } from '../server/config.js';
-import { childEnv, resolveDraftPlan } from '../server/adapters.js';
+import { loadDotEnv, resolveToken } from '../server/config.js';
+import { childEnv } from '../server/adapters.js';
+import { draftPolicyFor } from '../server/ai/paseo.js';
 import { pruneBackups, Store } from '../server/store.js';
-import type { ModelConfig } from '../shared/types.js';
 import { startTestServer } from './server-harness.js';
 
 /**
@@ -99,12 +99,7 @@ test('pruneBackups keeps the newest 20 org backups only', () => {
 });
 
 test('Claude draft denies credential-file reads even with Read allowlisted', () => {
-  const config = {
-    adapters: {},
-    draftRiskAcknowledged: [],
-  } as unknown as AppConfig;
-  const model = { adapter: 'claude-code', model: 'sonnet' } as ModelConfig;
-  const plan = resolveDraftPlan(config, model);
+  const plan = draftPolicyFor('claude-code');
   assert.equal(plan.kind, 'restricted');
   if (plan.kind !== 'restricted') return;
   const denied = plan.policy.options?.disallowedTools as string[];

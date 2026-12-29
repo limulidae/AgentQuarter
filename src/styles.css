@@ -2484,6 +2484,126 @@ button.floor-card {
   }
 }
 
+/* The end of the settings: licence and source code. */
+.about-line {
+  margin: 28px 0 0;
+  text-align: center;
+  font-size: 13px;
+}
+.about-line a {
+  color: inherit;
+}
+
+/* AnyOwl: how the office stands with the program that runs signed-in AI */
+.owl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 6px 14px;
+  align-items: center;
+  margin: 16px 0;
+  padding: 16px 18px;
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+}
+.owl-act,
+.owl-busy {
+  border-color: var(--gold);
+}
+.owl-mark {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gold) 22%, var(--card));
+  align-self: start;
+}
+.owl-ok .owl-mark {
+  background: color-mix(in srgb, #4f772d 20%, var(--card));
+}
+.owl-text h3,
+.owl-text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.owl-text p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.owl-text p.owl-code {
+  margin-top: 8px;
+  color: var(--ink);
+  font:
+    700 26px/1.2 ui-monospace,
+    monospace;
+  letter-spacing: 0.18em;
+}
+.owl-folders {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.owl-press {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.owl-link {
+  display: inline-block;
+  padding: 10px 17px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #5d8a38, var(--accent));
+  box-shadow: 0 8px 20px -10px rgba(79, 119, 45, 0.8);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+.owl-waits {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gold) 20%, var(--card));
+}
+.owl > .owl-waits {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}
+.owl-waits > span {
+  flex: 1;
+  min-width: 0;
+}
+.owl-waits code {
+  display: block;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+html[data-theme='dark'] .owl-link {
+  background: var(--grad-accent);
+  color: #16210f;
+}
+@media (max-width: 640px) {
+  .owl {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .owl-press {
+    grid-column: 1 / -1;
+    justify-content: stretch;
+  }
+  .owl-press > * {
+    flex: 1;
+    text-align: center;
+  }
+}
+
 /* AI subscriptions: many services side by side */
 .subs-steps {
   display: flex;

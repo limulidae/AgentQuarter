@@ -1,4 +1,5 @@
 import type { OfficeState, Task } from '../shared/types';
+import type { AnyOwlStatus } from '../shared/anyowl';
 import type { NotificationList } from '../shared/notifications';
 
 // The local token arrives in the URL once; keep it in sessionStorage and
@@ -210,8 +211,29 @@ export async function testOfficeAddress(): Promise<{ kind: string; detail: strin
   );
 }
 
-/** Executor: the bundled Paseo daemon running this computer's AI. */
+/** AnyOwl, the person's own program that runs their signed-in AI. */
+export async function fetchAnyOwl(): Promise<AnyOwlStatus> {
+  return requestJson('/api/anyowl', { headers: headers() }, 'AnyOwl');
+}
+
+/** Starts it if it is only stopped, and asks to be allowed if that was never done. */
+export async function connectAnyOwl(): Promise<AnyOwlStatus> {
+  return postJson('/api/anyowl/connect', {});
+}
+
+export async function disconnectAnyOwl(): Promise<AnyOwlStatus> {
+  return postJson('/api/anyowl/disconnect', {});
+}
+
+/** Opens AnyOwl's own page on the computer where the office runs. */
+export async function openAnyOwl(): Promise<void> {
+  await postJson('/api/anyowl/open', {});
+}
+
+/** Executor: the bundled Paseo daemon, for the AIs that AnyOwl has no way for yet. */
 export interface ExecutorStatusInfo {
+  /** Does any employee have an AI that only Paseo can run? */
+  needed?: boolean;
   state: 'stopped' | 'starting' | 'running' | 'error';
   version: string;
   relayEnabled: boolean;

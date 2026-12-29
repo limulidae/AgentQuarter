@@ -6,8 +6,8 @@ import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { createPaseoClient } from '@getpaseo/client';
 import { DaemonClient } from '@getpaseo/client/internal/daemon-client';
-import type { AdapterKind } from '../shared/types.js';
-import type { SessionOutcome } from '../shared/session.js';
+import type { AdapterKind } from '../../shared/types.js';
+import type { SessionOutcome } from '../../shared/session.js';
 import {
   childEnv,
   classifyCliFailure,
@@ -15,12 +15,13 @@ import {
   killProcessTree,
   sanitizePassEnv,
   type RunResult,
-} from './cliProbe.js';
-import type { AppConfig } from './config.js';
+} from '../cliProbe.js';
+import type { AppConfig } from '../config.js';
+import type { AiConnection, RunInput } from './types.js';
 
 /**
- * The Paseo executor: Agent Quarter's only execution layer for
- * subscription-CLI brains, and the sole importer of @getpaseo/*.
+ * Paseo, for the signed-in AIs that AnyOwl has no way for yet (see
+ * index.ts), and the sole importer of @getpaseo/*.
  *
  * AQ bundles a pinned Paseo (see PASEO_VERSION) and runs its daemon
  * itself: isolated home under <dataDir>/paseo, loopback-only listen
@@ -102,6 +103,7 @@ export const DRAFT_SECRET_PATHS = [
   '**/config.local.json',
   '**/.session-token',
   '**/paseo-password',
+  '**/anyowl-token',
   '**/*.pem',
   '**/*.key',
   '**/*.p12',
@@ -389,23 +391,6 @@ const realSdk: PaseoSdk = {
     }) as unknown as DaemonClientLike,
 };
 
-export interface ExecutorRunInput {
-  adapter: AdapterKind;
-  /** Specific model name; '' = provider default. */
-  model: string;
-  prompt: string;
-  cwd: string;
-  phase: 'draft' | 'execute';
-  confidential?: boolean;
-  employeeName: string;
-  taskId: string;
-  /** Existing session agent id to resume (execute phase only). */
-  sessionAgentId?: string | null;
-  /** True when this run should establish/keep a session agent. */
-  sessionEligible?: boolean;
-  timeoutMs?: number;
-}
-
 export interface ExecutorStatus {
   state: 'stopped' | 'starting' | 'running' | 'error';
   /** Pinned bundled Paseo version. */
@@ -536,7 +521,7 @@ export function timelineText(page: unknown): string {
   return '';
 }
 
-export class PaseoExecutor {
+export class PaseoExecutor implements AiConnection {
   private config: AppConfig | null = null;
   private sdk: PaseoSdk;
   private injectedSdk: boolean;
@@ -996,7 +981,7 @@ export class PaseoExecutor {
     return Object.keys(env).length ? env : undefined;
   }
 
-  async run(input: ExecutorRunInput): Promise<RunResult> {
+  async run(input: RunInput): Promise<RunResult> {
     const provider = paseoProviderFor(input.adapter);
     if (!provider) {
       return {
@@ -1278,6 +1263,3 @@ export class PaseoExecutor {
     }
   }
 }
-
-/** The office's executor singleton (tests construct their own). */
-export const paseoExecutor = new PaseoExecutor();

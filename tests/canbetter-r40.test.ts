@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DRAFT_SECRET_PATHS, draftPolicyFor } from '../server/paseoExecutor.js';
+import { DRAFT_SECRET_PATHS, draftPolicyFor } from '../server/ai/paseo.js';
 
 /**
  * Round 40, carried into the Paseo executor: the Claude draft

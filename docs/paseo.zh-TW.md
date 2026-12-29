@@ -1,12 +1,11 @@
-# Paseo 執行器：你的訂閱怎麼跑
+# Paseo：其他訂閱怎麼跑
 
 [← 回 README](../README.zh-TW.md) · [English](paseo.md)
 
-從 0.4.0 起，Agent Quarter 透過
-[Paseo](https://github.com/getpaseo/paseo)
-執行你已登入的 AI 訂閱（Claude Code、Grok Build、Antigravity、
-Gemini CLI、Codex、GitHub Copilot、OpenCode、Muse Code）——它是
-Agent Quarter 內建、幫你管理的背景程式。你不需要另外安裝或設定
+Claude Code 和 Codex 透過 [AnyOwl](anyowl.zh-TW.md) 工作。其他已登入的
+訂閱（Grok Build、Antigravity、Gemini CLI、GitHub Copilot、OpenCode、
+Muse Code）透過 [Paseo](https://github.com/getpaseo/paseo) 執行——它是
+Agent Quarter 內建、幫你管理的背景程式，有員工用到這些 AI 時才會啟動。你不需要另外安裝或設定
 Paseo，你的登入也永遠不會離開這台電腦。Demo 和 API key 的大腦仍
 在主程式執行。
 
@@ -41,9 +40,6 @@ Paseo home 裡，能打開那個資料夾的人就能讀。
 對外動作仍然先產草稿，你批准確切草稿後才會送出。草稿在各程式
 自己的唯讀/plan 限制下執行，由執行器挑選：
 
-- **Claude Code**：plan mode、停用寫入/bash/網路工具、讀取工具
-  禁讀憑證檔案，加上「未列出工具一律拒絕」的 tool policy。
-- **Codex**：唯讀 sandbox、關閉批准、停用網路搜尋。
 - **OpenCode**：plan mode，編輯/bash/網路權限拒絕。
 - **Antigravity、Grok Build、Gemini CLI、Copilot、Muse Code**：
   該程式的 plan/strict mode（執行時向 provider 查證），加上未列出

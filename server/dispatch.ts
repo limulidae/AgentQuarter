@@ -32,8 +32,8 @@ import {
   type TaskVerification,
 } from '../shared/verification.js';
 import { demoteServiceVerified, markServiceVerified, missingSpecificModels } from './services.js';
-import { paseoExecutor } from './paseoExecutor.js';
-import { isDemoMode, isInsideAllowlist, type AppConfig } from './config.js';
+import { ai } from './ai/index.js';
+import { isDemoMode, isInsideAllowlist, workDirOf, type AppConfig } from './config.js';
 import { resolveCandidates } from './routing.js';
 import {
   budgetBlocks,
@@ -234,7 +234,7 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
   }
   // Daily budget guardrail, enforced here in the main program
   // before the task exists and before any runtime (local adapter
-  // or Paseo-executor brain) is handed the work. Counting at
+  // or signed-in AI) is handed the work. Counting at
   // acceptance means queued work already holds its slot, so a
   // burst cannot queue past the cap; a task cancelled before it
   // starts releases the reservation (see cancelTask/passTask).
@@ -488,7 +488,7 @@ async function executeRun(entry: QueuedRun): Promise<void> {
 
 /**
  * The round's continuation report. AQ_STATUS parsing and round
- * counting live in main (the Paseo executor only runs one prompt and
+ * counting live in main (server/ai only runs one prompt and
  * returns text); main policy decides what the claim means (next
  * round, budget, verification hold).
  */
@@ -1547,7 +1547,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
   const useIsolatedDraftDir = phase === 'draft' && !config.draftUseEmployeeWorkspace;
   const cwd = useIsolatedDraftDir
     ? join(config.dataDir, 'draft-workspaces', task.id)
-    : employee.workspace || join(config.dataDir, 'workspaces', employee.id);
+    : employee.workspace || join(workDirOf(config), employee.id);
   if (!useIsolatedDraftDir && !isInsideAllowlist(cwd, config.workspaces)) {
     preflightFail(
       `Employee workspace is not in the allowlist: ${cwd} (add it to workspaces in config.local.json)`,
@@ -1564,7 +1564,7 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
   }
 
   // The run is really starting (next stop: the adapter, local or
-  // Paseo executor). The reservation counted at dispatch is now
+  // signed-in AI). The reservation counted at dispatch is now
   // spent; a task with none (queued before guardrails existed, or
   // approved in an older version) is counted now so usage stays
   // honest — the cap stops the next dispatch, not this one.
@@ -1656,11 +1656,11 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
       }
     }
     task.modelUsedId = model.id;
+    // Remember the marker from any earlier attempt (#89): restoring
+    // a blanket false after a failed save would erase the warning
+    // that an earlier attempt may already have sent this.
+    const executeAttemptedBefore = task.executeAttempted;
     if (outwardExecute) {
-      // Remember the marker from any earlier attempt (#89): restoring
-      // a blanket false after a failed save would erase the warning
-      // that an earlier attempt may already have sent this.
-      const executeAttemptedBefore = task.executeAttempted;
       task.executeAttempted = true;
       // The attempt marker must be on disk before the action runs: if
       // saving is failing (full disk, read-only folder) and the server
@@ -1684,7 +1684,13 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
       // An isolated draft folder is per-task and throwaway; the
       // employee's continuing CLI session belongs to their workspace.
       sessionEligible: !useIsolatedDraftDir,
+      onWaiting: (what) => {
+        task.waitingFor = what ?? undefined;
+        store.save();
+      },
     });
+    task.waitingFor = undefined;
+    task.ranAs = result.ranAs;
     if (result.ok) {
       const isMock = model.adapter === 'mock';
       // Mock output is always labeled, and a mock fallback after a real
@@ -1829,6 +1835,19 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
     const message = `${model.name}: ${result.error ?? 'adapter failed'}`;
     failures.push(message);
     demoteVerifiedSafely(model.id, model.adapter === 'mock' ? undefined : result.failureKind);
+    if (outwardExecute && result.spawned === false) {
+      // It is certain that nothing ran (AnyOwl is not there, not
+      // connected, or refused before it asked the AI): the approval is
+      // not spent, and nobody has to go and check anything.
+      task.executeAttempted = executeAttemptedBefore;
+      returnToApproval(
+        executeAttemptedBefore
+          ? `Nothing was attempted this time, but an earlier attempt may already have acted — check before approving again. ${message}`
+          : `Nothing was sent. Your draft is kept: fix this, then approve again. ${message}`,
+        `"${task.title}" not executed: ${message}; draft preserved, awaiting a fresh approval`,
+      );
+      return;
+    }
     if (outwardExecute) {
       // Ambiguous outcome: the action may or may not have happened before
       // the failure/timeout. Do not retry on another model (could repeat
@@ -2588,7 +2607,7 @@ export function cancelTask(store: Store, taskId: string): Task {
       // once stopRequested is set. API/demo brains run in main; the
       // stop flag above parks them the same way.
       if (!task.outward && !isReviewRun(task)) {
-        void paseoExecutor.cancel(task.id).catch(() => undefined);
+        void ai.cancel(task.id).catch(() => undefined);
       }
       return task;
     }

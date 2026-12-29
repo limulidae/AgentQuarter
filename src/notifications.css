@@ -125,7 +125,8 @@
 .notif-dot.kind-task_done {
   background: var(--accent);
 }
-.notif-dot.kind-task_approval {
+.notif-dot.kind-task_approval,
+.notif-dot.kind-task_waiting {
   background: var(--gold, #c9a86a);
 }
 .notif-dot.kind-task_error,

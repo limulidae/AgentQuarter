@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { runsOnAnyOwl } from '../shared/anyowl';
 import type { OfficeState } from '../shared/types';
+import { AnyOwlPanel } from './AnyOwlPanel';
 import {
   SERVICES,
   filterCatalog,
@@ -600,6 +602,12 @@ export function SetupWizard({
           <div className="wiz-body">
             <h2>{t.wizAddTitle}</h2>
             <p className="hint">{t.wizAddBody}</p>
+            <AnyOwlPanel
+              t={t}
+              needed={SERVICES.some(
+                (def) => runsOnAnyOwl(def.adapter) && (selected.includes(def.id) || isJoined(def.id)),
+              )}
+            />
             <input
               className="svc-search"
               type="search"

@@ -241,13 +241,12 @@ export const SERVICES: ServiceDef[] = [
     adapter: 'codex',
     command: 'codex',
     descEn:
-      "Your ChatGPT subscription through OpenAI's Codex app on this computer. Runs sandboxed to the employee's workspace.",
-    descZh: '你的 ChatGPT 訂閱，透過這台電腦上的 OpenAI Codex 執行，沙盒限制在員工的工作目錄內。',
+      "Your ChatGPT subscription through OpenAI's Codex app on this computer. It works only inside the employee's folder.",
+    descZh: '你的 ChatGPT 訂閱，透過這台電腦上的 OpenAI Codex。只在員工自己的資料夾裡工作。',
     howEn:
       "Install Codex (npm install -g @openai/codex) and sign in once with codex login — then press Add. Leave the model empty to use Codex's own default; ChatGPT sign-in and API-key sign-in allow different model names.",
     howZh:
       '裝好 Codex（npm install -g @openai/codex），用 codex login 登入一次，然後按「加入」。model 留空就用 Codex 自己的預設；ChatGPT 登入和 API key 登入能用的 model 名稱不一樣。',
-    outwardNeedsSetup: true,
   },
   {
     id: 'copilot',

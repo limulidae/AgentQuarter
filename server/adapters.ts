@@ -12,17 +12,16 @@ import {
   type FailureKind,
   type RunResult,
 } from './cliProbe.js';
-import { paseoExecutor, resolveDraftPlan } from './paseoExecutor.js';
+import { ai, resolveDraftPlan } from './ai/index.js';
 
 /**
  * Main-side brain dispatch. Division of labour:
  *
  * - Mock/demo and API-key (openai-compatible) brains run here in
  *   main: they need no host sign-in.
- * - Subscription CLI brains run through the bundled Paseo daemon
- *   (server/paseoExecutor.ts, the sole @getpaseo importer), which AQ
- *   supervises on this computer only. Draft restrictions are
- *   executor policy (best-effort, labeled); probes and the
+ * - Signed-in AIs run through server/ai (AnyOwl, the person's own
+ *   program on this computer). What a draft may do is held there, not
+ *   asked for in the prompt; probes and the
  *   secret-stripped environment live in server/cliProbe.ts and are
  *   re-exported here for existing imports and tests.
  */
@@ -62,7 +61,7 @@ export {
   DEFAULT_DRAFT_READ_ONLY_TOOLS,
   resolveDraftPlan,
   type DraftPlan,
-} from './paseoExecutor.js';
+} from './ai/index.js';
 
 /** Kill a CLI child tree (probe children; see cliProbe). */
 export function killProcessTree(child: ChildProcess): Promise<void> {
@@ -70,19 +69,19 @@ export function killProcessTree(child: ChildProcess): Promise<void> {
 }
 
 /**
- * Stop every running agent. Subscription brains run in the Paseo
- * daemon, so this asks the executor to cancel them; any probe child
+ * Stop every running agent. Signed-in AIs run in a program of their
+ * own, so this asks server/ai to stop them; any probe child
  * in this process is killed too.
  */
 export async function killAllCliChildren(): Promise<number> {
-  const inDaemon = await paseoExecutor.cancelAll().catch(() => 0);
+  const elsewhere = await ai.cancelAll().catch(() => 0);
   const children = liveCliChildren();
   await Promise.all(
     children.map(async (child) => {
       await killProcessTree(child);
     }),
   );
-  return inDaemon + children.length;
+  return elsewhere + children.length;
 }
 
 function normalizeEndpoint(raw: string): string {
@@ -511,21 +510,19 @@ export async function runAdapter(
   employee: Employee,
   task: Task,
   cwd: string,
-  opts?: { sessionEligible?: boolean },
+  opts?: { sessionEligible?: boolean; onWaiting?: (what: string | null) => void },
 ): Promise<RunResult> {
   const prompt = buildPrompt(employee, task);
   if (model.adapter === 'mock') return runMock(employee, task);
   if (model.adapter === 'openai-compatible') return runOpenAiCompatible(config, model, prompt);
-  // Subscription CLI brains run through the bundled Paseo daemon.
-  // Draft policy is checked here for a plain error first; the
-  // executor enforces it again with the provider's actual modes.
+  // Signed-in AIs run through server/ai. Draft policy is checked here
+  // for a plain error first; it is enforced where the AI runs.
   if (task.phase === 'draft') {
     const plan = resolveDraftPlan(config, model);
     if (plan.kind === 'blocked') return { ok: false, output: '', error: plan.error };
   }
-  // Per-employee session continuity: one employee = one Paseo agent
-  // per slot (confidential work gets its own background agent, never
-  // the ordinary conversation). The record is bound to brain +
+  // One employee = one continuing conversation per slot (confidential
+  // work has its own, never the ordinary one). The record is bound to brain +
   // department + workspace, so a switch anywhere starts fresh
   // instead of resuming under new rules. Draft runs never reuse the
   // session agent (its mode was fixed for normal work); isolated
@@ -549,18 +546,20 @@ export async function runAdapter(
       sessionAgentId = existing.sessionId;
     }
   }
-  paseoExecutor.bind(config);
-  const result = await paseoExecutor.run({
+  ai.bind(config);
+  const result = await ai.run({
     adapter: model.adapter,
     model: model.model ?? '',
     prompt,
     cwd,
+    emptyFolder: opts?.sessionEligible === false,
     phase: task.phase,
     confidential: task.confidential,
     employeeName: employee.name,
     taskId: task.id,
     sessionAgentId,
     sessionEligible,
+    onWaiting: opts?.onWaiting,
   });
   if (sessionEligible && result.session) {
     const outcome = result.session;
@@ -599,8 +598,8 @@ export async function runAdapter(
  * an outward draft, because the architect must only propose — a brain
  * with unrestricted tools could edit files or act before the boss
  * approves the preview. Mock never plans (demo honesty is handled by
- * the caller). CLI planning runs as an ephemeral restricted agent in
- * the Paseo executor.
+ * the caller). A signed-in AI plans as a draft: with no rights, and in
+ * no employee's conversation.
  */
 export async function runBrainPrompt(
   config: AppConfig,
@@ -614,12 +613,13 @@ export async function runBrainPrompt(
   if (model.adapter === 'openai-compatible') return runOpenAiCompatible(config, model, prompt);
   const plan = resolveDraftPlan(config, model);
   if (plan.kind === 'blocked') return { ok: false, output: '', error: plan.error };
-  paseoExecutor.bind(config);
-  return paseoExecutor.run({
+  ai.bind(config);
+  return ai.run({
     adapter: model.adapter,
     model: model.model ?? '',
     prompt,
     cwd,
+    emptyFolder: true,
     phase: 'draft',
     employeeName: 'AI architect',
     taskId: 'architect',

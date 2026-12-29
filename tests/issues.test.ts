@@ -73,11 +73,52 @@ test('#7 outward execute failure does not fall back to another model', async () 
   employee.defaultModelId = 'claude-sonnet';
   employee.allowedModelIds = store.state.models.map((m) => m.id);
   employee.fallbackModelIds = ['grok'];
-  decideApproval(store, config, task.id, true);
-  await waitFor(task, ['needs_verification', 'done', 'failed']);
+  // It broke off while it worked: the mail may be on its way.
+  const fake = installFakeExecutor(() => ({ ok: false, output: '', error: 'broke off', spawned: true }));
+  try {
+    decideApproval(store, config, task.id, true);
+    await waitFor(task, ['needs_verification', 'done', 'failed']);
+  } finally {
+    fake.restore();
+  }
   assert.equal(task.status, 'needs_verification');
   assert.ok(String(task.error).includes('NOT retried'));
-  assert.ok(!String(task.result ?? '').includes('second model ran'));
+  assert.equal(fake.calls.length, 1, 'no second model');
+});
+
+test('an approved action that certainly never ran keeps its approval', async () => {
+  const { store, config } = makeWorld();
+  const employee = store.state.employees.find((e) => e.defaultModelId === 'mock')!;
+  const task = createTask(store, config, {
+    title: 'send mail',
+    prompt: 'mail',
+    employeeId: employee.id,
+    outward: true,
+  });
+  await waitFor(task, ['awaiting_approval']);
+  task.draft = 'Real draft written by a real AI';
+  task.draftIsMock = false;
+  employee.defaultModelId = 'claude-sonnet';
+  employee.allowedModelIds = store.state.models.map((m) => m.id);
+  employee.fallbackModelIds = ['grok'];
+  const fake = installFakeExecutor(() => ({
+    ok: false,
+    output: '',
+    error: 'AnyOwl is not on this computer.',
+    spawned: false,
+  }));
+  try {
+    decideApproval(store, config, task.id, true);
+    await waitFor(task, ['awaiting_approval', 'needs_verification', 'failed']);
+  } finally {
+    fake.restore();
+  }
+  assert.equal(task.status, 'awaiting_approval');
+  assert.match(String(task.error), /Nothing was sent.*AnyOwl is not on this computer/);
+  assert.equal(task.draft, 'Real draft written by a real AI');
+  assert.equal(task.executeAttempted, false);
+  assert.equal(fake.calls.length, 1, 'no second model');
+  assert.equal(store.state.approvals.filter((a) => a.taskId === task.id && a.status === 'pending').length, 1);
 });
 
 test('#8 tool-less openai-compatible outward execute is never done', async () => {

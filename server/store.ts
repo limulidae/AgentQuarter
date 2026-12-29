@@ -1263,6 +1263,7 @@ export function normalizeLoadedState(state: OfficeState): boolean {
       task.executeAttempted = task.status === 'needs_verification';
       changed = true;
     }
+    delete task.waitingFor;
     if (task.status === 'running' || task.status === 'queued') {
       const wasRunning = task.status === 'running';
       if (task.verification?.state === 'awaiting_review') {

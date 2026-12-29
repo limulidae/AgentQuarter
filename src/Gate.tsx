@@ -622,7 +622,7 @@ export function DevicesDrawer({ t, onClose }: { t: Messages; onClose: () => void
           )}
         </section>
 
-        {executor && (
+        {executor?.needed !== false && executor && (
           <section className="office-address executor-section">
             <h3>{t.executorTitle}</h3>
             <p className="hint">{t.executorBody}</p>

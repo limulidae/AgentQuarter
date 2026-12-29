@@ -17,7 +17,7 @@ import {
   type PaseoAgentHandleLike,
   type PaseoSdk,
   type PaseoWaitResult,
-} from '../server/paseoExecutor.js';
+} from '../server/ai/paseo.js';
 
 /**
  * Paseo executor unit tests with a fake SDK + fake daemon spawn:

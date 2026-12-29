@@ -11,7 +11,9 @@ import {
   type ServiceDef,
   type ServiceId,
 } from '../shared/services';
+import { runsOnAnyOwl } from '../shared/anyowl';
 import type { ModelConfig, OfficeState } from '../shared/types';
+import { AnyOwlPanel } from './AnyOwlPanel';
 import { postJson, refreshServiceModels, type ServiceInfo, type ServicesReport } from './api';
 import {
   categoryLabel,
@@ -863,6 +865,7 @@ export function SubscriptionsPanel({
           {t.svcAddService}
         </button>
       </div>
+      <AnyOwlPanel t={t} needed={joinedDefs.some((def) => runsOnAnyOwl(def.adapter))} />
       {!anyJoined && (
         <>
           <ol className="subs-steps">

@@ -88,8 +88,9 @@ Details: [docs/guide.md](docs/guide.md)
 
 - [Install & upgrade](docs/install.md) — packages, data locations, phone pairing
 - [Using your office](docs/guide.md) — org chart, models, routines, approvals, handoffs, architect
-- [Architecture & development](docs/architecture.md) — main program + Paseo executor, tests, honest limitations
-- [Paseo executor](docs/paseo.md) — how subscriptions run, draft limits, relay pairing, migration
+- [Architecture & development](docs/architecture.md) — how it is built, tests, honest limitations
+- [AnyOwl](docs/anyowl.md) — how your Claude and Codex work here, and what you allow
+- [Paseo](docs/paseo.md) — how the other subscriptions run
 - [Verification](docs/verification.md) · [Continuation](docs/continuation.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 

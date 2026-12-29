@@ -25,9 +25,8 @@ import {
 
 /**
  * CLI command templates: command name, timeout, and passEnv sign-in
- * variables per adapter. Subscription brains run through the bundled
- * Paseo daemon (server/paseoExecutor.ts); templates still name the
- * program for probes and ACP registration. The type and passEnv
+ * variables per adapter. Signed-in AIs run through server/ai; the
+ * templates still name the program for probes. The type and passEnv
  * sanitizer live in server/cliProbe.ts.
  */
 export type AdapterCommand = CliTemplate;
@@ -101,6 +100,8 @@ export interface AppConfig {
   port: number;
   token: string;
   dataDir: string;
+  /** The employees' own folders are in here, one each by id (default: in the data folder). */
+  workDir?: string;
   /** Absolute directories CLI adapters may run in. Employee workspaces must be inside one. */
   workspaces: string[];
   adapters: Partial<Record<AdapterKind, AdapterCommand>>;
@@ -201,6 +202,7 @@ export function loadDotEnv(envPath: string, env: NodeJS.ProcessEnv = process.env
     if (
       key === 'AQ_CONFIG_PATH' ||
       key === 'AQ_DATA_DIR' ||
+      key === 'AQ_WORK_DIR' ||
       key === 'AQ_DEV' ||
       key === 'AQ_NO_TOKEN' ||
       key === 'NODE_OPTIONS' ||
@@ -438,8 +440,10 @@ export function loadConfig(): AppConfig {
         .filter((p): p is string => typeof p === 'string' && p.trim() !== '')
         .map((p) => resolve(p))
     : [];
-  // The app's own data/workspaces area is always allowed so the mock/demo works out of the box.
-  workspaces.push(join(dataDir, 'workspaces'));
+  // Where employees without a folder of their own work. The installed
+  // program names an ordinary folder in the home (see workFolders.ts).
+  const workDir = process.env.AQ_WORK_DIR ? resolve(process.env.AQ_WORK_DIR) : join(dataDir, 'workspaces');
+  workspaces.push(workDir);
 
   const adapters = { ...defaultAdapters };
   if (local.adapters && typeof local.adapters === 'object') {
@@ -529,6 +533,7 @@ export function loadConfig(): AppConfig {
     port: resolvePort(process.env.PORT, local.port),
     token: resolveToken(dataDir),
     dataDir,
+    workDir,
     workspaces,
     adapters,
     draftRiskAcknowledged,
@@ -545,8 +550,7 @@ export function loadConfig(): AppConfig {
       return parsed.ok ? parsed.address : null;
     })(),
     // A legacy `quarterd` section in config.local.json is dropped on
-    // load (config migration v3 removes it from the file): execution
-    // is the bundled Paseo daemon now, local-only by default.
+    // load (config migration v3 removes it from the file).
     // Shell-explicit only: NODE_ENV=development in a copied environment
     // must not silently open the Vite dev origin to every local app.
     devMode: process.env.AQ_DEV === '1',
@@ -588,4 +592,8 @@ export function isInsideAllowlist(path: string, allowlist: string[]): boolean {
     const rel = relative(fold(realResolve(base)), fold(target));
     return rel === '' || (!rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel));
   });
+}
+
+export function workDirOf(config: Pick<AppConfig, 'dataDir' | 'workDir'>): string {
+  return config.workDir ?? join(config.dataDir, 'workspaces');
 }
