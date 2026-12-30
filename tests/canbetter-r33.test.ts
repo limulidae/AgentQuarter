@@ -96,12 +96,12 @@ test('r33: download buttons explain on paired devices, EN+zh', () => {
   assert.match(app, /paired \|\| downloading !== null/);
   assert.match(app, /paired \|\| auditDownloading !== null/);
   assert.match(app, /t\.downloadMasterOnly/);
-  assert.match(read('src/i18n.ts'), /downloadMasterOnly:/);
-  assert.match(read('src/i18n-zh.ts'), /downloadMasterOnly:/);
+  assert.match(read('ui/i18n.ts'), /downloadMasterOnly:/);
+  assert.match(read('ui/i18n-zh.ts'), /downloadMasterOnly:/);
 });
 
 test('r33: phone toolbar controls can shrink; desktop reserves FAB room', () => {
-  const css = read('src/styles.css');
+  const css = read('ui/styles.css');
   const mobile =
     /@media \(max-width: 760px\) \{\s*\.panel-head \.search-input,\s*\.panel-head select \{([^}]*)\}/.exec(
       css,

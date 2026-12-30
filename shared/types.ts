@@ -325,6 +325,12 @@ export interface Task {
   source: 'manual' | 'routine';
   routineId: string | null;
   /**
+   * The office (a program with its own key, see server/office) that
+   * gave this work. What such an office asks for never acts outward
+   * before the boss approved it, however the request was worded.
+   */
+  givenByOffice?: { id: string; name: string; ref?: string };
+  /**
    * Work chain (employee-to-employee passing): every hop is its own
    * real task sharing chainId (the first hop's id). hopIndex is
    * 0-based; flowEmployeeIds lists who still gets the work after this
@@ -424,7 +430,7 @@ export interface AuditEntry {
   detail: string;
 }
 
-import type { OfficeTheme, SavedThemePreset } from './theme.js';
+import type { OfficeTheme, SavedThemePreset } from '../protocol/look.js';
 import type { TaskTier, TaskVerification, VerificationPolicy } from './verification.js';
 export type { TaskTier, TaskVerification, VerificationPolicy } from './verification.js';
 import type { BudgetUsage } from './budget.js';

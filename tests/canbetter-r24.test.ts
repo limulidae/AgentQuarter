@@ -279,7 +279,7 @@ test('archive index file stays small next to a large archive', () => {
 test('round 24 GUI: demo-only composition, picker scroll cue, org canvas hugs tree', () => {
   const services = readFileSync(join(process.cwd(), 'src/Services.tsx'), 'utf8');
   const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
-  const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+  const css = readFileSync(join(process.cwd(), 'ui/styles.css'), 'utf8');
   assert.ok(services.includes('svc-demo-only'), 'demo-only state is marked for layout');
   assert.ok(css.includes('.svc-demo-only .svc-suggestions'), 'suggestions compose two-across');
   assert.ok(css.includes('.svc-rows') && css.includes('mask-image'), 'picker rows fade as scroll cue');

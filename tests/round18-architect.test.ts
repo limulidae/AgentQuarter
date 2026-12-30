@@ -13,7 +13,7 @@ import {
   undoLastPlan,
   type ArchitectPlan,
 } from '../server/architect.js';
-import { themeFromState } from '../shared/theme.js';
+import { themeFromState } from '../protocol/look.js';
 
 function freshStore(): { store: Store; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), 'aq-r18-arch-'));
@@ -239,7 +239,7 @@ test('#86/#92 client guards are wired (keep-mounted chat, flags, theme confirms)
   const flagsAt = architect.indexOf("op.params.outward === 'true' || op.params.confidential === 'true'");
   const promptAt = architect.indexOf('{op.params.prompt && (');
   assert.ok(flagsAt > promptAt);
-  const wizard = readFileSync(new URL('../src/Wizard.tsx', import.meta.url), 'utf8');
+  const wizard = readFileSync(new URL('../office/LookStudio.tsx', import.meta.url), 'utf8');
   assert.ok(wizard.includes('window.confirm(t.themeDesignDeleteConfirm(preset.name))'));
   assert.ok(wizard.includes('window.confirm(t.themeDesignReplaceConfirm(existing.name))'));
 });

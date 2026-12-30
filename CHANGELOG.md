@@ -8,11 +8,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Make your own office.** The office is now a separate part that talks
+  to Agent Quarter through a public, versioned protocol. Give
+  [protocol/SPEC.md](protocol/SPEC.md) to an AI, say what your office
+  should look like, and it can build one: a web page, a phone app, a
+  game, anything. Each office gets its own key under **Organization →
+  Offices of your own**. You choose whether it may read texts and give
+  work, and you can take the key back at any time. An AI with tools only
+  writes a draft for such an office, and nothing goes out before you
+  approve it on the management page. A small example is in
+  [examples/tiny-office](examples/tiny-office/index.html).
+- **An Employees tab**: who is there, who is busy and with what. Add
+  people and change their roles in one place.
 - A link to the source code at the end of the Organization settings,
   as the AGPL asks.
 
 ### Changed
 
+- **Two pages instead of one.** `/` is the 3D office, `/manage` is
+  everything else: employees, tasks, routines, approvals, AI services
+  and organization. The tabs look the same and take you from one to the
+  other. The org chart moved from the office to the Employees tab.
 - **Your signed-in AIs now work through AnyOwl**: Claude Code,
   Codex, GitHub Copilot, Grok Build and OpenCode. It is your own
   program that lets apps use the AI you already have. You connect

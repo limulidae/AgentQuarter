@@ -200,6 +200,11 @@ export interface TaskQuery {
   statuses?: TaskStatus[];
   offset?: number;
   limit?: number;
+  /**
+   * Work whose words must not be searched for this caller. A search
+   * that finds it would tell what it says, even if the hit is masked.
+   */
+  hide?: (task: Task) => boolean;
 }
 
 export interface TaskPage {

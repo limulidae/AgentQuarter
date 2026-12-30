@@ -3,7 +3,7 @@ import { SERVICES, type ServiceCategory, type ServiceDef } from '../shared/servi
 import { aiAvailable } from '../shared/anyowl';
 import type { ModelConfig } from '../shared/types';
 import { fetchServices, type ServiceInfo, type ServicesReport } from './api';
-import type { Messages } from './i18n';
+import type { Messages } from '../ui/i18n';
 
 /**
  * The small service helpers the always-loaded shell needs (brain

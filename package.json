@@ -6,7 +6,7 @@
   "type": "module",
   "description": "A pretty virtual office for your AI company — departments, a full org chart, and agents on any model, including your own.",
   "scripts": {
-    "build": "tsc -p tsconfig.server.json && vite build && node scripts/precompress.mjs",
+    "build": "tsc -p tsconfig.server.json && vite build && node scripts/copy-spec.mjs && node scripts/precompress.mjs",
     "dev": "cross-env AQ_DEV=1 tsx watch server/index.ts",
     "dev:web": "vite",
     "start": "node dist-server/server/index.js",

@@ -9,7 +9,7 @@ import {
   themeFromState,
   validateTheme,
   type OfficeTheme,
-} from '../shared/theme.js';
+} from '../protocol/look.js';
 import { cronHasNextRun, isValidCron } from '../shared/schedule.js';
 import {
   deleteDepartmentCascade,

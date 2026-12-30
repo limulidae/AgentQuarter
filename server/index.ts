@@ -46,7 +46,18 @@ import {
 import { isActiveTask } from '../shared/types.js';
 import { localDateKey } from '../shared/budget.js';
 import { clearEmployeeSessions, publicEmployee } from '../shared/session.js';
-import { decodedPathname, isApiPath, validateOriginHost } from './security.js';
+import {
+  decodedPathname,
+  isAllowedHost,
+  isAllowedOrigin,
+  isApiPath,
+  validateOriginHost,
+  type OriginHostOptions,
+} from './security.js';
+import { OfficeKeys } from './office/keys.js';
+import { changeLook, deleteDesign, saveDesign } from './office/look.js';
+import { OfficeProtocol, type OwnSignIn } from './office/protocol.js';
+import { OFFICE_PATH } from '../protocol/v1.js';
 import { internalModelConfigError, modelNameError, moveEmployeeToBrain } from './routing.js';
 import { MAX_DEPARTMENTS, MAX_EMPLOYEES, MAX_MODELS, MAX_ROUTINES, sanitizeImport } from './import.js';
 import {
@@ -89,7 +100,7 @@ import {
 import type { Department, Employee, ModelConfig, OfficeState, Routine, TaskTier } from '../shared/types.js';
 import { normalizeVerificationPolicy, TASK_TIERS, type VerificationPolicy } from '../shared/verification.js';
 import { cronHasNextRun, isValidCron, nextRunAt } from '../shared/schedule.js';
-import { MAX_SAVED_PRESETS, themeFromState, validateSavedPresets, validateTheme } from '../shared/theme.js';
+import { validateSavedPresets, validateTheme } from '../protocol/look.js';
 import {
   connectService,
   disconnectService,
@@ -195,6 +206,9 @@ const store = new Store(config.dataDir);
 // Paired phones/tablets hold their own revocable sessions; the master
 // key itself never leaves this computer (see server/pairing.ts).
 const pairing = new Pairing(config.dataDir);
+// Offices that other people (or their AI) made get a key of their own
+// that opens the office protocol and nothing else.
+const officeKeys = new OfficeKeys(config.dataDir);
 // Division of labour: main is the office (UI/server, org, tasks,
 // approvals, routines, architect); signed-in AIs run through
 // server/ai. Completion notifications (bell) are generated in main from
@@ -314,6 +328,7 @@ function broadcastIfModelWarningsChanged(): void {
 }
 const socketCredential = new WeakMap<LiveSocket, AqCredential>();
 function terminateDeviceSockets(deviceId: string): void {
+  officeProtocol.recheck();
   for (const socket of sockets) {
     const credential = socketCredential.get(socket);
     if (credential?.kind === 'device' && credential.deviceId === deviceId) {
@@ -333,6 +348,7 @@ function terminateDeviceSockets(deviceId: string): void {
  * then on, so they cannot reconnect through it either).
  */
 function terminateAllDeviceSockets(): void {
+  officeProtocol.recheck();
   for (const socket of sockets) {
     if (socketCredential.get(socket)?.kind === 'device') {
       sockets.delete(socket);
@@ -348,6 +364,9 @@ function terminateAllDeviceSockets(): void {
 /** Routes a paired device must never reach (see AqCredential above). */
 function isMasterOnlyRoute(method: string, pathname: string, deviceId: string): boolean {
   if (method === 'POST' && pathname === '/api/pairing/start') return true;
+  // A key lets another program into the company, so only the owner on
+  // this computer makes, sees or takes back office keys.
+  if (pathname === '/api/offices' || pathname.startsWith('/api/offices/')) return true;
   // Changing which web address may reach the office is a sign-in
   // change: master key on this computer only, never a paired phone.
   if (pathname === '/api/office-address' && method !== 'GET') return true;
@@ -475,6 +494,23 @@ function presentedCredential(
   return null;
 }
 
+/** Which hosts and page origins belong to this server right now. */
+function originHostOptions(): OriginHostOptions {
+  const addressGuard = officeAddressGuard(config.officeAddress ?? null);
+  return {
+    port: config.port,
+    allowedHosts: config.allowedHosts,
+    exactAllowedHosts: addressGuard.exactAllowedHosts,
+    allowedOrigins: [...config.allowedOrigins, ...addressGuard.allowedOrigins],
+    devMode: config.devMode,
+  };
+}
+
+function isOfficeProtocolPath(rawUrl: string): boolean {
+  const path = decodedPathname(rawUrl);
+  return path === OFFICE_PATH || (path?.startsWith(`${OFFICE_PATH}/`) ?? false);
+}
+
 const app = Fastify({ logger: false, bodyLimit: 8 * 1024 * 1024 });
 
 // Cross-site / DNS-rebinding guard for every API route, including the
@@ -499,18 +535,20 @@ app.addHook('onRequest', async (req, reply) => {
     return;
   }
   const api = isApiPath(req.url);
+  // The office protocol is for pages and programs from anywhere, so its
+  // guard is the key (server/office/protocol.ts), not the Origin. The
+  // Host rule stays: a rebound hostname gets nothing at all.
+  if (isOfficeProtocolPath(req.url)) {
+    if (!isAllowedHost(req.headers.host, originHostOptions())) {
+      await reply.code(403).send({ error: `Host not allowed: ${req.headers.host ?? '(missing)'}` });
+    }
+    return;
+  }
   // Host/Origin guard covers the static UI too, not just /api/: a
   // DNS-rebound hostname must not even load the office page.
-  const addressGuard = officeAddressGuard(config.officeAddress ?? null);
   const verdict = validateOriginHost(
     { host: req.headers.host, origin: req.headers.origin },
-    {
-      port: config.port,
-      allowedHosts: config.allowedHosts,
-      exactAllowedHosts: addressGuard.exactAllowedHosts,
-      allowedOrigins: [...config.allowedOrigins, ...addressGuard.allowedOrigins],
-      devMode: config.devMode,
-    },
+    originHostOptions(),
   );
   if (!verdict.ok) {
     await reply.code(403).send({ error: verdict.reason });
@@ -1030,8 +1068,84 @@ store.onSave = () => {
         /* client gone */
       }
     }
+    officeProtocol.broadcast();
   }, 30);
 };
+
+// ---- The office protocol ------------------------------------------------
+// Every office, the 3D one included, talks to the company through this
+// one door: protocol/SPEC.md. The /api routes are for the management page.
+const appRoot = findAppRoot(dirname(fileURLToPath(import.meta.url)));
+const officeProtocol = new OfficeProtocol({
+  store,
+  config,
+  keys: officeKeys,
+  notifications,
+  version: appVersion(),
+  facts: () => {
+    const { configured, demo } = setupStatus(config, store.state);
+    return { ready: configured, demo };
+  },
+  state: () => ({ ...store.state, modelWarnings: missingSpecificModels(config, store.state) }),
+  isOwnOrigin: (headers) => isAllowedOrigin(headers.origin, originHostOptions()),
+  isHostAllowed: (host) => isAllowedHost(host, originHostOptions()),
+  ownSignIn: (headers, token): OwnSignIn | null => {
+    const credential = presentedCredential(headers, token);
+    if (!credential) return null;
+    if (credential.kind === 'master') return { kind: 'master', stillValid: () => true };
+    const { deviceId } = credential;
+    return { kind: 'device', stillValid: () => pairing.list().some((d) => d.id === deviceId) };
+  },
+  spec: () => {
+    // Beside the built pages in a package, in the source folder otherwise.
+    for (const file of [join(appRoot, 'dist', 'office-protocol.md'), join(appRoot, 'protocol', 'SPEC.md')]) {
+      if (existsSync(file)) return readFileSync(file, 'utf8');
+    }
+    return null;
+  },
+});
+officeProtocol.register(app);
+
+function appVersion(): string {
+  if (process.env.AQ_APP_VERSION) return process.env.AQ_APP_VERSION;
+  try {
+    const pkg = JSON.parse(readFileSync(join(appRoot, 'package.json'), 'utf8')) as { version?: unknown };
+    return typeof pkg.version === 'string' ? pkg.version : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+// Keys for other offices. Master-only (isMasterOnlyRoute). The key is in
+// the answer to the POST once and can never be read again.
+app.get('/api/offices', async () => {
+  const connected = officeProtocol.connected();
+  return { offices: officeKeys.list().map((office) => ({ ...office, connected: connected.has(office.id) })) };
+});
+app.post('/api/offices', async (req, reply) => {
+  const parsed = parseBody(
+    req.body ?? {},
+    { name: { kind: 'string', max: 60, nonEmpty: true }, abilities: { kind: 'stringList' } },
+    { required: ['name'], what: 'a new office' },
+  );
+  if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
+  const made = officeKeys.create(parsed.value.name as string, (parsed.value.abilities as string[]) ?? []);
+  if ('error' in made) return reply.code(400).send({ error: made.error });
+  store.audit(
+    'office.connected',
+    `The office "${made.office.name}" got a key (${['see', ...made.office.abilities].join(', ')})`,
+  );
+  store.save();
+  return made;
+});
+app.delete('/api/offices/:id', async (req, reply) => {
+  const removed = officeKeys.remove((req.params as { id: string }).id);
+  if (!removed) return reply.code(404).send({ error: 'That office has no key any more.' });
+  officeProtocol.recheck();
+  store.audit('office.removed', `The key of the office "${removed.name}" was taken back`);
+  store.save();
+  return { ok: true };
+});
 app.get('/api/ws', { websocket: true }, (socket, req) => {
   // AQ_TOKEN is enforced by the onRequest hook above (header or ?token=).
   // The socket remembers its credential (below) so revoking a
@@ -1468,11 +1582,8 @@ app.post('/api/architect/undo', async (req, reply) => {
 app.patch('/api/theme', async (req, reply) => {
   // PATCH merges into the current theme; unknown/empty patches are 400,
   // never a silent reset to defaults.
-  const result = validateTheme(req.body ?? {}, { base: store.state.theme, strict: true });
-  if ('error' in result) return reply.code(400).send({ error: result.error });
-  store.state.theme = result.theme;
-  store.audit('theme.updated', `Office scenery changed (${result.theme.presetId})`);
-  store.save();
+  const result = changeLook(store, req.body);
+  if ('error' in result) return reply.code(result.status).send({ error: result.error });
   return result.theme;
 });
 
@@ -1503,47 +1614,15 @@ app.post('/api/theme/presets', async (req, reply) => {
     { required: ['name'], what: 'saving an office design' },
   );
   if ('error' in parsed) return reply.code(400).send({ error: parsed.error });
-  const name = (parsed.value.name as string).trim();
-  const presets = store.state.themePresets ?? [];
-  const existing = presets.find((p) => p.name.toLowerCase() === name.toLowerCase());
-  // #92: replacing a saved design must be explicit for every caller,
-  // not only the UI (which confirms first, then sends confirmReplace).
-  // A same-name save without it changes nothing.
-  if (existing && parsed.value.confirmReplace !== true) {
-    return reply.code(409).send({
-      error:
-        `A saved design named "${existing.name}" already exists. ` +
-        'Saving would replace it — confirm the replacement, or save under a different name. ' +
-        'Nothing was changed.',
-    });
-  }
-  if (!existing && presets.length >= MAX_SAVED_PRESETS) {
-    return reply.code(400).send({
-      error: `You already have ${MAX_SAVED_PRESETS} saved designs. Delete one before saving another.`,
-    });
-  }
-  const preset = {
-    id: existing?.id ?? newId('design'),
-    name,
-    theme: themeFromState(store.state.theme),
-  };
-  store.state.themePresets = existing
-    ? presets.map((p) => (p.id === existing.id ? preset : p))
-    : [...presets, preset];
-  store.audit('theme.preset_saved', `Office design saved as "${name}"`);
-  store.save();
-  return preset;
+  const result = saveDesign(store, parsed.value.name as string, parsed.value.confirmReplace === true);
+  if ('error' in result) return reply.code(result.status).send({ error: result.error });
+  return result.design;
 });
 
 app.delete('/api/theme/presets/:id', async (req, reply) => {
-  const { id } = req.params as { id: string };
-  const presets = store.state.themePresets ?? [];
-  const target = presets.find((p) => p.id === id);
-  if (!target) return reply.code(404).send({ error: 'That saved design does not exist.' });
-  store.state.themePresets = presets.filter((p) => p.id !== id);
-  store.audit('theme.preset_deleted', `Saved office design "${target.name}" deleted`);
-  store.save();
-  return { ok: true };
+  const result = deleteDesign(store, (req.params as { id: string }).id);
+  if ('error' in result) return reply.code(result.status).send({ error: result.error });
+  return result;
 });
 
 // Search/page the full task history (the state push only carries
@@ -3072,8 +3151,7 @@ app.post('/api/routines/:id/run', async (req, reply) => {
 });
 
 // Serve the built frontend in production (npm run build first).
-const root = findAppRoot(dirname(fileURLToPath(import.meta.url)));
-const distDir = join(root, 'dist');
+const distDir = join(appRoot, 'dist');
 if (existsSync(distDir)) {
   await app.register(fastifyStatic, {
     root: distDir,
@@ -3114,7 +3192,9 @@ if (existsSync(distDir)) {
     if (path.startsWith('/assets/') || /\.[a-z0-9]+$/i.test(path)) {
       return reply.code(404).send({ error: 'not found' });
     }
-    return reply.sendFile('index.html');
+    // Two pages: the office, and the backend's own management page. The
+    // second is always there, whichever office somebody uses.
+    return reply.sendFile(path === '/manage' || path.startsWith('/manage/') ? 'manage.html' : 'index.html');
   });
 }
 

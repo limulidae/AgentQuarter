@@ -8,8 +8,8 @@ import { deleteDepartmentCascade } from '../server/org.js';
 import { routineTick } from '../server/scheduler.js';
 import { companyFingerprint, simulatePlan } from '../server/architect.js';
 import { normalizeLoadedState, Store } from '../server/store.js';
-import { enMessages } from '../src/i18n.js';
-import { zh } from '../src/i18n-zh.js';
+import { enMessages } from '../ui/i18n.js';
+import { zh } from '../ui/i18n-zh.js';
 
 const MESSAGES = { en: enMessages, 'zh-TW': zh };
 
@@ -360,17 +360,21 @@ test('round 23 strings exist in EN and zh-TW', () => {
   }
 });
 
-test('chunk preloads wait for sign-in; theme studio closes on tab switch and pending Esc', () => {
+test('chunk preloads wait for sign-in; a pending look studio can be taken back', () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
   assert.match(app, /if \(auth !== 'in'\) return;\s*\n\s*const idle/, 'idle preload gated on auth');
-  assert.match(app, /if \(auth !== 'in' \|\| tab !== 'office'/, 'Office3D preload gated on auth');
-  assert.match(app, /closeTheme\(\);\s*\n\s*\}, \[tab, closeTheme\]\)/);
-  assert.match(app, /themeOpenSeq\.current === seq/, 'stale pending open cannot pop the drawer');
-  assert.match(app, /if \(!themeOpening \|\| themeOpen\) return;/, 'Esc cancels a pending open');
+  const office = readFileSync(new URL('../office/OfficeApp.tsx', import.meta.url), 'utf8');
+  assert.match(
+    office,
+    /if \(!office \|\| !client\) return <Waiting/,
+    'no 3D world before the backend let us in',
+  );
+  assert.match(office, /lookAsked\.current === asked/, 'stale pending open cannot pop the drawer');
+  assert.match(office, /if \(!lookOpening\) return;/, 'Esc cancels a pending open');
 });
 
 test('phone wizard CTA clearance and language picker width are in the stylesheet', () => {
-  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.wiz-body\.center \{\s*\n\s*padding-bottom: 108px;/);
   assert.match(css, /\.header-side \.locale-select \{\s*\n\s*min-width: 112px;\s*\n\s*max-width: none;/);
 });

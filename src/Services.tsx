@@ -23,8 +23,8 @@ import {
   statusText,
   useServices,
 } from './servicesLite';
-import type { Locale, Messages } from './i18n';
-import { Icon } from './Icon';
+import type { Locale, Messages } from '../ui/i18n';
+import { Icon } from '../ui/Icon';
 import { ServiceBadge } from './ServiceBadge';
 
 /**

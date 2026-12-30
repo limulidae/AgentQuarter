@@ -11,5 +11,5 @@
     "target": "ES2022",
     "types": ["vite/client"]
   },
-  "include": ["src", "shared", "vite.config.ts"]
+  "include": ["src", "office", "ui", "shared", "protocol", "vite.config.ts"]
 }

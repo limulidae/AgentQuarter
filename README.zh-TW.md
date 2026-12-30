@@ -81,6 +81,7 @@ sudo apt update && sudo apt install agent-quarter
 
 - [安裝與升級](docs/install.zh-TW.md)——安裝包、資料位置、手機配對
 - [使用你的辦公室](docs/guide.zh-TW.md)——組織圖、model、巡邏、核准、交接、AI 建築師
+- [做你自己的辦公室](protocol/SPEC.md)——把這份協議交給你的 AI，另有[很小的範例](examples/README.md)
 - [架構與開發](docs/architecture.zh-TW.md)——怎麼做的、測試、誠實的限制
 - [AnyOwl](docs/anyowl.zh-TW.md)——你訂閱的 AI 怎麼在這裡工作、你允許什麼
 - [驗證](docs/verification.md) · [續做迴圈](docs/continuation.md)

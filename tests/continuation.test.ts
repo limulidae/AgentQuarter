@@ -10,7 +10,8 @@ import { buildPrompt, parseContinuation, parseExecuteReport, parseHandoff } from
 import { employeeUsage } from '../server/budget.js';
 import { Store } from '../server/store.js';
 import { installFakeExecutor } from './fake-executor.js';
-import { deriveScreenContent } from '../shared/walk.js';
+import { deriveScreenContent } from '../office/walk.js';
+import { buildOffice } from '../server/office/snapshot.js';
 import type { AppConfig } from '../server/config.js';
 import type { Task } from '../shared/types.js';
 
@@ -389,15 +390,20 @@ test('monitor shows round x/y and stopped state; prompt carries continuation con
     });
     await waitFor(() => task.status === 'needs_attention', 'stopped');
     const employee = store.state.employees.find((e) => e.id === 'eng-2')!;
-    const screen = deriveScreenContent({ employee, task, locale: 'en' });
+    // The monitor sees the employee as the office protocol tells it.
+    const seen = () =>
+      buildOffice(store.state, { ready: true, demo: false }, ['see', 'direct']).employees.find(
+        (e) => e.id === 'eng-2',
+      )!;
+    const screen = deriveScreenContent({ employee: seen(), locale: 'en' });
     assert.equal(screen.kind, 'error');
     assert.equal(screen.headline, 'Stopped — needs you');
     assert.ok(screen.subline.includes('Round 2/2'));
-    const zh = deriveScreenContent({ employee, task, locale: 'zh-TW' });
+    const zh = deriveScreenContent({ employee: seen(), locale: 'zh-TW' });
     assert.ok(zh.subline.includes('第 2/2 輪'));
     // Confidential monitor: round shows, title/next step never do.
     task.confidential = true;
-    const secret = deriveScreenContent({ employee, task, locale: 'en' });
+    const secret = deriveScreenContent({ employee: seen(), locale: 'en' });
     assert.equal(secret.headline, 'Confidential work');
     assert.ok(secret.subline.includes('Round 2/2'));
     assert.ok(!secret.subline.includes('lu rou'));

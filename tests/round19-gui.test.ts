@@ -5,7 +5,7 @@ import test from 'node:test';
 // Round 19 GUI: the round-18 dark screenshots showed cream/white
 // surfaces (organization toolbar, employee table, floor badges
 // white-on-white) and drawers sliding under the phone bottom nav.
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
 
 test('dark mode themes the organization toolbar and employee table', () => {
   for (const selector of [

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_THEME, THEME_PRESETS, themeFromState, validateTheme } from '../shared/theme.js';
+import { DEFAULT_THEME, THEME_PRESETS, themeFromState, validateTheme } from '../protocol/look.js';
 import { seedState } from '../server/seed.js';
 import { buildConfigExport } from '../server/setup.js';
 

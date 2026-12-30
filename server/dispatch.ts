@@ -9,6 +9,7 @@ import {
   type Department,
   type Employee,
   type ModelConfig,
+  type OfficeState,
   type Task,
   type TaskContinuation,
   type TaskPhase,
@@ -105,8 +106,32 @@ export interface CreateTaskInput {
     attempts: number;
     reviewAttempts: number;
   };
+  /** Set when an office with its own key gave the work (see Task). */
+  givenByOffice?: Task['givenByOffice'];
   /** Injectable clock for budget day boundaries (tests/scheduler). */
   now?: Date;
+}
+
+/**
+ * Could this work reach the outside? Only an AI with tools can act; a
+ * chat-only or demo brain can do nothing but answer. When it is not
+ * clear who would do the work, the answer is yes.
+ */
+function mayActOutward(
+  state: OfficeState,
+  employee: Employee,
+  confidential: boolean,
+  modelOverrideId: string | null,
+): boolean {
+  const department = state.departments.find((d) => d.id === employee.departmentId);
+  if (!department) return true;
+  const { candidates, error } = resolveCandidates(
+    employee,
+    department,
+    { confidential, modelOverrideId },
+    state.models,
+  );
+  return Boolean(error) || candidates.length === 0 || candidates.some(isToolCapable);
 }
 
 function threadMessage(
@@ -188,7 +213,6 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
     );
   }
   const now = new Date().toISOString();
-  const outward = input.outward ?? false;
   // Stamp the department's internal-only rule onto the task itself
   // (#94): the rule must survive the employee moving departments, the
   // department being relaxed/deleted, and "Dispatch again" on a
@@ -197,6 +221,14 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
   // as confidential, so this only makes the saved record honest.
   const homeDepartment = store.state.departments.find((d) => d.id === employee.departmentId);
   const confidential = (input.confidential ?? false) || homeDepartment?.confidentialOnlyInternal === true;
+  // An office that someone else made is not the boss. It cannot say
+  // "this is not outward" about work that an AI with tools will do, so
+  // such work is a draft first, and the boss approves it.
+  const outward =
+    (input.outward ?? false) ||
+    (input.givenByOffice !== undefined &&
+      !isDemoMode(config) &&
+      mayActOutward(store.state, employee, confidential, input.modelOverrideId ?? null));
   // Boss-specified flow is validated up front, all of it: a chain that
   // would break at hop 3 (deleted colleague, confidential work headed
   // outside) is refused now, in plain words, not discovered mid-chain.
@@ -295,6 +327,7 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
     error: null,
     source: input.source ?? 'manual',
     routineId: input.routineId ?? null,
+    ...(input.givenByOffice ? { givenByOffice: input.givenByOffice } : {}),
     budgetReservation,
     continuation: {
       // Per-task cap wins, then the tier's cap, then company default.
@@ -346,7 +379,9 @@ export function createTask(store: Store, config: AppConfig, input: CreateTaskInp
   store.state.tasks.unshift(task);
   store.audit(
     'task.created',
-    `${employee.name} ← 「${task.title}」${outward ? ' (outward action, draft first)' : ''}${
+    `${employee.name} ← 「${task.title}」${
+      input.givenByOffice ? ` (from the office "${input.givenByOffice.name}")` : ''
+    }${outward ? ' (outward action, draft first)' : ''}${
       tier !== 'routine' ? ` (${tier} tier${verification.reviewerRequired ? ', reviewer required' : ''})` : ''
     }${
       flow.length > 0
@@ -1447,6 +1482,15 @@ async function runTaskNow(store: Store, config: AppConfig, taskId: string): Prom
     preflightFail(error ?? 'No usable model');
     return;
   }
+  // Work that another office gave was judged when it came in (see
+  // createTask). The employee may have got an AI with tools since, or
+  // demo mode was switched off: then it becomes a draft now.
+  if (task.givenByOffice && !task.outward && !isReviewRun(task) && candidates.some(isToolCapable)) {
+    task.outward = true;
+    task.phase = 'draft';
+    phase = 'draft';
+    store.save();
+  }
   // A pretend (mock/demo) draft must never be executed by a real runtime
   // (#26): approving it after connecting a real service writes a real
   // draft first and asks for approval of that. This guard covers every
@@ -1921,6 +1965,11 @@ function spawnHop(
     modelOverrideId: null,
     source: 'manual',
     routineId: null,
+    // The office's own name for its order stays with the first task.
+    givenByOffice: fromTask.givenByOffice && {
+      id: fromTask.givenByOffice.id,
+      name: fromTask.givenByOffice.name,
+    },
     flowEmployeeIds: restFlow,
     // The receiving colleague gets the same round budget the boss
     // set for this work; their own round count starts at 1.

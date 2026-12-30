@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AnyOwlStatus } from '../shared/anyowl';
 import { connectAnyOwl, disconnectAnyOwl, fetchAnyOwl, openAnyOwl } from './api';
-import { Icon } from './Icon';
-import type { Messages } from './i18n';
-import { useLocaleName } from './locale';
+import { Icon } from '../ui/Icon';
+import type { Messages } from '../ui/i18n';
+import { useLocaleName } from '../ui/locale';
 
 /**
  * How the office stands with AnyOwl, the person's own program that

@@ -1048,6 +1048,43 @@ const en = {
   themeDesignDeleteConfirm: (name: string) => `Delete the saved design “${name}”? This cannot be undone.`,
   themeDesignReplaceConfirm: (name: string) =>
     `A saved design named “${name}” already exists. Replace it with the current design?`,
+  // ---- Two pages: the office, and the backend's own management page ----
+  manageDocTitle: 'Agent Quarter — manage your AI company',
+  tabPeople: 'Employees',
+  tabPeopleShort: 'People',
+  peopleHint: 'Who is there, who is busy, and what everyone does. Add people and change their roles here.',
+  changeInManage: (name: string) => `Change the role, AI or memory of ${name}`,
+  officePalettePlaceholder: 'Find a person, a task or a page…',
+  fromOffice: (name: string) => `Asked by the office “${name}”`,
+  officesTitle: 'Offices of your own',
+  officesBody:
+    'The 3D office is only one way to look at your company. Any page or program that follows the office protocol can be your office. Each one gets its own key, and you can take it back at any time.',
+  officesSpec: 'Give this file to an AI and tell it what your office should look like:',
+  officesSpecLink: 'Download the protocol',
+  officesOpen: 'Open now',
+  officesCanSee: 'sees who is busy',
+  officesCanRead: 'reads tasks and results',
+  officesCanAssign: 'gives work',
+  officesLastSeen: (when: string, from: string) => `last seen ${when}${from ? ` from ${from}` : ''}`,
+  officesNeverSeen: 'not used yet',
+  officesRemove: 'Take back',
+  officesRemoveConfirm: (name: string) =>
+    `Take back the key of “${name}”? That office stops working at once.`,
+  officesKeyTitle: (name: string) => `“${name}” can come in with these two:`,
+  officesKeyOnce: 'The key is shown only this once. Paste it into the office and nowhere else.',
+  officesAddress: 'Address',
+  officesKey: 'Key',
+  officesCopyAddress: 'Copy address',
+  officesCopyKey: 'Copy key',
+  officesCopied: 'Copied',
+  officesName: 'Name of the office',
+  officesNamePlaceholder: 'My castle',
+  officesSeeLabel: 'See who works here and what they are busy with',
+  officesReadLabel: 'Read tasks and results. Confidential work stays hidden.',
+  officesAssignLabel:
+    'Give work to employees. An AI with tools then only writes a draft, and nothing happens before you approve it here.',
+  officesCreate: 'Make a key',
+  officesSocket: (address: string) => `Offices connect to ${address}`,
 };
 
 export type Messages = typeof en;

@@ -10,12 +10,12 @@ const root = process.cwd();
 const read = (f: string) => readFileSync(join(root, f), 'utf8');
 
 test('wizard welcome title has no apostrophe-space typo', () => {
-  assert.ok(read('src/i18n.ts').includes("let's build your AI office"));
+  assert.ok(read('ui/i18n.ts').includes("let's build your AI office"));
 });
 
 test('user-facing copy has no apostrophe-space typos', () => {
   const pattern = /[A-Za-z]['\u2019] [a-z]\b/;
-  for (const f of ['src/i18n.ts', 'src/i18n-zh.ts', 'shared/services.ts', 'site/index.html', 'README.md']) {
+  for (const f of ['ui/i18n.ts', 'ui/i18n-zh.ts', 'shared/services.ts', 'site/index.html', 'README.md']) {
     assert.ok(!pattern.test(read(f)), `${f} contains an apostrophe-space typo`);
     // Curly apostrophes render with a visible gap in the app font
     // (users read "OpenAI' s"); user copy uses ASCII apostrophes.

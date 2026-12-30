@@ -130,12 +130,12 @@ test('import: over-long reference ids refuse instead of truncating into an alias
 });
 
 test('GUI guards: one Ask-AI CTA on Office, no-brain architect disabled, disabled buttons look disabled', () => {
-  const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-  assert.match(app, /!archOpen && tab !== 'office'/, 'FAB hidden where the toolbar button already is');
+  const office = readFileSync(new URL('../office/OfficeApp.tsx', import.meta.url), 'utf8');
+  assert.ok(!office.includes('arch-fab'), 'no FAB where the toolbar button already is');
   const arch = readFileSync(new URL('../src/Architect.tsx', import.meta.url), 'utf8');
   assert.match(arch, /disabled=\{busy \|\| noBrain\}/, 'chips disabled with no brain');
   assert.match(arch, /disabled=\{noBrain\}/, 'input disabled with no brain');
-  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
   assert.match(css, /button:disabled \{\s*opacity: 0\.45;/, 'generic disabled style exists');
 });
 

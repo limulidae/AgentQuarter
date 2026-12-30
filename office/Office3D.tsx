@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { Department, Employee, OfficeState } from '../shared/types';
-import { themeFromState, type OfficeTheme } from '../shared/theme';
-import { officeWorldSignature } from '../shared/officeSignature';
+import type { Office, OfficeDepartment, OfficeEmployee } from '../protocol/v1';
+import { DEFAULT_THEME, type OfficeTheme } from '../protocol/look';
+import { officeWorldSignature } from './signature';
 import {
   deriveScreenContent,
   nearestSeat,
@@ -11,7 +11,7 @@ import {
   WALK_EYE_HEIGHT,
   type ScreenContent,
   type WalkLocale,
-} from '../shared/walk';
+} from './walk';
 
 export interface WalkLabels {
   exit: string;
@@ -22,7 +22,7 @@ export interface WalkLabels {
 }
 
 interface Props {
-  state: OfficeState;
+  office: Office;
   floor: number | 'all';
   selectedId: string | null;
   onSelect: (employeeId: string) => void;
@@ -39,7 +39,7 @@ interface Props {
   dark?: boolean;
 }
 
-const STATUS_COLOR: Record<Employee['status'], string> = {
+const STATUS_COLOR: Record<OfficeEmployee['status'], string> = {
   idle: '#9db08f',
   working: '#58a05c',
   waiting: '#e0a526',
@@ -150,7 +150,7 @@ const BOOK_COLORS = [
 const LEAF_COLORS = ['#4f772d', '#5a8a3f', '#6b9e4f', '#3e6b34', '#7fb069', '#588157'];
 
 /** Active scenery theme, set from state before each world rebuild. */
-let THEME: OfficeTheme = themeFromState(undefined);
+let THEME: OfficeTheme = DEFAULT_THEME;
 const leafColor = (i: number) =>
   THEME.treeColor === '#4f772d' ? LEAF_COLORS[i % LEAF_COLORS.length] : mixLeaf(i);
 function mixLeaf(i: number): string {
@@ -515,7 +515,7 @@ function whiteboardTexture(color: string, seed: number): THREE.CanvasTexture {
   });
 }
 
-function screenTexture(variant: number, status: Employee['status']): THREE.CanvasTexture {
+function screenTexture(variant: number, status: OfficeEmployee['status']): THREE.CanvasTexture {
   return canvasTexture(`screen-${variant % 4}-${status}`, 256, 160, (ctx, w, h) => {
     if (status === 'error') {
       ctx.fillStyle = '#4a2326';
@@ -1499,7 +1499,7 @@ function buildWalker(shirt: string, seed: number): THREE.Group {
 
 function buildMonitor(
   variant: number,
-  status: Employee['status'],
+  status: OfficeEmployee['status'],
   x: number,
   ry: number,
   live?: LiveScreen,
@@ -1531,7 +1531,7 @@ function buildMonitor(
 }
 
 function buildEmployee(
-  employee: Employee,
+  employee: OfficeEmployee,
   selected: boolean,
   opts: { detail?: boolean; screen?: ScreenContent } = {},
 ): THREE.Group {
@@ -1787,7 +1787,7 @@ function buildEmployee(
       group.add(arc);
     }
   }
-  if (selected || employee.isLead) {
+  if (selected || employee.lead) {
     const ring = new THREE.Mesh(
       sharedGeo('ring-selected', () => new THREE.RingGeometry(0.96, 1.06, 48)),
       new THREE.MeshBasicMaterial({
@@ -1816,7 +1816,7 @@ function buildEmployee(
     group.userData.bubble = bubble;
   }
   const label = labelSprite(
-    employee.isLead ? `★ ${employee.name}` : employee.name,
+    employee.lead ? `★ ${employee.name}` : employee.name,
     opts.detail ? 1.42 : 1.04,
     'rgba(255,253,247,0.96)',
     '#2f3a2e',
@@ -1850,8 +1850,8 @@ function buildEmployee(
 /* ------------------------------------------------------------------ */
 
 function buildPod(
-  department: Department,
-  employees: Employee[],
+  department: OfficeDepartment,
+  employees: OfficeEmployee[],
   selectedId: string | null,
   ceilingY: number,
   detail = false,
@@ -2064,7 +2064,7 @@ function disposeGroup(group: THREE.Object3D) {
  * survives every refresh. Switching floors reframes intentionally.
  */
 export default function Office3D({
-  state,
+  office,
   floor,
   selectedId,
   onSelect,
@@ -2422,7 +2422,7 @@ export default function Office3D({
         const head = person.userData.head as THREE.Group | undefined;
         const armL = person.userData.armL as THREE.Group | undefined;
         const armR = person.userData.armR as THREE.Group | undefined;
-        const status = person.userData.status as Employee['status'];
+        const status = person.userData.status as OfficeEmployee['status'];
         const phase = (person.userData.phase as number) ?? 0;
         if (figure) {
           figure.position.y =
@@ -2661,7 +2661,7 @@ export default function Office3D({
   useEffect(() => {
     const refs = sceneRef.current;
     if (!refs) return;
-    const designed = themeFromState(state.theme);
+    const designed = office.look;
     THEME = dark && designed.lighting === 'day' ? { ...designed, lighting: 'night' } : designed;
     const mood = LIGHTING[THEME.lighting];
     refs.hemi.intensity = mood.hemi;
@@ -2670,7 +2670,7 @@ export default function Office3D({
     refs.fill.intensity = mood.fill;
     refs.renderer.toneMappingExposure = mood.exposure;
     if (refs.scene.fog) refs.scene.fog.color.set(mood.fog);
-    const floors = [...new Set(state.departments.map((d) => d.floor))].sort((a, b) => a - b);
+    const floors = [...new Set(office.departments.map((d) => d.floor))].sort((a, b) => a - b);
     const shownFloors = floor === 'all' ? floors : floors.filter((f) => f === floor);
     if (refs.framedFloor !== floor) {
       const wasFirstFrame = refs.framedFloor === null;
@@ -2727,7 +2727,7 @@ export default function Office3D({
     // Effective lighting (dark chrome turns a day theme to night) is
     // baked into window textures and lamp glows at build time, so it
     // belongs in the signature or toggling dark leaves day windows.
-    const signature = `${officeWorldSignature(state, floor, selectedId, locale)}|${THEME.lighting}`;
+    const signature = `${officeWorldSignature(office, floor, selectedId, locale)}|${THEME.lighting}`;
     if (refs.builtSignature === signature) return;
     refs.builtSignature = signature;
     const { world } = refs;
@@ -2737,40 +2737,11 @@ export default function Office3D({
     }
     const people: THREE.Group[] = [];
     const clouds: THREE.Object3D[] = [];
-    // Live monitor content per employee. Brain shown is the one on
-    // the active task when known, else the employee's usual brain
-    // (+ specific model). Confidential masking lives in walk.ts.
-    const screens = new Map<string, ScreenContent>();
-    for (const employee of state.employees) {
-      const task =
-        state.tasks.find((x) => x.id === employee.currentTaskId) ??
-        state.tasks.find(
-          (x) =>
-            x.employeeId === employee.id &&
-            (x.status === 'running' ||
-              x.status === 'awaiting_approval' ||
-              x.status === 'queued' ||
-              x.status === 'needs_verification' ||
-              x.status === 'needs_attention'),
-        );
-      const brainId = task?.modelUsedId ?? task?.modelOverrideId ?? employee.defaultModelId;
-      const brain = state.models.find((m) => m.id === brainId);
-      const brainName = brain
-        ? employee.modelName && brainId === employee.defaultModelId
-          ? `${brain.name} · ${employee.modelName}`
-          : brain.name
-        : undefined;
-      screens.set(
-        employee.id,
-        deriveScreenContent({
-          employee,
-          task,
-          department: state.departments.find((d) => d.id === employee.departmentId),
-          brainName,
-          locale,
-        }),
-      );
-    }
+    // Live monitor content per employee. Confidential masking lives in
+    // walk.ts.
+    const screens = new Map<string, ScreenContent>(
+      office.employees.map((employee) => [employee.id, deriveScreenContent({ employee, locale })]),
+    );
 
     shownFloors.forEach((floorNo, floorIndex) => {
       const floorGroup = new THREE.Group();
@@ -2842,17 +2813,9 @@ export default function Office3D({
       const floorSign = labelSprite(`${floorNo}F`, 1.3, 'rgba(49,72,46,0.96)', '#ffffff');
       floorSign.position.set(-7.45, 0.82, 4.9);
       floorGroup.add(floorSign);
-      const floorEmployeeIds = new Set(
-        state.employees
-          .filter((e) => state.departments.some((d) => d.id === e.departmentId && d.floor === floorNo))
-          .map((e) => e.id),
-      );
-      const pendingTaskIds = new Set(
-        state.tasks.filter((t) => floorEmployeeIds.has(t.employeeId)).map((t) => t.id),
-      );
-      const pending = state.approvals.filter(
-        (a) => a.status === 'pending' && pendingTaskIds.has(a.taskId),
-      ).length;
+      const pending = office.employees
+        .filter((e) => office.departments.some((d) => d.id === e.departmentId && d.floor === floorNo))
+        .reduce((sum, e) => sum + e.waitingForOwner, 0);
       if (pending > 0) {
         const badge = labelSprite(`⏳ ${pending}`, 0.95, 'rgba(214,69,65,0.96)', '#ffffff');
         badge.position.set(-6.15, 0.82, 4.9);
@@ -2860,7 +2823,7 @@ export default function Office3D({
       }
 
       /* Department pods (max 8 per floor), scaled to their cell */
-      const departments = state.departments.filter((d) => d.floor === floorNo);
+      const departments = office.departments.filter((d) => d.floor === floorNo);
       const deptCount = Math.min(departments.length, 8);
       let cells: { x: number; z: number; w: number; d: number }[];
       if (deptCount <= 3) {
@@ -2875,9 +2838,9 @@ export default function Office3D({
       }
       const ceilingY = floor === 'all' ? FLOOR_HEIGHT - 0.34 : 3.42;
       departments.slice(0, 8).forEach((department, i) => {
-        const employees = state.employees.filter((e) => e.departmentId === department.id);
+        const employees = office.employees.filter((e) => e.departmentId === department.id);
         const accent = THEME.accentPalette.length
-          ? THEME.accentPalette[state.departments.indexOf(department) % THEME.accentPalette.length]
+          ? THEME.accentPalette[office.departments.indexOf(department) % THEME.accentPalette.length]
           : department.color;
         const pod = buildPod(
           { ...department, color: accent },
@@ -3840,9 +3803,9 @@ export default function Office3D({
     refs.clouds = clouds;
     applyLabelMode(world, refs.walk.active);
     refs.requestRender();
-  }, [state, floor, selectedId, locale, dark]);
+  }, [office, floor, selectedId, locale, dark]);
 
-  const nearEmployee = nearId ? state.employees.find((e) => e.id === nearId) : undefined;
+  const nearEmployee = nearId ? office.employees.find((e) => e.id === nearId) : undefined;
   const joystick = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const dx = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
@@ -3871,11 +3834,9 @@ export default function Office3D({
       aria-label="3D office"
       style={{
         background:
-          (dark && themeFromState(state.theme).lighting === 'day'
-            ? 'night'
-            : themeFromState(state.theme).lighting) === 'night'
+          (dark && office.look.lighting === 'day' ? 'night' : office.look.lighting) === 'night'
             ? 'linear-gradient(180deg, #101736 0%, #1d2440 45%, #2a3560 75%, #3a4470 100%)'
-            : themeFromState(state.theme).lighting === 'sunset'
+            : office.look.lighting === 'sunset'
               ? 'linear-gradient(180deg, #7a6bb5 0%, #e88ca0 40%, #ffb37a 72%, #ffd9a0 100%)'
               : 'linear-gradient(180deg, #bfe0f0 0%, #e8f2ec 38%, #fdf3dc 72%, #f6e3c2 100%)',
       }}

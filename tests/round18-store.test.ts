@@ -464,7 +464,7 @@ test('#83 architect chat is a polled job; per-request timeout stays 60s', () => 
 test('#90 planet top stays under the floor and the dome covers 1-6 floors at every scale', async () => {
   // Computed specifier: a literal import would pull the .tsx (and its
   // JSX) into the server typecheck, which has no --jsx setting.
-  const specifier: string = '../src/Office3D.tsx';
+  const specifier: string = '../office/Office3D.tsx';
   const office = (await import(specifier)) as {
     buildingHeightForFloors: (floors: number) => number;
     planetCenterY: (scale: number) => number;

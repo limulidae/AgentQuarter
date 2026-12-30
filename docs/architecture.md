@@ -71,6 +71,36 @@ brains stay in the main program, because they need no sign-in.
 From elsewhere, you use the office itself (pair a phone, or your own
 tunnel). AnyOwl is never reachable from outside.
 
+## The backend, the protocol and the office
+
+Three parts, in one repository:
+
+- **The backend** (`server/`) owns the company. Its own page is the
+  management page (`src/`, served at `/manage`), which uses the private
+  `/api`.
+- **The office protocol** (`protocol/`) is public and versioned. The
+  contract is [`protocol/SPEC.md`](../protocol/SPEC.md); the backend
+  serves it at `/office/v1`, with the text at `/office/v1/spec`.
+- **The 3D office** (`office/`, served at `/`) is one client of it. It
+  gets nothing in another way.
+
+Rules that hold it together, each with a test:
+
+- `office/`, `ui/` and `protocol/` import nothing of the backend
+  (`tests/office-boundary.test.ts`, and a lint rule).
+- An office made by somebody else is not trusted. It comes with a key of
+  its own (`server/office/keys.ts`; only a hash is kept, in
+  `data/office-keys.json`), and only the key counts: cookies are ignored
+  for pages from another address. The picture is built field by field
+  (`server/office/snapshot.ts`), so a new field in the state never leaks.
+- Work from an office with a key is a draft first whenever the AI has
+  tools (`mayActOutward` in `server/dispatch.ts`). The protocol has no
+  request to approve anything.
+- The spec and the types say the same (`tests/office-spec.test.ts`).
+
+Version 1 only grows. Anything that would break an office becomes
+version 2 beside it.
+
 ## Architecture
 
 ```
@@ -90,9 +120,15 @@ server/
   config.ts         Local config and workspace allowlist
   security.ts       Origin/Host guard for the API and WebSocket
   setup.ts          First-run wizard: key storage, connection test, starter templates
-src/
-  App.tsx           Office / org chart / tasks / routines / approvals / models / organization
-  Office3D.tsx      Three.js 3D office (floor switcher, department pods, employee status)
+  office/           The office protocol: connections, keys, what an office may see
+protocol/
+  SPEC.md           The contract. Enough to build an office from
+  v1.ts, client.ts  The same as types, and a small client
+  look.ts           Colors and building
+office/             The 3D office (/): OfficeApp.tsx, Office3D.tsx, walking, scenery studio
+src/                The management page (/manage): employees, tasks, routines, approvals, AI, organization
+ui/                 What both pages share: texts, icons, styles, top bar, bell
+examples/           Offices to start from
 tests/              Unit + end-to-end tests (anyowl-real.mjs tries the real AnyOwl and AI programs)
 ```
 

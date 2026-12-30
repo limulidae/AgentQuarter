@@ -36,7 +36,7 @@ rem block expands when cmd parses the block, before the block runs.
 set STAMP_FILE=.aq-build-stamp
 set DEPS_STAMP_FILE=.aq-deps-stamp
 for /f %%h in ('node -e "const fs=require('fs'),crypto=require('crypto');const h=crypto.createHash('sha256');for(const f of ['package.json','package-lock.json'])if(fs.existsSync(f)){h.update(f);h.update(fs.readFileSync(f));}console.log(h.digest('hex'));"') do set DEPS_HASH=%%h
-for /f %%h in ('node -e "const fs=require('fs'),crypto=require('crypto'),path=require('path');const h=crypto.createHash('sha256');const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(e.isFile()){h.update(p);h.update(fs.readFileSync(p));}}};for(const f of ['package.json','package-lock.json','index.html','vite.config.ts','tsconfig.json','tsconfig.server.json'])if(fs.existsSync(f)){h.update(f);h.update(fs.readFileSync(f));}for(const d of ['src','server','shared'])if(fs.existsSync(d))walk(d);console.log(h.digest('hex'));"') do set SOURCE_HASH=%%h
+for /f %%h in ('node -e "const fs=require('fs'),crypto=require('crypto'),path=require('path');const h=crypto.createHash('sha256');const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(e.isFile()){h.update(p);h.update(fs.readFileSync(p));}}};for(const f of ['package.json','package-lock.json','index.html','manage.html','vite.config.ts','tsconfig.json','tsconfig.server.json'])if(fs.existsSync(f)){h.update(f);h.update(fs.readFileSync(f));}for(const d of ['src','server','shared','protocol','office','ui'])if(fs.existsSync(d))walk(d);console.log(h.digest('hex'));"') do set SOURCE_HASH=%%h
 set NEED_INSTALL=0
 if not exist node_modules set NEED_INSTALL=1
 if not exist node_modules\.package-lock.json set NEED_INSTALL=1
@@ -53,6 +53,7 @@ if "!NEED_INSTALL!"=="1" (
 )
 set NEED_BUILD=0
 if not exist dist\index.html set NEED_BUILD=1
+if not exist dist\manage.html set NEED_BUILD=1
 if not exist dist-server\server\index.js set NEED_BUILD=1
 if not exist %STAMP_FILE% set NEED_BUILD=1
 if exist %STAMP_FILE% (

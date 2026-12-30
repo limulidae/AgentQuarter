@@ -22,7 +22,7 @@ import { apiKeyError } from './validate.js';
 import { readCappedJson } from './readBody.js';
 import { pruneBackups, type Store } from './store.js';
 import { CONFIG_SCHEMA_VERSION } from './migrate.js';
-import { themeFromState } from '../shared/theme.js';
+import { themeFromState } from '../protocol/look.js';
 
 /**
  * First-run setup wizard backend.

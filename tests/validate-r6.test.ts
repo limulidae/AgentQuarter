@@ -115,7 +115,7 @@ test('org/task routes reject wrong types with 400 and leave state untouched', as
 
 test('org card shows department and model on separate lines; boss sub-lines are near-white', () => {
   const app = readFileSync('src/App.tsx', 'utf8');
-  const css = readFileSync('src/styles.css', 'utf8');
+  const css = readFileSync('ui/styles.css', 'utf8');
   assert.match(app, /Department and model on separate lines/);
   assert.ok(!css.includes('color: #d8e4cf'));
   // Specificity matters: `.boss-card small` loses to `.org-card-main small`.

@@ -1,23 +1,27 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { enMessages } from '../src/i18n.js';
-import { zh } from '../src/i18n-zh.js';
+import { enMessages } from '../ui/i18n.js';
+import { zh } from '../ui/i18n-zh.js';
 
 const MESSAGES = { en: enMessages, 'zh-TW': zh };
 
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-const office = readFileSync(new URL('../src/Office3D.tsx', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const officeApp = readFileSync(new URL('../office/OfficeApp.tsx', import.meta.url), 'utf8');
+const office = readFileSync(new URL('../office/Office3D.tsx', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
 
 test('3D office is code-split out of the initial bundle', () => {
   assert.ok(
-    !app.includes("import Office3D from './Office3D'"),
+    !officeApp.includes("import Office3D from './Office3D'") && !app.includes('Office3D'),
     'static Office3D import pulls three.js into first paint',
   );
-  assert.ok(app.includes('lazy(loadOffice3D)'), 'Office3D loads via React.lazy');
-  assert.ok(app.includes('<Suspense'), 'a loading placeholder covers the chunk fetch');
-  assert.ok(app.includes('disabled={!officeReady}'), 'snapshot cannot silently no-op before the chunk loads');
+  assert.ok(officeApp.includes('lazy(loadOffice3D)'), 'Office3D loads via React.lazy');
+  assert.ok(officeApp.includes('<Suspense'), 'a loading placeholder covers the chunk fetch');
+  assert.ok(
+    officeApp.includes('disabled={!worldReady}'),
+    'snapshot cannot silently no-op before the chunk loads',
+  );
   assert.ok(MESSAGES.en.loadingOffice.length > 0 && MESSAGES['zh-TW'].loadingOffice.length > 0);
 });
 

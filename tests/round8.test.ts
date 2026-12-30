@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateTheme } from '../shared/theme.js';
+import { validateTheme } from '../protocol/look.js';
 import { moveEmployeeToDepartment } from '../server/org.js';
 import { routineTick } from '../server/scheduler.js';
 import { startTestServer } from './server-harness.js';
@@ -222,8 +222,8 @@ test('drawers and picker portal out of the glass panel', async () => {
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
   const services = readFileSync(new URL('../src/Services.tsx', import.meta.url), 'utf8');
   assert.ok(app.includes('createPortal(') && app.includes('drawer-overlay'));
-  // Round 14: theme studio moved to the lazy Wizard chunk.
-  const wizard = readFileSync(new URL('../src/Wizard.tsx', import.meta.url), 'utf8');
+  // The theme studio belongs to the office.
+  const wizard = readFileSync(new URL('../office/LookStudio.tsx', import.meta.url), 'utf8');
   assert.ok(wizard.includes('createPortal(') && wizard.includes('theme-studio'));
   assert.ok(services.includes('createPortal(') && services.includes('svc-picker-overlay'));
 });

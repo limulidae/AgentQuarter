@@ -25,6 +25,7 @@ import type {
   TaskTier,
   VerificationPolicy,
 } from '../shared/types';
+import { isActiveTask } from '../shared/types';
 import { normalizeVerificationPolicy, TASK_TIERS } from '../shared/verification';
 import {
   cronToPicker,
@@ -44,7 +45,10 @@ import {
   fetchAuditPage,
   type AuditPage,
   fetchExport,
+  fetchNotifications,
   getJson,
+  markAllNotificationsRead,
+  markNotificationRead,
   openAnyOwl,
   fetchScheduleInfo,
   fetchSetupStatus,
@@ -59,37 +63,50 @@ import {
   subscribeState,
   type SetupStatus,
 } from './api';
-import {
-  cachedZhMessages,
-  enMessages,
-  initialLocale,
-  loadZhMessages,
-  type Locale,
-  type Messages,
-} from './i18n';
-// three.js is most of the bundle; load the 3D office as its own chunk so
-// first paint (and every non-office tab) does not wait on it.
-const loadOffice3D = () => import('./Office3D');
-const Office3D = lazy(loadOffice3D);
-import { Icon } from './Icon';
+import type { Locale, Messages } from '../ui/i18n';
+import { useDark, useLanguage, useNotice } from '../ui/page';
+import { Palette, type PaletteItem } from '../ui/Palette';
+import { BottomNav, ErrorBanner, Toast, TopBar, type NavProps, type Place } from '../ui/TopBar';
+import { OfficesPanel } from './Offices';
+import { Icon } from '../ui/Icon';
 import { DevicesDrawer, SignInGate } from './Gate';
-import { NotificationCenter } from './NotificationCenter';
-import { LocaleContext, LocaleNameContext, useT } from './locale';
+import { NotificationCenter, type NoticeSource } from '../ui/NotificationCenter';
+import { LocaleContext, LocaleNameContext, useT } from '../ui/locale';
 import { brainLabel, brainUnavailable, groupBrains, useServices } from './servicesLite';
 import { aiAvailable } from '../shared/anyowl';
 // On-demand surfaces ship as lazy chunks: the subscriptions panel,
-// the setup wizard and the theme studio are not first paint.
+// the setup wizard and the architect are not first paint.
 const SubscriptionsPanel = lazy(() => import('./Services').then((m) => ({ default: m.SubscriptionsPanel })));
 // Named loader so open buttons can await the chunk and show an
 // immediate "Opening…" state instead of looking like a dead click
 // while the lazy panel loads under the 3D office.
 const loadWizard = () => import('./Wizard');
 const SetupWizard = lazy(() => loadWizard().then((m) => ({ default: m.SetupWizard })));
-const ThemeStudio = lazy(() => loadWizard().then((m) => ({ default: m.ThemeStudio })));
 const ArchitectChat = lazy(() => import('./Architect').then((m) => ({ default: m.ArchitectChat })));
 import { SERVICES, filterCatalog, serviceIdFromSentinel, suggestModelAlternatives } from '../shared/services';
 
-type Tab = 'office' | 'org' | 'tasks' | 'routines' | 'approvals' | 'models' | 'settings';
+/** This page is the backend's own: it is there whichever office somebody uses. */
+type Tab = Exclude<Place, 'office'>;
+const TABS: readonly Tab[] = ['people', 'tasks', 'routines', 'approvals', 'models', 'settings'];
+/** Forms of a tab that an address can open directly. */
+const FORM_TABS: Record<string, Tab> = {
+  'new-task': 'tasks',
+  'new-routine': 'routines',
+  'add-service': 'models',
+};
+/** The office that comes with Agent Quarter designs itself. */
+const LOOK_HREF = '/#look';
+
+function tabFromHash(): Tab | null {
+  const what = location.hash.slice(1).split('/')[0];
+  return TABS.find((tab) => tab === what) ?? FORM_TABS[what] ?? null;
+}
+
+const NOTICES: NoticeSource = {
+  list: fetchNotifications,
+  read: markNotificationRead,
+  readAll: markAllNotificationsRead,
+};
 
 /** Routines fire in the host computer's zone; say "your local time"
  * when this browser is in the same zone instead of engineer-speak. */
@@ -126,15 +143,9 @@ function taskLabel(t: Messages, status: Task['status']): string {
 }
 
 export default function App() {
-  const [locale, setLocale] = useState<Locale>(initialLocale);
-  // zh-TW ships as its own chunk (see i18n.ts). main.tsx preloads it
-  // before first render when it was the saved language, so this is
-  // normally ready; English is the honest fallback until it lands.
-  const [t, setT] = useState<Messages>(() =>
-    initialLocale() === 'zh-TW' ? (cachedZhMessages() ?? enMessages) : enMessages,
-  );
   const [state, setState] = useState<OfficeState | null>(null);
   const [error, setError] = useState('');
+  const { locale, t, switchLocale } = useLanguage((m) => m.manageDocTitle, setError);
   // 'checking' until /api/welcome answers: an unauthenticated visitor
   // gets the gate WITHOUT the page first opening the WebSocket or
   // calling authed APIs (a spray of console 401s). Only 'in' starts
@@ -160,24 +171,14 @@ export default function App() {
   }, []);
   const [devicesOpen, setDevicesOpen] = useState(false);
   const [live, setLive] = useState(false);
-  const [tab, setTab] = useState<Tab>('office');
-  const [floor, setFloor] = useState<number | 'all'>('all');
-  const [walk, setWalk] = useState(false);
-  // #106: leaving the Office tab unmounts the 3D scene; walk must not
-  // stay on, or returning shows walk controls over a dead scene.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (tab !== 'office' && walk) setWalk(false);
-  }, [tab, walk]);
+  const [tab, setTab] = useState<Tab>(() => tabFromHash() ?? 'people');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [setup, setSetup] = useState<SetupStatus | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
   // Pending-open flags: set the instant the button is tapped, cleared
   // by the panel's onMounted — a slow lazy chunk must never read as a
   // dead click.
   const [wizardOpening, setWizardOpening] = useState(false);
-  const [themeOpening, setThemeOpening] = useState(false);
   const openWizard = useCallback(() => {
     if (wizardOpen || wizardOpening) return;
     setWizardOpening(true);
@@ -188,52 +189,11 @@ export default function App() {
         setError(String(err instanceof Error ? err.message : err));
       });
   }, [wizardOpen, wizardOpening]);
-  // Round 23: a pending theme-studio open must be cancellable. Esc or
-  // switching tabs while the chunk loads used to still pop the drawer
-  // open over whatever the boss had moved on to (on phones it covers
-  // ~92% of the screen). The sequence number invalidates a stale open.
-  const themeOpenSeq = useRef(0);
-  const closeTheme = useCallback(() => {
-    themeOpenSeq.current += 1;
-    setThemeOpen(false);
-    setThemeOpening(false);
-  }, []);
-  const openTheme = useCallback(() => {
-    if (themeOpen || themeOpening) return;
-    const seq = ++themeOpenSeq.current;
-    setThemeOpening(true);
-    loadWizard()
-      .then(() => {
-        if (themeOpenSeq.current === seq) setThemeOpen(true);
-      })
-      .catch((err: unknown) => {
-        if (themeOpenSeq.current !== seq) return;
-        setThemeOpening(false);
-        setError(String(err instanceof Error ? err.message : err));
-      });
-  }, [themeOpen, themeOpening]);
-  // Switching tabs closes the theme studio (and cancels a pending
-  // open): it belongs to the office view, not over Org chart / Tasks.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    closeTheme();
-  }, [tab, closeTheme]);
-  // Esc while the chunk is still loading cancels the pending open;
-  // once mounted, ThemeStudio's own Esc handler closes it.
-  useEffect(() => {
-    if (!themeOpening || themeOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) closeTheme();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [themeOpening, themeOpen, closeTheme]);
   const [archOpen, setArchOpen] = useState(false);
   // #86: once opened, the architect chat stays mounted (hidden) so a
   // deliberate close never destroys the conversation or a pending plan.
   const [archMounted, setArchMounted] = useState(false);
   if (archOpen && !archMounted) setArchMounted(true);
-  const [officeReady, setOfficeReady] = useState(false);
   // Prefetch the on-demand chunks once the shell is up, so the first
   // click on AI service / setup / theme opens instantly instead of
   // waiting on the lazy load. First paint still skips their code.
@@ -250,22 +210,8 @@ export default function App() {
     });
     return () => window.cancelIdleCallback?.(handle as number);
   }, [auth]);
-  useEffect(() => {
-    if (auth !== 'in' || tab !== 'office' || officeReady) return;
-    let live = true;
-    void loadOffice3D().then(() => {
-      if (live) setOfficeReady(true);
-    });
-    return () => {
-      live = false;
-    };
-  }, [auth, tab, officeReady]);
-  const [notice, setNotice] = useState('');
-  const [dark, setDark] = useState<boolean>(() => {
-    const saved = localStorage.getItem('aq-dark');
-    if (saved !== null) return saved === '1';
-    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
-  });
+  const [notice, setNotice] = useNotice();
+  const [dark, setDark] = useDark();
   const [paletteOpen, setPaletteOpen] = useState(false);
   // One-shot actions from the command palette into a panel that owns the
   // editor (new task / new routine / open a task). The nonce makes a
@@ -276,31 +222,21 @@ export default function App() {
     serviceId?: string;
     nonce: number;
   } | null>(null);
+  // The address names the tab, so the office can link straight to it and
+  // Back works. A task, a person or a form can follow: #tasks/<id>.
+  const openTab = useCallback((next: Tab) => {
+    setTab(next);
+    if (tabFromHash() !== next) history.pushState(null, '', `#${next}`);
+  }, []);
   const firePanelAction = (
     kind: 'new-task' | 'new-routine' | 'focus-task' | 'add-service',
     taskId?: string,
     serviceId?: string,
   ) => {
-    setTab(kind === 'new-routine' ? 'routines' : kind === 'add-service' ? 'models' : 'tasks');
+    openTab(kind === 'new-routine' ? 'routines' : kind === 'add-service' ? 'models' : 'tasks');
     setPanelAction({ kind, taskId, serviceId, nonce: Date.now() });
     setPaletteOpen(false);
   };
-  useEffect(() => {
-    if (!notice) return;
-    const timer = setTimeout(() => setNotice(''), 6000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    localStorage.setItem('aq-dark', dark ? '1' : '0');
-  }, [dark]);
-  useEffect(() => {
-    // Keep the document language/title in step with the UI language:
-    // screen readers, browser translation and the tab title must not
-    // claim zh-Hant while the interface is in English (or vice versa).
-    document.documentElement.lang = locale === 'zh-TW' ? 'zh-Hant' : 'en';
-    document.title = t.docTitle;
-  }, [locale, t]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
@@ -315,11 +251,46 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // Somebody without a company comes here from the office to set one up.
+  const cameForSetup = useRef(false);
+  const followHash = useCallback(() => {
+    const [what, rawId] = location.hash.slice(1).split('/');
+    const id = rawId ? decodeURIComponent(rawId) : undefined;
+    const next = tabFromHash();
+    if (next) setTab(next);
+    if (what === 'people' && id) setSelectedId(id);
+    const action =
+      what === 'tasks' && id
+        ? ({ kind: 'focus-task', taskId: id } as const)
+        : what === 'new-task' || what === 'new-routine' || what === 'add-service'
+          ? ({ kind: what } as const)
+          : null;
+    if (action) setPanelAction({ ...action, nonce: Date.now() });
+    if (what === 'devices') setDevicesOpen(true);
+    if (what === 'architect') setArchOpen(true);
+    // What was opened must not open again on a reload.
+    if (action || what === 'devices' || what === 'architect') {
+      history.replaceState(null, '', next ? `#${next}` : location.pathname);
+    }
+  }, []);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    followHash();
+    window.addEventListener('popstate', followHash);
+    window.addEventListener('hashchange', followHash);
+    return () => {
+      window.removeEventListener('popstate', followHash);
+      window.removeEventListener('hashchange', followHash);
+    };
+  }, [followHash]);
   const refreshSetup = useCallback(async () => {
     try {
       const status = await fetchSetupStatus();
       setSetup(status);
-      if (!status.configured && !localStorage.getItem('aq-setup-skipped')) setWizardOpen(true);
+      if (!status.configured && !localStorage.getItem('aq-setup-skipped')) {
+        cameForSetup.current = true;
+        setWizardOpen(true);
+      }
     } catch {
       /* older server without setup API: stay in the office */
     }
@@ -355,8 +326,7 @@ export default function App() {
   }, [t]);
 
   // Live updates over WebSocket; slow polling only while disconnected.
-  // Applying pushed state never resets the 3D camera (Office3D keeps its
-  // scene) or form drafts (editors hold local state, see below).
+  // Applying pushed state never resets form drafts (editors hold local state, see below).
   useEffect(() => {
     if (auth !== 'in') return;
     // Initial state arrives as the first WebSocket frame. Fetching
@@ -395,33 +365,8 @@ export default function App() {
     () => (state ? [...new Set(state.departments.map((d) => d.floor))].sort((a, b) => a - b) : []),
     [state],
   );
-  const navRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    navRef.current?.querySelector('button.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    // Also once state first loads (nav may not exist on the first render).
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, Boolean(state)]);
   const pendingApprovals = state?.approvals.filter((a) => a.status === 'pending').length ?? 0;
   const selected = state?.employees.find((e) => e.id === selectedId) ?? null;
-
-  const switchLocale = (next: Locale) => {
-    if (next === 'en') {
-      setT(enMessages);
-      setLocale('en');
-      localStorage.setItem('aq-locale', 'en');
-      return;
-    }
-    // Only switch (and only save the choice) once the zh chunk really
-    // loaded; otherwise the saved language and the screen would
-    // disagree on the next visit.
-    void loadZhMessages()
-      .then((messages) => {
-        setT(messages);
-        setLocale('zh-TW');
-        localStorage.setItem('aq-locale', 'zh-TW');
-      })
-      .catch(() => setError(t.connectError));
-  };
 
   if (!state && auth === 'gate') {
     localStorage.removeItem('aq-known-authed');
@@ -467,129 +412,50 @@ export default function App() {
   const modelName = (id: string | null) => state.models.find((m) => m.id === id)?.name ?? id ?? '—';
   const jumpToEmployee = (employee: Employee) => {
     setSelectedId(employee.id);
-    const dept = deptOf(employee);
-    if (dept) setFloor(dept.floor);
-    setTab('office');
+    openTab('people');
+  };
+  const nav: NavProps = {
+    current: tab,
+    hrefOf: (place) => (place === 'office' ? '/' : null),
+    onPlace: (place) => {
+      if (place !== 'office') openTab(place);
+    },
+    pending: pendingApprovals,
   };
 
   return (
     <LocaleContext.Provider value={t}>
       <LocaleNameContext.Provider value={locale}>
         <div className="app">
-          <header className="topbar">
-            <div className="brand">
-              <span className="brand-mark" aria-hidden="true">
-                <Icon name="building" size={22} />
-              </span>
-              <div className="brand-text">
-                <h1>Agent Quarter</h1>
-                <p>
-                  {t.subtitle(state.departments.length, floors.length, state.employees.length)} ·{' '}
-                  {t.statWorking(state.employees.filter((e) => e.status === 'working').length)}
-                </p>
-              </div>
-            </div>
-            <nav ref={navRef}>
-              {(
-                [
-                  ['office', t.tabOffice],
-                  ['org', t.tabOrg],
-                  ['tasks', t.tabTasks],
-                  ['routines', t.tabRoutines],
-                  ['approvals', `${t.tabApprovals}${pendingApprovals ? ` (${pendingApprovals})` : ''}`],
-                  ['models', t.tabModels],
-                  ['settings', t.tabSettings],
-                ] as [Tab, string][]
-              ).map(([key, label]) => (
-                <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
-                  {label}
-                </button>
-              ))}
-            </nav>
-            <div className="header-side">
-              {/* Only when something actually waits: a bare "0" pill explains
-                nothing, and the Approvals tab is right there. */}
-              {pendingApprovals > 0 && (
-                <button
-                  className="stat-pill pending alert"
-                  aria-label={t.statPending(pendingApprovals)}
-                  title={t.statPending(pendingApprovals)}
-                  onClick={() => setTab('approvals')}
-                >
-                  <span className="pending-full">
-                    <Icon name="clock" /> {t.statPending(pendingApprovals)}
-                  </span>
-                  <span className="pending-short">
-                    <Icon name="clock" /> {pendingApprovals}
-                  </span>
-                </button>
-              )}
-              <span className={`pill ${live ? 'done' : 'failed'}`} title="WebSocket">
-                {live ? t.liveConnected : t.liveDisconnected}
-              </span>
+          <TopBar
+            nav={nav}
+            counts={{
+              departments: state.departments.length,
+              floors: floors.length,
+              employees: state.employees.length,
+              working: state.employees.filter((e) => e.status === 'working').length,
+            }}
+            live={live}
+            dark={dark}
+            onDark={setDark}
+            locale={locale}
+            onLocale={switchLocale}
+            onDevices={() => setDevicesOpen(true)}
+            onPalette={() => setPaletteOpen(true)}
+            bell={
               <NotificationCenter
+                source={NOTICES}
                 refreshKey={state.tasks
                   .map((task) => `${task.id}:${task.status}:${task.waitingFor === undefined ? '' : 'waits'}`)
                   .join('|')}
                 onOpenTask={(taskId) => firePanelAction('focus-task', taskId)}
-                onOpenApprovals={() => setTab('approvals')}
+                onOpenApprovals={() => openTab('approvals')}
                 onOpenDevices={() => setDevicesOpen(true)}
               />
-              <button
-                type="button"
-                className="ghost devices-btn"
-                aria-label={t.devicesButton}
-                title={t.devicesButton}
-                onClick={() => setDevicesOpen(true)}
-              >
-                <Icon name="phone" /> <span className="theme-label">{t.devicesButton}</span>
-              </button>
-              <button type="button" className="ghost palette-btn" onClick={() => setPaletteOpen(true)}>
-                {t.paletteOpen}
-              </button>
-              <button
-                type="button"
-                className="ghost"
-                aria-pressed={dark}
-                aria-label={dark ? t.themeToggleLight : t.themeToggleDark}
-                onClick={() => setDark(!dark)}
-              >
-                <Icon name={dark ? 'sun' : 'moon'} />{' '}
-                <span className="theme-label">{dark ? t.themeToggleLight : t.themeToggleDark}</span>
-              </button>
-              <select
-                className="locale-select"
-                aria-label="Language"
-                value={locale}
-                onChange={(e) => switchLocale(e.target.value as Locale)}
-              >
-                <option value="en">English</option>
-                <option value="zh-TW">繁體中文</option>
-              </select>
-            </div>
-          </header>
-          {error && (
-            <p className="error banner" role="alert">
-              {error}{' '}
-              <button type="button" className="ghost small" onClick={() => setError('')}>
-                ✕
-              </button>
-            </p>
-          )}
-          {notice && (
-            <div className="toast" role="status">
-              <Icon name="check" size={18} />
-              <span>{notice}</span>
-              <button
-                type="button"
-                className="ghost small"
-                onClick={() => setNotice('')}
-                aria-label={t.close}
-              >
-                ✕
-              </button>
-            </div>
-          )}
+            }
+          />
+          {error && <ErrorBanner text={error} onClose={() => setError('')} />}
+          {notice && <Toast text={notice} onClose={() => setNotice('')} />}
           {state.meta?.saveError && (
             <p className="error banner" role="alert">
               {t.saveErrorBanner}
@@ -639,33 +505,7 @@ export default function App() {
               )}
             </div>
           )}
-          <nav className="bottom-nav" aria-label="Primary">
-            {(
-              [
-                ['office', 'building', t.tabOffice, t.tabOfficeShort],
-                ['org', 'seat', t.tabOrg, t.tabOrgShort],
-                ['tasks', 'clipboard', t.tabTasks, t.tabTasksShort],
-                ['approvals', 'hand', t.tabApprovals, t.tabApprovalsShort],
-                ['models', 'brain', t.tabModels, t.tabModelsShort],
-                ['routines', 'telescope', t.tabRoutines, t.tabRoutinesShort],
-                ['settings', 'gear', t.tabSettings, t.tabSettingsShort],
-              ] as [Tab, string, string, string][]
-            ).map(([key, icon, label, shortLabel]) => (
-              <button
-                key={key}
-                className={tab === key ? 'active' : ''}
-                onClick={() => setTab(key)}
-                aria-label={label}
-                aria-current={tab === key ? 'page' : undefined}
-              >
-                <Icon name={icon} size={21} />
-                <span>{shortLabel}</span>
-                {key === 'approvals' && pendingApprovals > 0 && (
-                  <span className="bottom-badge">{pendingApprovals}</span>
-                )}
-              </button>
-            ))}
-          </nav>
+          <BottomNav nav={nav} />
           {wizardOpen && setup && (
             <Suspense fallback={<div className="loading" role="status" aria-label={t.loading} />}>
               <SetupWizard
@@ -676,14 +516,15 @@ export default function App() {
                 onClose={() => {
                   setWizardOpen(false);
                   setWizardOpening(false);
+                  // The first setup ends where the team is: in the office.
+                  if (cameForSetup.current) location.href = '/';
                 }}
                 canSample={state.models.some((m) => m.adapter === 'mock') && state.employees.length > 0}
                 onSampleTask={async () => {
                   const mock = state.models.find((m) => m.adapter === 'mock');
                   const employee = state.employees[0];
                   setWizardOpen(false);
-                  setTab('office');
-                  setFloor('all');
+                  openTab('people');
                   if (mock && employee) {
                     setSelectedId(employee.id);
                     try {
@@ -711,202 +552,7 @@ export default function App() {
             </Suspense>
           )}
 
-          {tab === 'office' && (
-            <main className="office-layout">
-              <section className="office-main">
-                <div className="floor-cards">
-                  <button
-                    className={`floor-card whole${floor === 'all' ? ' active' : ''}`}
-                    onClick={() => setFloor('all')}
-                  >
-                    <span className="floor-card-title">
-                      <Icon name="building" /> {t.allFloors}
-                    </span>
-                    <span className="floor-card-meta">
-                      {t.statFloors(floors.length)} · {t.statDepartments(state.departments.length)} ·{' '}
-                      {t.floorWorking(state.employees.filter((e) => e.status === 'working').length)}
-                    </span>
-                    <span className="floor-card-dots">
-                      {state.departments.map((d) => (
-                        <span
-                          key={d.id}
-                          className="dept-dot"
-                          style={{ background: d.color }}
-                          title={d.name}
-                        />
-                      ))}
-                    </span>
-                  </button>
-                  {floors.map((f) => {
-                    const floorDepts = state.departments.filter((d) => d.floor === f);
-                    const floorEmployees = state.employees.filter((e) => deptOf(e)?.floor === f);
-                    const working = floorEmployees.filter((e) => e.status === 'working').length;
-                    const waiting = floorEmployees.filter((e) => e.status === 'waiting').length;
-                    return (
-                      <button
-                        key={f}
-                        className={`floor-card${floor === f ? ' active' : ''}`}
-                        onClick={() => setFloor(f)}
-                      >
-                        <span className="floor-card-title">
-                          {f}F{waiting > 0 && <span className="badge">{waiting}</span>}
-                        </span>
-                        <span className="floor-card-meta" title={floorDepts.map((d) => d.name).join(' · ')}>
-                          {floorDepts.map((d) => d.name).join(' · ')}
-                        </span>
-                        <span className="floor-card-meta">
-                          {t.floorWorking(working)}
-                          {waiting > 0 ? ` · ${t.floorWaiting(waiting)}` : ''}
-                        </span>
-                        <span className="floor-card-dots">
-                          {floorDepts.map((d) => (
-                            <span
-                              key={d.id}
-                              className="dept-dot"
-                              style={{ background: d.color }}
-                              title={d.name}
-                            />
-                          ))}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="office-tools">
-                  <EmployeeSearch state={state} onPick={jumpToEmployee} />
-                  <button
-                    type="button"
-                    className="primary walk-open"
-                    disabled={!officeReady}
-                    title={officeReady ? undefined : t.loadingOffice}
-                    onClick={() => {
-                      if (floor === 'all') setFloor(floors[0] ?? 1);
-                      setWalk(true);
-                    }}
-                  >
-                    <Icon name="walk" /> {t.walkInside}
-                  </button>
-                  <button type="button" className="primary arch-open" onClick={() => setArchOpen(true)}>
-                    <Icon name="sparkles" /> {t.archOpen}
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost theme-open"
-                    disabled={themeOpening}
-                    aria-busy={themeOpening}
-                    onClick={openTheme}
-                  >
-                    <Icon name="palette" /> {themeOpening ? t.openingPanel : t.themeStudio}
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost"
-                    disabled={!officeReady}
-                    title={officeReady ? undefined : t.loadingOffice}
-                    onClick={() => window.dispatchEvent(new CustomEvent('aq-snapshot'))}
-                  >
-                    <Icon name="camera" /> {t.shareSnapshot}
-                  </button>
-                  <span className="hint office-hint-desktop">{t.officeHint}</span>
-                  <span className="hint office-hint-touch">{t.officeGestureHint}</span>
-                </div>
-                <Suspense
-                  fallback={
-                    <div className="office3d office-loading" role="status" aria-label={t.loadingOffice}>
-                      <span className="office-loading-mark" aria-hidden="true" />
-                      <span>{t.loadingOffice}</span>
-                    </div>
-                  }
-                >
-                  <Office3D
-                    state={state}
-                    floor={floor}
-                    selectedId={selectedId}
-                    onSelect={setSelectedId}
-                    walk={walk}
-                    dark={dark}
-                    locale={locale}
-                    floors={floors}
-                    onWalkFloor={setFloor}
-                    onExitWalk={() => setWalk(false)}
-                    walkLabels={{
-                      exit: t.walkExit,
-                      hint: t.walkHint,
-                      hintTouch: t.walkHintTouch,
-                      near: t.walkNear,
-                      nearTouch: t.walkNearTouch,
-                    }}
-                  />
-                </Suspense>
-                <div
-                  className="dept-strip"
-                  aria-label={t.departments(state.departments.length, floors.length)}
-                >
-                  {state.departments
-                    .filter((d) => floor === 'all' || d.floor === floor)
-                    .map((d) => {
-                      const members = state.employees.filter((e) => e.departmentId === d.id);
-                      const working = members.filter((e) => e.status === 'working').length;
-                      return (
-                        <button
-                          key={d.id}
-                          className="dept-chip"
-                          style={{ borderTopColor: d.color }}
-                          title={d.description}
-                          onClick={() => setFloor(d.floor)}
-                        >
-                          <span className="dept-chip-name">
-                            <span className="dept-dot" style={{ background: d.color }} /> {d.name}
-                            <span className="floor-badge">{d.floor}F</span>
-                          </span>
-                          <span className="dept-chip-meta">
-                            {members.map((m) => m.name).join(' · ') || t.none}
-                            {working > 0 ? ` · ${t.floorWorking(working)}` : ''}
-                          </span>
-                        </button>
-                      );
-                    })}
-                </div>
-              </section>
-              <aside className="side">
-                {selected ? (
-                  <EmployeeCard
-                    state={state}
-                    employee={selected}
-                    deptOf={deptOf}
-                    modelName={modelName}
-                    onChanged={refresh}
-                    onClose={() => setSelectedId(null)}
-                    paired={paired}
-                  />
-                ) : (
-                  <div className="card">
-                    <h3>{t.boss}</h3>
-                    <p>{t.bossHint}</p>
-                    <p>
-                      {t.pendingCount(pendingApprovals)} ·{' '}
-                      {t.runningCount(state.tasks.filter((x) => x.status === 'running').length)}
-                    </p>
-                  </div>
-                )}
-                <TaskForm state={state} onChanged={refresh} selectedEmployeeId={selectedId} />
-              </aside>
-            </main>
-          )}
-
-          {themeOpen && (
-            <Suspense fallback={null}>
-              <ThemeStudio
-                state={state}
-                locale={locale}
-                onMounted={() => setThemeOpening(false)}
-                onClose={closeTheme}
-                onError={setError}
-                onNotice={setNotice}
-              />
-            </Suspense>
-          )}
-          {!archOpen && tab !== 'office' && (
+          {!archOpen && (
             <button
               type="button"
               className="arch-fab"
@@ -934,22 +580,27 @@ export default function App() {
                 onChanged={refresh}
                 onOpenServices={() => {
                   setArchOpen(false);
-                  setTab('models');
+                  openTab('models');
                 }}
                 onManual={(target) => {
                   setArchOpen(false);
-                  if (target === 'theme') openTheme();
-                  else setTab(target);
+                  if (target === 'theme') location.href = LOOK_HREF;
+                  else openTab(target);
                 }}
               />
             </Suspense>
           )}
           {devicesOpen && <DevicesDrawer t={t} onClose={() => setDevicesOpen(false)} />}
-          {tab === 'org' && (
-            <main className="panel wide-panel">
-              <h2>{t.orgChart}</h2>
-              <OrgChart state={state} onPick={jumpToEmployee} modelName={modelName} />
-            </main>
+          {tab === 'people' && (
+            <PeoplePanel
+              state={state}
+              selected={selected}
+              onSelect={setSelectedId}
+              deptOf={deptOf}
+              modelName={modelName}
+              onChanged={refresh}
+              paired={paired}
+            />
           )}
 
           {tab === 'tasks' && (
@@ -981,7 +632,7 @@ export default function App() {
               demoMode={Boolean(setup?.demo)}
               hasRealService={Boolean(setup?.hasRealService)}
               onTurnOffDemo={() => void turnOffDemo()}
-              onOpenServices={() => setTab('models')}
+              onOpenServices={() => openTab('models')}
             />
           )}
 
@@ -999,23 +650,28 @@ export default function App() {
               onActionHandled={(nonce) => setPanelAction((prev) => (prev?.nonce === nonce ? null : prev))}
             />
           )}
-          {tab === 'settings' && <SettingsPanel state={state} onChanged={refresh} paired={paired} />}
+          {tab === 'settings' && (
+            <>
+              <OfficesPanel paired={paired} />
+              <SettingsPanel state={state} onChanged={refresh} paired={paired} />
+            </>
+          )}
           {paletteOpen && (
             <CommandPalette
               state={state}
               locale={locale}
               onClose={() => setPaletteOpen(false)}
               onTab={(next) => {
-                setTab(next);
+                if (next === 'office') location.href = '/';
+                else openTab(next);
                 setPaletteOpen(false);
               }}
               onEmployee={(employee) => {
                 jumpToEmployee(employee);
                 setPaletteOpen(false);
               }}
-              onDepartment={(dept) => {
-                setFloor(dept.floor);
-                setTab('office');
+              onDepartment={() => {
+                openTab('people');
                 setPaletteOpen(false);
               }}
               onAction={firePanelAction}
@@ -1029,8 +685,7 @@ export default function App() {
                 setPaletteOpen(false);
               }}
               onTheme={() => {
-                openTheme();
-                setPaletteOpen(false);
+                location.href = LOOK_HREF;
               }}
               onSwitchLanguage={() => {
                 switchLocale(locale === 'zh-TW' ? 'en' : 'zh-TW');
@@ -1061,7 +716,7 @@ function CommandPalette({
   state: OfficeState;
   locale: Locale;
   onClose: () => void;
-  onTab: (tab: Tab) => void;
+  onTab: (tab: Place) => void;
   onEmployee: (employee: Employee) => void;
   onDepartment: (dept: Department) => void;
   onAction: (
@@ -1077,11 +732,6 @@ function CommandPalette({
 }) {
   const t = useT();
   const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
   // Task search goes to the server so it covers the whole history
   // (including archived tasks), not just the pushed slice. Local
   // matches render instantly; server results merge in when they land.
@@ -1116,7 +766,7 @@ function CommandPalette({
     for (const task of serverTasks) if (!byId.has(task.id)) byId.set(task.id, task);
     return [...byId.values()].slice(0, 8);
   })();
-  const items: { kind: string; label: string; detail: string; run: () => void }[] = [
+  const items: PaletteItem[] = [
     // Actions first: the palette is for doing, not only jumping.
     ...(
       [
@@ -1134,13 +784,13 @@ function CommandPalette({
     ...(
       [
         ['office', t.tabOffice],
-        ['org', t.tabOrg],
+        ['people', t.tabPeople],
         ['tasks', t.tabTasks],
         ['routines', t.tabRoutines],
         ['approvals', t.tabApprovals],
         ['models', t.tabModels],
         ['settings', t.tabSettings],
-      ] as [Tab, string][]
+      ] as [Place, string][]
     )
       .filter(([, label]) => match(label))
       .map(([key, label]) => ({ kind: t.palettePage, label, detail: '', run: () => onTab(key) })),
@@ -1174,119 +824,8 @@ function CommandPalette({
       // not just on the page (the picker already supported initialId).
       run: () => onAction('add-service', undefined, def.id),
     })),
-  ].slice(0, 14);
-  const runActive = () => items[Math.min(active, items.length - 1)]?.run();
-  return (
-    <div className="palette-overlay" onClick={onClose}>
-      <div
-        className="palette-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t.paletteOpen}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <input
-          ref={inputRef}
-          className="palette-input"
-          value={query}
-          placeholder={t.svcPalettePlaceholder}
-          aria-label={t.svcPalettePlaceholder}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.key === 'Escape') onClose();
-            else if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              setActive((a) => Math.min(a + 1, items.length - 1));
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              setActive((a) => Math.max(a - 1, 0));
-            } else if (e.key === 'Enter') runActive();
-          }}
-        />
-        <div className="palette-list" role="listbox">
-          {items.length === 0 && <p className="hint">{t.svcPaletteEmpty}</p>}
-          {items.map((item, i) => (
-            <button
-              key={`${item.kind}-${item.label}-${i}`}
-              type="button"
-              role="option"
-              aria-selected={i === active}
-              className={i === active ? 'palette-item active' : 'palette-item'}
-              onMouseEnter={() => setActive(i)}
-              onClick={item.run}
-            >
-              <span className="palette-kind">{item.kind}</span>
-              <strong>{item.label}</strong>
-              <small>{item.detail}</small>
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function EmployeeSearch({ state, onPick }: { state: OfficeState; onPick: (employee: Employee) => void }) {
-  const t = useT();
-  const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(false);
-  const q = query.trim().toLowerCase();
-  const results = q
-    ? state.employees
-        .filter((e) => {
-          const dept = state.departments.find((d) => d.id === e.departmentId);
-          return `${e.name} ${e.title} ${dept?.name ?? ''}`.toLowerCase().includes(q);
-        })
-        .slice(0, 6)
-    : [];
-  const pick = (employee: Employee) => {
-    onPick(employee);
-    setQuery('');
-    setOpen(false);
-  };
-  return (
-    <div className="employee-search">
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-          if (e.key === 'Enter' && results[0]) pick(results[0]);
-          if (e.key === 'Escape') setOpen(false);
-        }}
-        placeholder={t.searchSeat}
-        aria-label={t.searchSeat}
-      />
-      {open && results.length > 0 && (
-        <ul className="search-results">
-          {results.map((employee) => {
-            const dept = state.departments.find((d) => d.id === employee.departmentId);
-            return (
-              <li key={employee.id}>
-                <button onMouseDown={(e) => e.preventDefault()} onClick={() => pick(employee)}>
-                  <span className={`dot ${employee.status}`} />
-                  <strong>{employee.name}</strong>
-                  <span>
-                    {employee.title} · {dept?.name} {dept ? `${dept.floor}F` : ''}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
-  );
+  ];
+  return <Palette itemsFor={() => items} onQuery={setQuery} onClose={onClose} />;
 }
 
 /** Today's estimated dispatch count for an employee/department. */
@@ -1366,6 +905,200 @@ const budgetAtCap = (state: OfficeState, employee: Employee | undefined): boolea
       budgetLevel(budgetUsed(state, 'departments', dept.id), capOf(dept.dailyTaskCap)) === 'full')
   );
 };
+
+/**
+ * Who is there and who is busy, with everything to add people and
+ * change their roles. Plain on purpose: it has to do its work whichever
+ * office somebody looks at.
+ */
+function PeoplePanel({
+  state,
+  selected,
+  onSelect,
+  deptOf,
+  modelName,
+  onChanged,
+  paired,
+}: {
+  state: OfficeState;
+  selected: Employee | null;
+  onSelect: (id: string | null) => void;
+  deptOf: (e: Employee) => Department | undefined;
+  modelName: (id: string | null) => string;
+  onChanged: () => Promise<void>;
+  paired: boolean;
+}) {
+  const t = useT();
+  const [query, setQuery] = useState('');
+  const [editing, setEditing] = useState<{ id: string | null } | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const run: RunFn = async (fn, ok) => {
+    try {
+      await fn();
+      setMessage({ text: ok, error: false });
+      await onChanged();
+      return true;
+    } catch (err) {
+      setMessage({ text: String(err instanceof Error ? err.message : err), error: true });
+      return false;
+    }
+  };
+  const edited = editing?.id ? (state.employees.find((e) => e.id === editing.id) ?? null) : null;
+  const needle = query.trim().toLowerCase();
+  const departments = [...state.departments].sort(
+    (a, b) => a.floor - b.floor || a.name.localeCompare(b.name),
+  );
+  const groups = departments
+    .map((dept) => ({
+      dept,
+      members: state.employees.filter(
+        (e) =>
+          e.departmentId === dept.id &&
+          (!needle || `${e.name} ${e.title} ${dept.name}`.toLowerCase().includes(needle)),
+      ),
+    }))
+    .filter((group) => group.members.length > 0);
+  /** What somebody is on, as the board tells it. */
+  const nowOf = (employee: Employee): string => {
+    const task =
+      state.tasks.find((x) => x.id === employee.currentTaskId) ??
+      state.tasks.find((x) => x.employeeId === employee.id && isActiveTask(x));
+    return task ? `${task.title} · ${taskLabel(t, task.status)}` : t.none;
+  };
+  return (
+    <main className="panel wide-panel people-panel">
+      <div className="settings-head">
+        <div>
+          <h2>{t.tabPeople}</h2>
+          <p className="hint">{t.peopleHint}</p>
+        </div>
+      </div>
+      {message && !editing && (
+        <p className={message.error ? 'error banner' : 'banner'} role={message.error ? 'alert' : 'status'}>
+          {message.text}
+        </p>
+      )}
+      <div className="settings-toolbar">
+        <button
+          className="primary"
+          disabled={paired}
+          title={paired ? t.pairedMasterOnlyNote : undefined}
+          onClick={() => setEditing({ id: null })}
+        >
+          + {t.addEmployee}
+        </button>
+        <input
+          className="search-input"
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t.searchEmployees}
+          aria-label={t.searchEmployees}
+        />
+      </div>
+      <div className="people-grid">
+        {groups.length === 0 ? (
+          <p className="hint empty-state">{t.noEmployeesMatch}</p>
+        ) : (
+          <div className="table-card">
+            <table className="emp-table people-table">
+              <thead>
+                <tr>
+                  <th>{t.name}</th>
+                  <th>{t.status}</th>
+                  <th className="col-now">{t.currentTask}</th>
+                  <th className="col-actions">
+                    <span className="sr-only">{t.actions}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map(({ dept, members }) => (
+                  <Fragment key={dept.id}>
+                    <tr className="group-row">
+                      <td colSpan={4}>
+                        <span className="dept-dot" style={{ background: dept.color }} /> {dept.name}{' '}
+                        <span className="floor-badge">{dept.floor}F</span>
+                      </td>
+                    </tr>
+                    {members.map((employee) => (
+                      <tr key={employee.id} className={selected?.id === employee.id ? 'selected' : ''}>
+                        <td className="emp-name">
+                          <button
+                            type="button"
+                            className="person-open"
+                            aria-pressed={selected?.id === employee.id}
+                            onClick={() => onSelect(employee.id)}
+                          >
+                            <span className={`dot ${employee.status}`} />
+                            {employee.name}
+                          </button>
+                          <br />
+                          <small>{employee.title}</small>
+                          <small className="person-now-small">{nowOf(employee)}</small>
+                        </td>
+                        <td>
+                          <span
+                            className={`pill ${employee.status === 'waiting' ? 'awaiting_approval' : employee.status}`}
+                          >
+                            {statusLabel(t, employee.status)}
+                          </span>
+                        </td>
+                        <td className="col-now person-now">{nowOf(employee)}</td>
+                        <td className="col-actions">
+                          <button
+                            className="tile-edit"
+                            disabled={paired}
+                            title={paired ? t.pairedMasterOnlyNote : undefined}
+                            onClick={() => setEditing({ id: employee.id })}
+                          >
+                            {t.edit}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <aside className="side">
+          {selected && (
+            <EmployeeCard
+              state={state}
+              employee={selected}
+              deptOf={deptOf}
+              modelName={modelName}
+              onChanged={onChanged}
+              onClose={() => onSelect(null)}
+              paired={paired}
+            />
+          )}
+          <TaskForm state={state} onChanged={onChanged} selectedEmployeeId={selected?.id ?? null} />
+        </aside>
+      </div>
+      <h2>{t.orgChart}</h2>
+      <OrgChart state={state} onPick={(e) => onSelect(e.id)} modelName={modelName} />
+      {editing && (
+        <Drawer
+          title={edited ? `${t.editEmployee} · ${edited.name}` : t.newEmployee}
+          onClose={() => setEditing(null)}
+        >
+          <EmployeeForm
+            key={editing.id ?? 'new'}
+            state={state}
+            employee={edited}
+            run={run}
+            error={message?.error ? message.text : ''}
+            onDone={() => setEditing(null)}
+            onCancel={() => setEditing(null)}
+          />
+        </Drawer>
+      )}
+    </main>
+  );
+}
 
 function EmployeeCard({
   state,
@@ -3153,6 +2886,7 @@ function TaskDetail({
         {task.confidential ? ` · ${t.confidentialTag}` : ''}
         {task.resultIsMock || task.draftIsMock ? ` · ${t.mockTag}` : ''}
         {task.ranAs ? ` · ${t.taskRanAs(task.ranAs)}` : ''}
+        {task.givenByOffice ? ` · ${t.fromOffice(task.givenByOffice.name)}` : ''}
       </p>
       {task.status === 'running' && task.waitingFor !== undefined && (
         <div className="owl-waits" role="status">
@@ -3943,6 +3677,7 @@ function ApprovalsPanel({
           <h3>{task.title}</h3>
           {task.draftIsMock && <span className="pill failed">{t.mockTag}</span>}
         </div>
+        {task.givenByOffice && <p className="from-office">{t.fromOffice(task.givenByOffice.name)}</p>}
         <p className="task-card-meta">
           <Avatar employee={employee} size={22} /> {t.draftBy} {employee?.name ?? t.deletedEmployee} ·{' '}
           {modelName(task.draftModelUsedId)}

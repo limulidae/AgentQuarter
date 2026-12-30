@@ -481,6 +481,7 @@ export class Store {
       if (query.employeeId && task.employeeId !== query.employeeId) return false;
       if (query.statuses?.length && !query.statuses.includes(task.status)) return false;
       if (!needle) return true;
+      if (query.hide?.(task)) return false;
       const haystack = [
         task.title,
         task.prompt,

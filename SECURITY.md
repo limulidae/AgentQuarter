@@ -72,6 +72,16 @@ computer:
   export/import the company, or connect/disconnect/test AI services.
   Device sessions expire after 180 days idle and revoking a device
   ends its live connection immediately.
+- An office that somebody else made (any program that follows
+  [the office protocol](protocol/SPEC.md)) comes in only with a key that
+  the owner made for it. Such a key opens nothing under `/api`. It sees
+  names, roles, status and the titles of ordinary work; reading texts and
+  giving work are separate choices. It can never approve, change an
+  employee, or see confidential text, and its work for an AI with tools
+  is always a draft that waits for the owner. Pages from another address
+  are judged by the key alone: the owner's cookie is ignored there. Keys
+  are kept as hashes in `data/office-keys.json`, are not part of company
+  backups, and taking one back ends its connections at once.
 - Your API key is stored only in `config.local.json` on your computer
   (gitignored, never uploaded) and is sent only to the AI provider you
   chose. Never commit that file, and never paste your key into an issue,

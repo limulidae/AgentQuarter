@@ -4,7 +4,7 @@ import { request } from 'node:http';
 import { decodedPathname, isApiPath } from '../server/security.js';
 import { resolveSetupInput, testSetupConnection } from '../server/setup.js';
 import { appendCapped, childEnv, MAX_CLI_OUTPUT_CHARS } from '../server/adapters.js';
-import { DEFAULT_THEME, validateTheme } from '../shared/theme.js';
+import { DEFAULT_THEME, validateTheme } from '../protocol/look.js';
 import { startTestServer } from './server-harness.js';
 
 test('encoded API paths are recognized as API paths', () => {

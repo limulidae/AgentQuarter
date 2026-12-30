@@ -332,20 +332,19 @@ test('round22: model refresh cannot return or cache the previous account after a
 
 test('round22: GUI wiring — opening state, generic examples, opaque panels, wrapped chips', () => {
   const app = read('src/App.tsx');
-  assert.match(app, /themeOpening/);
-  assert.match(app, /disabled=\{themeOpening\}/);
-  assert.match(app, /t\.openingPanel/);
-  assert.match(app, /onMounted=\{\(\) => setThemeOpening\(false\)\}/);
+  const office = read('office/OfficeApp.tsx');
+  assert.match(office, /disabled=\{lookOpening\}/);
+  assert.match(office, /t\.openingPanel/);
   assert.match(app, /empInstructions/);
 
-  const i18n = read('src/i18n.ts') + read('src/i18n-zh.ts');
+  const i18n = read('ui/i18n.ts') + read('ui/i18n-zh.ts');
   assert.ok(!i18n.includes('Kevin'), 'no example names a seed employee who may not exist');
   assert.match(i18n, /empInstructions: 'Standing instructions \(optional\)'/);
   assert.match(i18n, /empInstructions: '常駐指令（可選）'/);
   assert.match(i18n, /openingPanel: 'Opening…'/);
   assert.match(i18n, /openingPanel: '開啟中…'/);
 
-  const css = read('src/styles.css');
+  const css = read('ui/styles.css');
   assert.match(css, /--glass-strong: rgba\(255, 255, 255, 0\.97\)/);
   assert.match(css, /html\[data-theme='dark'\] \{\n {2}--glass-strong: rgba\(24, 34, 22, 0\.97\)/);
   assert.match(css, /\.theme-studio,\n\.wiz-card,\n\.arch-card/);
@@ -408,7 +407,7 @@ test('round22: vanished specific model warns on every surface, never swaps', asy
   const dispatch = read('server/dispatch.ts');
   assert.match(dispatch, /missingSpecificModels\(config, store\.state\)/);
   assert.match(dispatch, /sent exactly as chosen/);
-  const i18n = read('src/i18n.ts') + read('src/i18n-zh.ts');
+  const i18n = read('ui/i18n.ts') + read('ui/i18n-zh.ts');
   assert.match(i18n, /modelMissingShort: \(model: string\)/);
   assert.match(i18n, /modelMissingShort: \(model\) => `⚠/);
 });

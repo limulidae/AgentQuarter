@@ -7,7 +7,7 @@ import { Store } from '../server/store.js';
 import { companySummary, simulatePlan } from '../server/architect.js';
 import { sanitizeImport } from '../server/import.js';
 import { childEnv } from '../server/adapters.js';
-import { validateSavedPresets } from '../shared/theme.js';
+import { validateSavedPresets } from '../protocol/look.js';
 import { startTestServer } from './server-harness.js';
 
 function freshStore(): Store {

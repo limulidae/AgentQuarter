@@ -67,8 +67,8 @@ test('palette service items open the picker preselected; forms expose colour + l
   assert.match(app, /nextSwatch\(state\.departments\.map/);
   assert.match(app, /nextSwatch\(state\.employees\.map/);
   // EN + zh parity for the new strings.
-  assert.match(readFileSync('src/i18n.ts', 'utf8'), /colorLabel: 'Colour'/);
-  assert.match(readFileSync('src/i18n-zh.ts', 'utf8'), /colorLabel: '顏色'/);
+  assert.match(readFileSync('ui/i18n.ts', 'utf8'), /colorLabel: 'Colour'/);
+  assert.match(readFileSync('ui/i18n-zh.ts', 'utf8'), /colorLabel: '顏色'/);
 });
 
 import { mkdtempSync } from 'node:fs';

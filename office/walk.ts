@@ -1,4 +1,4 @@
-import type { Department, Employee, Task } from './types.js';
+import type { OfficeEmployee, Work } from '../protocol/v1.js';
 
 /**
  * Walk-inside mode + live desk-monitor content, as pure logic so the
@@ -59,97 +59,74 @@ const TEXT = {
   },
 } as const;
 
-/** Human phase for a task, shared by monitor, detail card and tests. */
-export function taskPhaseText(task: Task, locale: WalkLocale): string {
+/** Human phase of the work, shared by monitor, detail card and tests. */
+export function workPhaseText(work: Work, locale: WalkLocale): string {
   const t = TEXT[locale];
-  switch (task.status) {
+  switch (work.state) {
     case 'queued':
       return t.queued;
-    case 'awaiting_approval':
+    case 'waiting_approval':
       return t.waiting;
-    case 'needs_verification':
+    case 'needs_check':
       return t.verifying;
-    case 'needs_attention':
+    case 'needs_you':
       return t.needsAttention;
-    case 'running':
-      return task.phase === 'draft' ? t.drafting : t.executing;
+    case 'drafting':
+      return t.drafting;
+    case 'working':
+      return t.executing;
     default:
       return t.working;
   }
 }
 
-export function isConfidentialWork(task: Task | undefined, department: Department | undefined): boolean {
-  return Boolean(task && (task.confidential || department?.confidentialOnlyInternal));
-}
-
 export function deriveScreenContent(input: {
-  employee: Pick<Employee, 'status' | 'name'>;
-  task?: Task;
-  department?: Department;
-  brainName?: string;
+  employee: Pick<OfficeEmployee, 'status' | 'name' | 'work' | 'brain'>;
   locale: WalkLocale;
 }): ScreenContent {
   const t = TEXT[input.locale];
-  const { employee, task } = input;
-  const active =
-    task &&
-    (task.status === 'running' ||
-      task.status === 'queued' ||
-      task.status === 'awaiting_approval' ||
-      task.status === 'needs_verification' ||
-      task.status === 'needs_attention')
-      ? task
-      : undefined;
+  const { employee } = input;
+  const work = employee.work;
+  const running = work?.state === 'working' || work?.state === 'drafting';
   // Continuation progress on the monitor: round x/y once the loop is
   // past round 1 (or stopped), never prompt/next-step text.
-  const cont = active?.continuation;
   const roundText =
-    cont && (cont.round > 1 || active?.status === 'needs_attention')
-      ? ` · ${t.round(cont.round, cont.maxRounds)}`
-      : '';
+    work && (work.round > 1 || work.state === 'needs_you') ? ` · ${t.round(work.round, work.maxRounds)}` : '';
 
-  if (active && isConfidentialWork(active, input.department)) {
+  if (work?.confidential) {
     return {
       kind: 'confidential',
       headline: t.confidential,
-      subline: `${taskPhaseText(active, input.locale)}${roundText} · ${t.confidentialSub}`,
-      animated: active.status === 'running',
+      subline: `${workPhaseText(work, input.locale)}${roundText} · ${t.confidentialSub}`,
+      animated: running,
     };
   }
-  if (active?.status === 'needs_attention') {
-    return {
-      kind: 'error',
-      headline: t.needsAttention,
-      subline: `${active.title}${roundText}`,
-      animated: false,
-    };
+  const brain = work?.brain ?? employee.brain;
+  const title = work?.title ?? t.working;
+  if (work?.state === 'needs_you') {
+    return { kind: 'error', headline: t.needsAttention, subline: `${title}${roundText}`, animated: false };
   }
-  if (active?.status === 'awaiting_approval' || employee.status === 'waiting') {
+  if (work?.state === 'waiting_approval' || employee.status === 'waiting') {
     return {
       kind: 'waiting',
       headline: t.waiting,
-      subline: active ? `${t.waitingSub}${input.brainName ? ` · ${input.brainName}` : ''}` : t.waitingSub,
+      subline: work ? `${t.waitingSub}${brain ? ` · ${brain}` : ''}` : t.waitingSub,
       animated: false,
     };
   }
-  if (active) {
+  if (work) {
     return {
       kind: 'working',
-      headline: active.title,
-      subline: `${taskPhaseText(active, input.locale)}${roundText}${input.brainName ? ` · ${input.brainName}` : ''}`,
-      animated: active.status === 'running',
+      headline: title,
+      subline: `${workPhaseText(work, input.locale)}${roundText}${brain ? ` · ${brain}` : ''}`,
+      animated: running,
     };
   }
   if (employee.status === 'error') {
     return { kind: 'error', headline: t.error, subline: employee.name, animated: false };
   }
   if (employee.status === 'working') {
-    return {
-      kind: 'working',
-      headline: t.working,
-      subline: input.brainName ?? employee.name,
-      animated: true,
-    };
+    return { kind: 'working', headline: t.working, subline: brain ?? employee.name, animated: true };
   }
   return { kind: 'idle', headline: t.idle, subline: t.idleSub, animated: false };
 }

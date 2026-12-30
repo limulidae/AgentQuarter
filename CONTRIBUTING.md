@@ -39,7 +39,11 @@ CI runs the same checks on Node 20 and 22.
   or prints goes through the draft → approval → execute flow.
 - **Localhost only.** The server binds `127.0.0.1`. Do not add features that
   expose it to a LAN or the internet without an explicit security design.
-- **English first.** UI strings go through `src/i18n.ts` with both `en` and
+- **The office only speaks the protocol.** Code in `office/` gets everything
+  through `protocol/` and never from the backend; a test and a lint rule
+  fail otherwise. Changing the protocol: add, never rename or remove, and
+  write it in `protocol/SPEC.md` in the same commit (a test compares them).
+- **English first.** UI strings go through `ui/i18n.ts` with both `en` and
   `zh-TW` entries. Server messages and audit entries are English.
 - Keep adapters thin: one adapter per runtime kind, command templates in
   local config, stdin closed, timeouts and process-tree kill intact.

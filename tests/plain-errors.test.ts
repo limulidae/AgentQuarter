@@ -37,8 +37,8 @@ test('pretend-draft approval button does not promise execution', () => {
   assert.match(app, /mockFix \? \(/);
   assert.match(app, /t\.approveMockAddService/);
   const i18n =
-    readFileSync(new URL('../src/i18n.ts', import.meta.url), 'utf8') +
-    readFileSync(new URL('../src/i18n-zh.ts', import.meta.url), 'utf8');
+    readFileSync(new URL('../ui/i18n.ts', import.meta.url), 'utf8') +
+    readFileSync(new URL('../ui/i18n-zh.ts', import.meta.url), 'utf8');
   assert.match(i18n, /approveMockDraft: 'Approve — write a real draft first'/);
   assert.match(i18n, /approveMockDraft: '批准——先寫一份真的草稿'/);
   assert.match(i18n, /approveMockAddService: 'Add an AI service first'/);
@@ -46,6 +46,6 @@ test('pretend-draft approval button does not promise execution', () => {
 });
 
 test('mobile header does not squeeze the brand name', () => {
-  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.header-side \.stat-pill\.pending \{\s*display: none;/);
 });

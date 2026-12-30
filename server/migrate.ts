@@ -8,7 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { validateSavedPresets, validateTheme } from '../shared/theme.js';
+import { validateSavedPresets, validateTheme } from '../protocol/look.js';
 import type { OfficeState } from '../shared/types.js';
 
 /**

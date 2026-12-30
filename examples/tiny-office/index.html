@@ -1,0 +1,275 @@
+<!doctype html>
+<!--
+  A tiny office for Agent Quarter: one block for each employee.
+
+  Open this file in a browser, type the address and a key, and it works.
+  Nothing else is needed: no build, no library, no server.
+  What it says to the backend is described in protocol/SPEC.md.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tiny office</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font:
+          16px/1.4 system-ui,
+          sans-serif;
+      }
+      body {
+        max-width: 60rem;
+        margin: 0 auto;
+        padding: 1rem;
+      }
+      input,
+      textarea,
+      button {
+        font: inherit;
+        padding: 0.5rem;
+        box-sizing: border-box;
+      }
+      form {
+        display: grid;
+        gap: 0.75rem;
+        max-width: 30rem;
+      }
+      form input,
+      form textarea {
+        width: 100%;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #room {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+        gap: 0.75rem;
+      }
+      #room.old {
+        opacity: 0.5;
+      }
+      .block {
+        min-height: 7rem;
+        text-align: start;
+        color: #111;
+        border: 4px solid transparent;
+        border-radius: 0.5rem;
+        overflow-wrap: anywhere;
+      }
+      .block.working {
+        border-style: dashed;
+        border-color: #111;
+      }
+      .block.waiting,
+      .block.error {
+        border-color: #111;
+      }
+      #answer {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="company">Tiny office</h1>
+    <p id="line" role="status"></p>
+    <p><a id="manage" target="_blank" rel="noreferrer" hidden></a></p>
+
+    <form id="door">
+      <label>Address <input id="address" value="http://127.0.0.1:4600" required /></label>
+      <label>Key <input id="key" type="password" placeholder="aqo_..." autocomplete="off" required /></label>
+      <button>Open the office</button>
+    </form>
+
+    <main id="room"></main>
+
+    <form id="desk" hidden>
+      <h2 id="who"></h2>
+      <label>What to do <textarea id="text" rows="3" maxlength="20000" required></textarea></label>
+      <button>Give this work</button>
+    </form>
+    <p id="answer"></p>
+    <button id="leave" hidden>Forget this key</button>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const STATUS = {
+        idle: 'free',
+        working: 'working',
+        waiting: 'waits for you',
+        error: 'stopped, needs you',
+      };
+      // These states of a task are settled on the management page.
+      const NEEDS_YOU = ['waiting_approval', 'needs_check', 'needs_you'];
+      const OVER = ['done', 'failed', 'closed'];
+
+      let address = localStorage.getItem('tiny-office-address') ?? '';
+      let key = localStorage.getItem('tiny-office-key') ?? '';
+      let socket = null;
+      let can = [];
+      let chosen = null; // the id of the employee whose block was clicked
+      let order = null; // the work given from here: { ref, taskId, state }
+      let wait = 1000; // before the next try to connect
+      let nextId = 1;
+      const replies = new Map(); // id of a request -> what to do with its reply
+
+      function connect() {
+        $('door').hidden = true;
+        $('leave').hidden = false;
+        $('line').textContent = 'Connecting ...';
+        const mine = new WebSocket(address.replace(/^http/, 'ws') + '/office/v1');
+        let problem = null;
+        socket = mine;
+        mine.onopen = () => {
+          mine.send(JSON.stringify({ type: 'hello', protocol: 1, key, client: { name: 'Tiny office' } }));
+        };
+        mine.onmessage = (event) => {
+          const message = JSON.parse(event.data);
+          if (message.type === 'welcome') {
+            wait = 1000;
+            can = message.can;
+            $('manage').href = address + message.manage;
+          } else if (message.type === 'office') {
+            draw(message.office);
+          } else if (message.type === 'reply') {
+            replies.get(message.id)?.(message);
+            replies.delete(message.id);
+          } else if (message.type === 'error') {
+            problem = message.error.message;
+          }
+        };
+        mine.onclose = (event) => {
+          if (socket !== mine) return; // the person left, or opened another one
+          replies.clear();
+          // 44xx: the backend said no. Only "too many" gets better by waiting.
+          if (event.code >= 4400 && event.code < 4500 && event.code !== 4429) return leave(problem);
+          $('room').className = 'old';
+          $('desk').hidden = true;
+          $('line').textContent = 'Not live. Trying again ...';
+          setTimeout(() => socket === mine && connect(), event.code === 4429 ? 60_000 : wait);
+          wait = Math.min(wait * 2, 15_000);
+        };
+      }
+
+      function leave(why) {
+        const old = socket;
+        socket = null;
+        old?.close();
+        localStorage.removeItem('tiny-office-key');
+        key = '';
+        chosen = order = null;
+        $('room').replaceChildren();
+        $('company').textContent = 'Tiny office';
+        $('line').textContent = why ?? '';
+        $('answer').textContent = '';
+        for (const id of ['manage', 'desk', 'leave']) $(id).hidden = true;
+        $('door').hidden = false;
+      }
+
+      function ask(what, details, then) {
+        const id = String(nextId++);
+        replies.set(id, then);
+        socket.send(JSON.stringify({ type: 'request', id, do: what, with: details }));
+      }
+
+      function draw(office) {
+        const { company, counts, employees, departments } = office;
+        $('company').textContent = company.name || 'Tiny office';
+        $('line').textContent = [
+          company.demo ? 'Demo: all answers are pretend.' : '',
+          company.saving ? '' : 'Agent Quarter cannot save at the moment.',
+          `${counts.employees} employees, ${counts.working} working.`,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        $('manage').hidden = false;
+        $('manage').textContent = !company.ready
+          ? 'Set the company up'
+          : counts.waitingForOwner
+            ? `Drafts that wait for you: ${counts.waitingForOwner}`
+            : 'Manage employees';
+
+        const focused = document.activeElement?.dataset?.id;
+        $('room').className = '';
+        $('room').replaceChildren(
+          ...employees.map((person) => {
+            const block = document.createElement('button');
+            const department = departments.find((d) => d.id === person.departmentId);
+            block.className = `block ${person.status}`;
+            block.style.background = person.color;
+            block.dataset.id = person.id;
+            // innerText keeps every name a text, whatever is in it.
+            block.innerText = [
+              person.name,
+              [person.title, department?.name].filter(Boolean).join(', '),
+              STATUS[person.status] ?? STATUS.idle,
+              person.work ? (person.work.title ?? 'Confidential work') : '',
+            ]
+              .filter(Boolean)
+              .join('\n');
+            block.onclick = () => choose(person);
+            return block;
+          }),
+        );
+        if (focused) document.querySelector(`[data-id="${CSS.escape(focused)}"]`)?.focus();
+        const person = employees.find((e) => e.id === chosen);
+        $('desk').hidden = !person || !can.includes('assign');
+
+        const mine = (office.yourTasks ?? []).find((task) => task.ref === order?.ref);
+        if (mine && mine.state !== order.state) follow(mine);
+      }
+
+      function choose(person) {
+        chosen = person.id;
+        $('who').textContent = `Work for ${person.name}`;
+        $('desk').hidden = !can.includes('assign');
+        if (can.includes('assign')) $('text').focus();
+      }
+
+      /** Something changed with the work that was given from here. */
+      function follow(task) {
+        order.state = task.state;
+        if (NEEDS_YOU.includes(task.state)) {
+          $('answer').textContent = 'This waits for you on the management page.';
+        } else if (!OVER.includes(task.state)) {
+          $('answer').textContent = 'At work ...';
+        } else if (task.confidential) {
+          $('answer').textContent = 'Finished. The answer is confidential: read it on the management page.';
+        } else {
+          ask('task.get', { taskId: task.taskId }, ({ ok, result, error }) => {
+            $('answer').textContent = ok
+              ? (result.pretend ? 'Pretend answer: ' : '') + (result.result ?? result.problem ?? 'Finished.')
+              : error.message;
+          });
+        }
+      }
+
+      $('door').onsubmit = (event) => {
+        event.preventDefault();
+        address = $('address').value.trim().replace(/\/+$/, '');
+        if (!/^https?:\/\//.test(address)) address = 'http://' + address;
+        key = $('key').value.trim();
+        $('key').value = '';
+        localStorage.setItem('tiny-office-address', address);
+        localStorage.setItem('tiny-office-key', key);
+        connect();
+      };
+      $('desk').onsubmit = (event) => {
+        event.preventDefault();
+        const given = { ref: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`, state: null };
+        order = given;
+        $('answer').textContent = 'Sending ...';
+        ask('task.assign', { employeeId: chosen, text: $('text').value, ref: given.ref }, (reply) => {
+          if (reply.ok) $('text').value = '';
+          else $('answer').textContent = reply.error.message;
+        });
+      };
+      $('leave').onclick = () => leave();
+
+      if (address) $('address').value = address;
+      if (key) connect();
+    </script>
+  </body>
+</html>

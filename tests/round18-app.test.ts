@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { enMessages } from '../src/i18n.js';
-import { zh } from '../src/i18n-zh.js';
+import { enMessages } from '../ui/i18n.js';
+import { zh } from '../ui/i18n-zh.js';
 
 const MESSAGES = { en: enMessages, 'zh-TW': zh };
 

@@ -97,19 +97,19 @@ test('r25: a paired device cannot create, repoint, or delete brains (credential 
 });
 
 test('r25: dark chrome renders the office at night; sunset/night themes untouched', () => {
-  const office = read('src/Office3D.tsx');
+  const office = read('office/Office3D.tsx');
   assert.match(office, /dark\?: boolean/);
   assert.match(office, /dark && designed\.lighting === 'day'/);
   assert.match(office, /lighting: 'night'/);
-  const app = read('src/App.tsx');
+  const app = read('office/OfficeApp.tsx');
   assert.match(app, /dark=\{dark\}/);
-  const css = read('src/styles.css');
+  const css = read('ui/styles.css');
   assert.match(css, /html\[data-theme='dark'\] \.office3d \{/);
 });
 
 test('r25: FAB clearance, approvals centering, org pan cue, picker fade, gate skeleton', () => {
   const app = read('src/App.tsx');
-  const css = read('src/styles.css');
+  const css = read('ui/styles.css');
   // Page clearance so content scrolls clear of the floating FAB.
   assert.match(css, /\.app \{\n {2}padding-bottom: 104px;\n\}/);
   assert.match(css, /\.empty-state \{\n {4}padding-inline: 30px;/);
@@ -131,7 +131,7 @@ test('r25: FAB clearance, approvals centering, org pan cue, picker fade, gate sk
 });
 
 test('r25: new strings exist in EN and zh-TW', () => {
-  const i18n = read('src/i18n.ts') + read('src/i18n-zh.ts');
+  const i18n = read('ui/i18n.ts') + read('ui/i18n-zh.ts');
   for (const key of ['orgPanHint', 'downloadHistoryEmpty']) {
     const occurrences = i18n.split(`${key}:`).length - 1;
     assert.equal(occurrences, 2, `${key} must appear in both locales`);

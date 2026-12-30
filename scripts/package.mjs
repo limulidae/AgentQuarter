@@ -352,7 +352,12 @@ Agent Quarter ${version} — 從這裡開始
 }
 
 async function main() {
-  for (const required of ['dist/index.html', 'dist-server/server/index.js']) {
+  for (const required of [
+    'dist/index.html',
+    'dist/manage.html',
+    'dist/office-protocol.md',
+    'dist-server/server/index.js',
+  ]) {
     if (!existsSync(join(root, required))) {
       throw new Error(`${required} missing; run npm run build first.`);
     }
@@ -376,7 +381,7 @@ async function main() {
   cpSync(join(root, 'scripts', 'launcher.mjs'), join(payload, 'launcher.mjs'));
   cpSync(join(root, 'dist'), join(payload, 'app', 'dist'), { recursive: true });
   mkdirSync(join(payload, 'app', 'dist-server'), { recursive: true });
-  for (const part of ['server', 'shared']) {
+  for (const part of ['server', 'shared', 'protocol']) {
     cpSync(join(root, 'dist-server', part), join(payload, 'app', 'dist-server', part), {
       recursive: true,
     });

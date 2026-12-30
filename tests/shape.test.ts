@@ -10,7 +10,7 @@ import {
   validateSavedPresets,
   validateShape,
   validateTheme,
-} from '../shared/theme.js';
+} from '../protocol/look.js';
 import { Store } from '../server/store.js';
 import {
   applyPlan,

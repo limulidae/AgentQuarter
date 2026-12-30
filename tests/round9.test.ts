@@ -6,15 +6,16 @@ import { join } from 'node:path';
 import type { OfficeState, Task } from '../shared/types.js';
 import { publicState, queryTasks, HISTORY_TASKS_KEPT } from '../server/publicState.js';
 import { Store, RETAIN_TERMINAL_TASKS } from '../server/store.js';
-import { officeWorldSignature } from '../shared/officeSignature.js';
-import { enMessages } from '../src/i18n.js';
-import { zh } from '../src/i18n-zh.js';
+import { officeWorldSignature } from '../office/signature.js';
+import { buildOffice } from '../server/office/snapshot.js';
+import { enMessages } from '../ui/i18n.js';
+import { zh } from '../ui/i18n-zh.js';
 
 const MESSAGES = { en: enMessages, 'zh-TW': zh };
 
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-const office = readFileSync(new URL('../src/Office3D.tsx', import.meta.url), 'utf8');
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const office = readFileSync(new URL('../office/Office3D.tsx', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
 
 function makeTask(i: number, overrides: Partial<Task> = {}): Task {
   return {
@@ -167,16 +168,21 @@ test('finished tasks beyond retention archive to disk and stay searchable', () =
 });
 
 test('3D world signature ignores changes the office cannot show', () => {
+  // The office sees the state only as the protocol tells it.
+  const picture = (s: OfficeState) => ({
+    revision: 1,
+    ...buildOffice(s, { ready: true, demo: false }, ['see', 'direct']),
+  });
   const state = makeState([makeTask(1)]);
-  const before = officeWorldSignature(state, 'all', null);
+  const before = officeWorldSignature(picture(state), 'all', null);
   const auditOnly = { ...state, audit: [{ id: 'a', at: 'x', action: 'x', detail: 'y' }] };
-  assert.equal(officeWorldSignature(auditOnly, 'all', null), before);
+  assert.equal(officeWorldSignature(picture(auditOnly), 'all', null), before);
   const finishedText = makeState([makeTask(1, { result: 'different result text' })]);
-  assert.equal(officeWorldSignature(finishedText, 'all', null), before);
+  assert.equal(officeWorldSignature(picture(finishedText), 'all', null), before);
   const working = makeState([makeTask(1)]);
   working.employees = [{ ...working.employees[0], status: 'working' }];
-  assert.notEqual(officeWorldSignature(working, 'all', null), before, 'status change rebuilds');
-  assert.notEqual(officeWorldSignature(state, 2, null), before, 'floor change rebuilds');
+  assert.notEqual(officeWorldSignature(picture(working), 'all', null), before, 'status change rebuilds');
+  assert.notEqual(officeWorldSignature(picture(state), 2, null), before, 'floor change rebuilds');
   assert.ok(office.includes('refs.builtSignature === signature'), 'rebuild is skipped when unchanged');
   assert.ok(office.includes('labelTextureCache'), 'label textures are cached across rebuilds');
 });

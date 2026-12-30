@@ -6,7 +6,7 @@ import { reportMissedRoutines } from '../server/scheduler.js';
 
 const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const wizard = readFileSync(new URL('../src/Wizard.tsx', import.meta.url), 'utf8'); // round 14 lazy chunk
-const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../ui/styles.css', import.meta.url), 'utf8');
 
 /**
  * Round 10 (can-it-be-better): functional completeness. The command

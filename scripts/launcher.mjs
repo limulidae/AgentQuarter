@@ -117,7 +117,13 @@ async function confirmSiblingAdoption(legacyRoot) {
 // session token and paired-device sessions belong to the old install
 // (whoever planted the folder would know them), and quarterd.json is
 // a stale daemon discovery file. Fresh ones are created on start.
-const ADOPTION_EXCLUDED = new Set(['.session-token', 'devices.json', 'quarterd.json', 'anyowl-token']);
+const ADOPTION_EXCLUDED = new Set([
+  '.session-token',
+  'devices.json',
+  'office-keys.json',
+  'quarterd.json',
+  'anyowl-token',
+]);
 
 async function prepareDataDir() {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });

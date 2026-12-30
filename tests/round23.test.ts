@@ -14,7 +14,7 @@ import { writeServicesToConfigFile } from '../server/services.js';
 import { writeSetupToConfigFile } from '../server/setup.js';
 import { Store } from '../server/store.js';
 import type { AppConfig } from '../server/config.js';
-import { resolveSeatCollision } from '../shared/walk.js';
+import { resolveSeatCollision } from '../office/walk.js';
 
 /** Issues #98–#108 (2026-12-26 patrol). */
 
@@ -271,17 +271,17 @@ test('#105 walk collision uses world seats with scaled radius, two departments',
   assert.ok(Math.hypot(atDesk.x + 5.35, atDesk.z + 1.78) >= 0.84, 'pushed out of the real desk');
   const centre = resolveSeatCollision({ x: 0, z: -1.78 }, seats);
   assert.deepEqual(centre, { x: 0, z: -1.78 }, 'empty centre floor does not bump');
-  const office = read('src/Office3D.tsx');
+  const office = read('office/Office3D.tsx');
   assert.ok(office.includes('getWorldPosition'), 'world positions precomputed');
   assert.ok(office.includes('resolveSeatCollision(stepped, refs.seats)'));
   assert.ok(!office.includes('x: person.position.x'), 'local position no longer used');
 });
 
 test('#106 walk mode cannot survive a tab visit or a not-ready office', () => {
-  const app = read('src/App.tsx');
-  assert.ok(app.includes("if (tab !== 'office' && walk) setWalk(false)"), 'leaving Office exits walk');
-  assert.ok(/walk-open"[\s\S]{0,120}disabled=\{!officeReady\}/.test(app), 'button waits for office');
-  const office = read('src/Office3D.tsx');
+  // The office is a page of its own now: leaving it ends the walk with it.
+  const app = read('office/OfficeApp.tsx');
+  assert.ok(/walk-open"[\s\S]{0,120}disabled=\{!worldReady\}/.test(app), 'button waits for office');
+  const office = read('office/Office3D.tsx');
   assert.ok(office.includes('[walk, sceneReady]'), 'walk effect re-runs when the scene exists');
 });
 
@@ -289,7 +289,7 @@ test('#107 sign-in page shows wrong-key message and both key locations', () => {
   const gate = read('src/Gate.tsx');
   assert.ok(gate.includes('verifyMasterKey'), 'key is tried before reload');
   assert.ok(gate.includes('t.gateWrongKey'), 'wrong-key message is shown');
-  const i18n = read('src/i18n.ts') + read('src/i18n-zh.ts');
+  const i18n = read('ui/i18n.ts') + read('ui/i18n-zh.ts');
   assert.ok(i18n.includes('%APPDATA%'), 'names the download-package data folder');
   assert.ok(i18n.includes('data/.session-token'), 'names the start-file location too');
   assert.ok(i18n.includes('Application Support/AgentQuarter'));

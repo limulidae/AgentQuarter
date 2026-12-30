@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Locale, Messages } from './i18n';
-import { Icon } from './Icon';
+import type { Locale, Messages } from '../ui/i18n';
+import { Icon } from '../ui/Icon';
 import {
   claimPairing,
   fetchDevices,

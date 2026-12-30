@@ -59,7 +59,7 @@ test('TaskDetail needs-verification actions share the busy lock and error surfac
 });
 
 test('theme copy never claims success it did not achieve; reset confirms', () => {
-  const wizard = read('src/Wizard.tsx');
+  const wizard = read('office/LookStudio.tsx');
   assert.match(wizard, /const write = navigator\.clipboard\?\.writeText/);
   assert.match(wizard, /if \(!write\) \{\s*onNotice\(t\.themeCopyFailed\);/);
   assert.match(wizard, /\(\) => onNotice\(t\.themeCopied\),\s*\(\) => onNotice\(t\.themeCopyFailed\)/);
@@ -67,8 +67,8 @@ test('theme copy never claims success it did not achieve; reset confirms', () =>
 });
 
 test('round 35 strings exist in EN and zh-TW', () => {
-  const en = read('src/i18n.ts');
-  const zh = read('src/i18n-zh.ts');
+  const en = read('ui/i18n.ts');
+  const zh = read('ui/i18n-zh.ts');
   for (const key of ['pairedMasterOnlyNote', 'themeCopyFailed', 'themeResetConfirm']) {
     assert.match(en, new RegExp(`${key}:`), `EN missing ${key}`);
     assert.match(zh, new RegExp(`${key}:`), `zh missing ${key}`);

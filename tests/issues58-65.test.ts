@@ -8,7 +8,7 @@ import { loadDotEnv, resolvePort, type AppConfig } from '../server/config.js';
 import { moveEmployeeToBrain, resolveCandidates } from '../server/routing.js';
 import { sanitizeImport } from '../server/import.js';
 import { connectService, disconnectService, serviceStatuses, setDefaultBrain } from '../server/services.js';
-import { DEFAULT_THEME, validateTheme } from '../shared/theme.js';
+import { DEFAULT_THEME, validateTheme } from '../protocol/look.js';
 import type { Department, Employee, ModelConfig } from '../shared/types.js';
 import { startTestServer } from './server-harness.js';
 import './every-ai.js';
@@ -163,7 +163,7 @@ test('#59 specific model is a text input with suggestions, never a cage', () => 
   assert.match(app, /placeholder=\{t\.empModelTypePlaceholder\}/);
   // Brain switch in the form clears the specific model (#58).
   assert.match(app, /switching brains clears it[\s\S]{0,200}setModelName\(''\)/);
-  const i18n = readFileSync('src/i18n.ts', 'utf8') + readFileSync('src/i18n-zh.ts', 'utf8');
+  const i18n = readFileSync('ui/i18n.ts', 'utf8') + readFileSync('ui/i18n-zh.ts', 'utf8');
   assert.match(i18n, /empModelTypePlaceholder: 'Type a model name/);
   assert.match(i18n, /empModelTypePlaceholder: '手打 model 名稱/);
 });

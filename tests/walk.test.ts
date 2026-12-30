@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Department, Employee, Task } from '../shared/types.js';
+import type { Department, Employee, OfficeState, Task } from '../shared/types.js';
+import { buildOffice } from '../server/office/snapshot.js';
 import {
   clampWalkPosition,
   deriveScreenContent,
@@ -8,7 +9,7 @@ import {
   resolveSeatCollision,
   walkStep,
   WALK_BOUNDS,
-} from '../shared/walk.js';
+} from '../office/walk.js';
 
 const dept = (over: Partial<Department> = {}): Department => ({
   id: 'eng',
@@ -61,12 +62,23 @@ const task = (over: Partial<Task> = {}): Task => ({
   ...over,
 });
 
+/** The employee as the office protocol tells it: all that a monitor knows. */
+const seen = (who: Employee, where: Department, what?: Task, brainName = 'Claude Code') => {
+  const state = {
+    departments: [where],
+    employees: [who],
+    tasks: what ? [what] : [],
+    models: [{ id: 'claude', name: brainName, adapter: 'claude-code', model: '', internal: false }],
+    approvals: [],
+    routines: [],
+    audit: [],
+  } as OfficeState;
+  return buildOffice(state, { ready: true, demo: false }, ['see', 'direct']).employees[0];
+};
+
 test('monitor shows task title, phase and brain while working — never the prompt', () => {
   const screen = deriveScreenContent({
-    employee: employee(),
-    task: task(),
-    department: dept(),
-    brainName: 'Claude Code',
+    employee: seen(employee(), dept(), task()),
     locale: 'en',
   });
   assert.equal(screen.kind, 'working');
@@ -78,18 +90,17 @@ test('monitor shows task title, phase and brain while working — never the prom
 
 test('draft phase and waiting-for-boss are distinct monitor states', () => {
   const drafting = deriveScreenContent({
-    employee: employee(),
-    task: task({ phase: 'draft', outward: true }),
-    department: dept(),
-    brainName: 'Cursor',
+    employee: seen(employee(), dept(), task({ phase: 'draft', outward: true }), 'Cursor'),
     locale: 'zh-TW',
   });
   assert.match(drafting.subline, /寫草稿中/);
   const waiting = deriveScreenContent({
-    employee: employee({ status: 'waiting' }),
-    task: task({ status: 'awaiting_approval', phase: 'draft', outward: true }),
-    department: dept(),
-    brainName: 'Cursor',
+    employee: seen(
+      employee({ status: 'waiting' }),
+      dept(),
+      task({ status: 'awaiting_approval', phase: 'draft', outward: true }),
+      'Cursor',
+    ),
     locale: 'en',
   });
   assert.equal(waiting.kind, 'waiting');
@@ -103,9 +114,7 @@ test('confidential work is masked on the monitor: no title, no prompt', () => {
     { task: task({ title: 'Acquire Rival Corp' }), department: dept({ confidentialOnlyInternal: true }) },
   ]) {
     const screen = deriveScreenContent({
-      employee: employee(),
-      ...input,
-      brainName: 'Internal model',
+      employee: seen(employee(), input.department, input.task, 'Internal model'),
       locale: 'en',
     });
     assert.equal(screen.kind, 'confidential');
@@ -113,9 +122,7 @@ test('confidential work is masked on the monitor: no title, no prompt', () => {
     assert.ok(!JSON.stringify(screen).includes('SECRET PROMPT'));
   }
   const zh = deriveScreenContent({
-    employee: employee(),
-    task: task({ confidential: true }),
-    department: dept(),
+    employee: seen(employee(), dept(), task({ confidential: true })),
     locale: 'zh-TW',
   });
   assert.match(zh.headline, /機密/);
@@ -123,22 +130,18 @@ test('confidential work is masked on the monitor: no title, no prompt', () => {
 
 test('idle and error monitors are calm and honest', () => {
   const idle = deriveScreenContent({
-    employee: employee({ status: 'idle', currentTaskId: null }),
-    department: dept(),
+    employee: seen(employee({ status: 'idle', currentTaskId: null }), dept()),
     locale: 'en',
   });
   assert.equal(idle.kind, 'idle');
   assert.equal(idle.animated, false);
   const finished = deriveScreenContent({
-    employee: employee({ status: 'idle', currentTaskId: null }),
-    task: task({ status: 'done' }),
-    department: dept(),
+    employee: seen(employee({ status: 'idle', currentTaskId: null }), dept(), task({ status: 'done' })),
     locale: 'en',
   });
   assert.equal(finished.kind, 'idle', 'a finished task does not haunt the monitor');
   const error = deriveScreenContent({
-    employee: employee({ status: 'error', currentTaskId: null }),
-    department: dept(),
+    employee: seen(employee({ status: 'error', currentTaskId: null }), dept()),
     locale: 'zh-TW',
   });
   assert.equal(error.kind, 'error');

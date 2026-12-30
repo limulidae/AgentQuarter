@@ -32,7 +32,7 @@ test('missing asset 404s instead of returning index.html', async () => {
 });
 
 test('frontend recovers from a stale lazy chunk instead of white-screening', () => {
-  const main = readFileSync('src/main.tsx', 'utf8');
+  const main = readFileSync('ui/boot.tsx', 'utf8');
   assert.match(main, /vite:preloadError/);
   // Reload is rate-limited so a genuinely broken dist cannot loop.
   assert.match(main, /aq-preload-reload-at/);

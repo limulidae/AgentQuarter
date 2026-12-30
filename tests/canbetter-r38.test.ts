@@ -95,8 +95,8 @@ test('r38 confirmed adoption copies the company but never its keys or paired pho
 });
 
 test('r38 routine time-zone wording is plain language in EN and zh', () => {
-  const en = readFileSync(join(root, 'src', 'i18n.ts'), 'utf8');
-  const zh = readFileSync(join(root, 'src', 'i18n-zh.ts'), 'utf8');
+  const en = readFileSync(join(root, 'ui', 'i18n.ts'), 'utf8');
+  const zh = readFileSync(join(root, 'ui', 'i18n-zh.ts'), 'utf8');
   assert.ok(en.includes('Times are your local time'));
   assert.ok(!en.includes("server's time zone"));
   assert.ok(zh.includes('你的當地時間'));

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { enMessages } from '../src/i18n.js';
-import { zh } from '../src/i18n-zh.js';
+import { enMessages } from '../ui/i18n.js';
+import { zh } from '../ui/i18n-zh.js';
 import { publicState, HISTORY_THREAD_KEPT } from '../server/publicState.js';
 import type { OfficeState, Task } from '../shared/types.js';
 
@@ -29,10 +29,10 @@ test('zh-TW messages keep exact key parity with English after the split', () => 
 });
 
 test('i18n.ts loads zh lazily, never as a static import', () => {
-  const i18n = read('src/i18n.ts');
+  const i18n = read('ui/i18n.ts');
   assert.ok(!/from '\.\/i18n-zh'/.test(i18n), 'no static zh import in the initial bundle');
   assert.ok(i18n.includes("await import('./i18n-zh.js')"));
-  const app = read('src/App.tsx');
+  const app = read('ui/page.ts');
   assert.ok(!app.includes('MESSAGES'), 'App no longer indexes a both-languages table');
   // The saved language is written only after the chunk loads, so a
   // failed load cannot leave storage and screen disagreeing.
@@ -40,7 +40,7 @@ test('i18n.ts loads zh lazily, never as a static import', () => {
   const saveAt = app.indexOf("localStorage.setItem('aq-locale', 'zh-TW')");
   assert.ok(loadAt >= 0 && saveAt > loadAt);
   // Saved zh-TW preloads before first render: no English flash.
-  const main = read('src/main.tsx');
+  const main = read('ui/boot.tsx');
   assert.match(main, /initialLocale\(\) === 'zh-TW'/);
   assert.ok(main.indexOf('loadZhMessages') < main.indexOf('createRoot(document'));
 });

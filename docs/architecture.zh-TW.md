@@ -66,6 +66,32 @@ AnyOwl 能為辦公室執行哪些 AI，寫在一張清單裡：`shared/anyowl.t
 人在外面時，用的是辦公室本身（配對手機，或你自己的通道）。AnyOwl 永遠
 不會對外開放。
 
+## 後端、協議、辦公室
+
+同一個 repo 裡的三個部分：
+
+- **後端**（`server/`）管公司。它自己的頁面是管理頁（`src/`，在
+  `/manage`），用的是內部的 `/api`。
+- **辦公室協議**（`protocol/`）是公開的，有版本。約定寫在
+  [`protocol/SPEC.md`](../protocol/SPEC.md)；後端在 `/office/v1` 提供，
+  文字在 `/office/v1/spec`。
+- **3D 辦公室**（`office/`，在 `/`）是它的其中一個客戶端，沒有別的管道
+  拿資料。
+
+撐住這個結構的規則，每條都有測試：
+
+- `office/`、`ui/`、`protocol/` 不引用任何後端程式
+  （`tests/office-boundary.test.ts`，加上一條 lint 規則）。
+- 別人做的辦公室不受信任。它有自己的鑰匙（`server/office/keys.ts`；只存
+  雜湊值，在 `data/office-keys.json`），而且只認鑰匙：別的位址來的頁面，
+  cookie 不算。畫面資料一個欄位一個欄位組出來
+  （`server/office/snapshot.ts`），狀態裡新增的欄位不會自己流出去。
+- 拿鑰匙的辦公室派的工作，只要 AI 有工具就先寫草稿（`server/dispatch.ts`
+  的 `mayActOutward`）。協議裡沒有「核准」這個請求。
+- 規格和型別寫的一樣（`tests/office-spec.test.ts`）。
+
+第 1 版只增加。會弄壞辦公室的改動，就變成並存的第 2 版。
+
 ## 架構
 
 ```
@@ -85,9 +111,15 @@ server/
   config.ts         本機設定與工作目錄允許清單
   security.ts       API 與 WebSocket 的 Origin/Host 檢查
   setup.ts          首次設定精靈：key 儲存、連線測試、起步模板
-src/
-  App.tsx           辦公室/組織圖/任務/巡邏/批准/Model/組織設定
-  Office3D.tsx      Three.js 3D 辦公室（樓層切換、部門 pod、員工狀態）
+  office/           辦公室協議：連線、鑰匙、辦公室看得到什麼
+protocol/
+  SPEC.md           約定本身。光看它就能做出辦公室
+  v1.ts, client.ts  同樣內容的型別，加上一個小客戶端
+  look.ts           顏色和建築
+office/             3D 辦公室（/）：OfficeApp.tsx、Office3D.tsx、走動、佈景工作室
+src/                管理頁（/manage）：員工、任務、巡邏、批准、AI、組織
+ui/                 兩個頁面共用：文字、圖示、樣式、上方列、鈴鐺
+examples/           可以拿來改的辦公室
 tests/              單元 + 端到端測試（anyowl-real.mjs 用真的 AnyOwl 和 AI 程式）
 ```
 

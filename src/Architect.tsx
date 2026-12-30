@@ -7,9 +7,9 @@ import {
   postJson,
   type ArchitectBrains,
 } from './api';
-import { Icon } from './Icon';
-import { useT } from './locale';
-import type { Messages } from './i18n';
+import { Icon } from '../ui/Icon';
+import { useT } from '../ui/locale';
+import type { Messages } from '../ui/i18n';
 import { describeCron } from '../shared/schedule';
 
 /**

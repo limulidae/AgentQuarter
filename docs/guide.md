@@ -2,9 +2,41 @@
 
 [← Back to README](../README.md) · [繁體中文](guide.zh-TW.md)
 
+## Two pages: the office and the management page
+
+- **The office** (`/`) shows your company in 3D. You walk around, see who
+  is busy, give work and read the answers.
+- **The management page** (`/manage`) is where you run it: **Employees**
+  (who is busy with what, add people, change roles, org chart), Tasks,
+  Routines, Approvals, AI service and Organization.
+
+The tabs at the top lead to both.
+
+## An office of your own
+
+The 3D office is only one way to look at your company. Any page or
+program that follows the [office protocol](../protocol/SPEC.md) can be
+your office: a castle, a list, an app on your phone.
+
+1. Open **Organization → Offices of your own** and download the protocol.
+2. Give that file to an AI and say what your office should look like.
+3. Make a key there, and paste the address and the key into your office.
+
+The key is shown once. Every office sees who works here and what they are
+busy with. You decide for each one whether it may also read tasks and
+results, and give work. **An office that has a key can never approve
+anything**: when an AI with tools gets work from it, it only writes a
+draft, and that waits for you under Approvals. Confidential work shows up
+as "busy", without title or text. **Take back** ends an office at once.
+
+An office with a key can use at most your daily limits, has at most 10
+unfinished tasks and gives at most 30 tasks an hour.
+
+[A tiny example](../examples/tiny-office/index.html) is one HTML file.
+
 ## Organization setup: floors, departments, people
 
-Everything is configured in the web UI's **Organization** tab — no JSON editing:
+Everything is configured in the **Organization** tab, no JSON editing. People can also be added and changed in the **Employees** tab.
 
 - **Floors** are derived from each department's floor field. Set a department to a new floor number (e.g. 4) and you have opened a new floor; the 3D office floor switcher gains a 4F automatically. Moving a department moves its employees with it.
 - **Departments**: add / edit / delete, with name, floor, description, and a "confidential department (internal models only)" flag. Deleting a department deletes its employees too, after a confirmation naming everyone affected; it is blocked while a member task is running.

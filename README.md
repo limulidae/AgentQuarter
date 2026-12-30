@@ -88,6 +88,7 @@ Details: [docs/guide.md](docs/guide.md)
 
 - [Install & upgrade](docs/install.md) — packages, data locations, phone pairing
 - [Using your office](docs/guide.md) — org chart, models, routines, approvals, handoffs, architect
+- [Make your own office](protocol/SPEC.md) — the protocol to give to your AI, and [a tiny example](examples/README.md)
 - [Architecture & development](docs/architecture.md) — how it is built, tests, honest limitations
 - [AnyOwl](docs/anyowl.md) — how your signed-in AIs work here, and what you allow
 - [Verification](docs/verification.md) · [Continuation](docs/continuation.md)

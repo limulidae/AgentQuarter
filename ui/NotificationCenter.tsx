@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AppNotification } from '../shared/notifications';
-import { fetchNotifications, markAllNotificationsRead, markNotificationRead } from './api';
+import type { Notice as AppNotification, Notices } from '../protocol/v1';
 import { useLocaleName, useT } from './locale';
 import type { Messages } from './i18n';
 import './notifications.css';
@@ -75,12 +74,22 @@ function BellIcon() {
   );
 }
 
+/** Where the bell gets its list: each page brings its own way. */
+export interface NoticeSource {
+  list: () => Promise<Notices>;
+  read: (id: string) => Promise<Notices>;
+  readAll: () => Promise<Notices>;
+}
+
 export function NotificationCenter({
+  source,
   refreshKey,
   onOpenTask,
   onOpenApprovals,
   onOpenDevices,
 }: {
+  /** Must be the same object on every render. */
+  source: NoticeSource;
   /** Changes whenever pushed task state changes; triggers a refetch. */
   refreshKey: string;
   onOpenTask: (taskId: string) => void;
@@ -128,7 +137,7 @@ export function NotificationCenter({
         notice.onclick = () => {
           window.focus();
           notice.close();
-          void markNotificationRead(n.id).catch(() => undefined);
+          void source.read(n.id).catch(() => undefined);
           navigate(n);
         };
       } catch {
@@ -138,12 +147,12 @@ export function NotificationCenter({
         setPermission('unsupported');
       }
     },
-    [navigate],
+    [navigate, source],
   );
 
   const refresh = useCallback(async () => {
     try {
-      const list = await fetchNotifications();
+      const list = await source.list();
       if (knownIds.current === null) {
         // First load: existing unread is history, not a pop-up storm.
         knownIds.current = new Set(list.notifications.map((n) => n.id));
@@ -160,7 +169,7 @@ export function NotificationCenter({
     } catch {
       /* bell keeps its last known state; next push/poll retries */
     }
-  }, [fireBrowserNotification]);
+  }, [fireBrowserNotification, source]);
 
   useEffect(() => {
     // Fetch on mount and whenever pushed task state changes.
@@ -200,7 +209,8 @@ export function NotificationCenter({
         prev.map((item) => (item.id === n.id ? { ...item, readAt: new Date().toISOString() } : item)),
       );
       setUnread((count) => Math.max(0, count - 1));
-      void markNotificationRead(n.id)
+      void source
+        .read(n.id)
         .then((list) => {
           setItems(list.notifications);
           setUnread(list.unread);
@@ -211,7 +221,8 @@ export function NotificationCenter({
   };
 
   const markAll = () => {
-    void markAllNotificationsRead()
+    void source
+      .readAll()
       .then((list) => {
         setItems(list.notifications);
         setUnread(list.unread);
