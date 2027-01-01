@@ -188,7 +188,10 @@ jobs:
           git switch -C main
           $env:AQ_CODE = Join-Path $env:RUNNER_TEMP 'AgentQuarter'
           $env:AQ_REPO = $env:GITHUB_WORKSPACE
-          & .\build.ps1 | Tee-Object first.log
+          # Run it from outside the code, the way the one-liner does,
+          # so the clone path is the one under test.
+          Copy-Item build.ps1 (Join-Path $env:RUNNER_TEMP 'build.ps1')
+          & (Join-Path $env:RUNNER_TEMP 'build.ps1') *>&1 | Tee-Object first.log
           if ($LASTEXITCODE) { throw 'build.ps1 failed on the first run' }
           $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:4614/api/health
           if ($r.StatusCode -ne 200) { throw 'build.ps1 did not serve /api/health on the first run' }
@@ -199,7 +202,7 @@ jobs:
         run: |
           $env:AQ_CODE = Join-Path $env:RUNNER_TEMP 'AgentQuarter'
           $env:AQ_REPO = $env:GITHUB_WORKSPACE
-          & .\build.ps1 | Tee-Object second.log
+          & (Join-Path $env:RUNNER_TEMP 'build.ps1') *>&1 | Tee-Object second.log
           if ($LASTEXITCODE) { throw 'build.ps1 failed on the second run' }
           $log = Get-Content second.log -Raw
           if ($log -notmatch 'Already the newest code') { throw 'second run did not say the code is already the newest' }
