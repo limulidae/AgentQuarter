@@ -370,7 +370,20 @@ const en = {
         ? 'Before undoing an AI redesign'
         : label === 'template'
           ? 'Before a starter-company change'
-          : 'Before a restore',
+          : label === 'reset'
+            ? 'Before starting over'
+            : 'Before a restore',
+  resetTitle: 'Start over',
+  resetHint:
+    'Clear this company and run setup again from the first step. Your departments, employees, routines, task history and AI connections are removed, and paired phones and office keys stop working. A safety backup of the current company is saved on this computer first, so you can restore it later from the backups above.',
+  resetButton: 'Start over…',
+  resetConfirmLabel: 'Type RESET to confirm',
+  resetConfirmButton: 'Clear everything and start over',
+  resetCancel: 'Cancel',
+  resetDone: (backup: string) =>
+    `Done. Your previous company was saved as backups/${backup}. Setup starts again now.`,
+  resetPairedNote:
+    'Starting over needs the master key on the computer where Agent Quarter runs. A paired phone cannot do this.',
   auditShowing: (shown: number, total: number) =>
     total > shown
       ? `Showing the newest ${shown} of ${total} entries. Older entries are archived on this computer and stay searchable.`

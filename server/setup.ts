@@ -16,7 +16,7 @@ import {
   type SetupProvider,
   isDemoMode,
 } from './config.js';
-import { hasExistingData } from './seed.js';
+import { hasExistingData, seedState } from './seed.js';
 import { modelNameError, moveEmployeeToBrain } from './routing.js';
 import { apiKeyError } from './validate.js';
 import { readCappedJson } from './readBody.js';
@@ -1128,3 +1128,84 @@ export function buildConfigExport(state: OfficeState) {
 }
 
 export { API_PROVIDERS };
+
+/**
+ * Start over from the web page: back the whole company up first, then
+ * clear company, history and connections and return to the setup
+ * wizard. The backup is the only way back, so if it cannot be written
+ * nothing is cleared. Master-only is enforced by the route.
+ */
+export function resetOffice(
+  store: Store,
+  config: AppConfig,
+  input: { confirm?: unknown },
+): { ok: true; backupFile: string } & SetupStatus {
+  if (input.confirm !== 'RESET') {
+    throw new Error('Type RESET to confirm starting over. Nothing was changed.');
+  }
+  const active = store.state.tasks.filter((t) => isActiveTask(t));
+  if (active.length > 0) {
+    throw new Error(
+      `There are ${active.length} task(s) still in progress. Let them finish or cancel them before starting over. Nothing was changed.`,
+    );
+  }
+  const backupDir = join(config.dataDir, 'backups');
+  let backupFile: string;
+  try {
+    mkdirSync(backupDir, { recursive: true, mode: 0o700 });
+    backupFile = `org-before-reset-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    writeFileSync(join(backupDir, backupFile), JSON.stringify(buildConfigExport(store.state), null, 2), {
+      mode: 0o600,
+    });
+    pruneBackups(backupDir);
+  } catch (err) {
+    throw new Error(
+      `Start over was not done: the safety backup of your current company could not be saved (${err instanceof Error ? err.message : 'write failed'}). Free some disk space or fix the data folder, then try again.`,
+      { cause: err },
+    );
+  }
+  // Clear connections in the local config file (setup key, connected
+  // services, demo switch, default brain, office web address). Other
+  // local settings (workspaces, adapters) stay. If this write fails,
+  // abort before touching the company.
+  const configPath = config.configPath ?? 'config.local.json';
+  let local: Record<string, unknown> = {};
+  if (existsSync(configPath)) {
+    try {
+      local = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
+    } catch {
+      throw new Error(
+        'Start over was not done: your config.local.json file could not be read. Please fix or remove it, then try again.',
+      );
+    }
+  }
+  for (const key of ['setup', 'services', 'demoMode', 'defaultBrainModelId', 'officeAddress']) {
+    delete local[key];
+  }
+  const tmp = `${configPath}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(local, null, 2)}\n`, { mode: 0o600 });
+  renameSync(tmp, configPath);
+  try {
+    chmodSync(configPath, 0o600);
+  } catch {
+    /* Windows */
+  }
+  config.setup = null;
+  config.services = {};
+  config.demoMode = false;
+  delete config.defaultBrainModelId;
+  config.officeAddress = null;
+  const meta = store.state.meta;
+  store.state = seedState(process.env.AQ_LOCALE === 'zh-TW' ? 'zh-TW' : 'en');
+  store.state.meta = {
+    ...store.state.meta,
+    ...(meta?.schemaVersion ? { schemaVersion: meta.schemaVersion } : {}),
+    ...(meta?.appVersion ? { appVersion: meta.appVersion } : {}),
+  };
+  store.audit(
+    'config.reset',
+    `Started over from the web page; previous company backed up to backups/${backupFile}`,
+  );
+  store.save();
+  return { ok: true, backupFile, ...setupStatus(config, store.state) };
+}

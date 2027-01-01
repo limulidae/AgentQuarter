@@ -4385,6 +4385,9 @@ function SettingsPanel({
       live = false;
     };
   }, [paired]);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetText, setResetText] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
   const [defaultRounds, setDefaultRounds] = useState(() => state.defaultMaxRounds ?? 5);
   const [prevDefaultRounds, setPrevDefaultRounds] = useState(state.defaultMaxRounds ?? 5);
   if ((state.defaultMaxRounds ?? 5) !== prevDefaultRounds) {
@@ -4510,6 +4513,22 @@ function SettingsPanel({
     if (ok) void loadBackups();
   };
 
+  const resetOffice = async () => {
+    setResetBusy(true);
+    try {
+      const result = await postJson<{ backupFile: string }>('/api/config/reset', {
+        confirm: resetText.trim(),
+      });
+      setMessage({ text: t.resetDone(result.backupFile), error: false });
+      localStorage.removeItem('aq-setup-skipped');
+      // Setup is unconfigured again: reload so the wizard opens at step one.
+      window.setTimeout(() => window.location.reload(), 1200);
+    } catch (err) {
+      setMessage({ text: String(err instanceof Error ? err.message : err), error: true });
+      setResetBusy(false);
+    }
+  };
+
   const visibleDepartments = useMemo(() => {
     const q = deptQuery.trim().toLowerCase();
     return state.departments
@@ -4631,6 +4650,47 @@ function SettingsPanel({
               </li>
             ))}
           </ul>
+        )}
+      </section>
+
+      <section className="card reset-card" aria-label={t.resetTitle}>
+        <h3>{t.resetTitle}</h3>
+        <p className="hint">{paired ? t.resetPairedNote : t.resetHint}</p>
+        {!paired && !resetOpen && (
+          <button className="danger" onClick={() => setResetOpen(true)}>
+            {t.resetButton}
+          </button>
+        )}
+        {!paired && resetOpen && (
+          <div className="reset-confirm">
+            <label>
+              {t.resetConfirmLabel}
+              <input
+                type="text"
+                value={resetText}
+                autoComplete="off"
+                placeholder="RESET"
+                onChange={(e) => setResetText(e.target.value)}
+              />
+            </label>
+            <div className="confirm-actions">
+              <button
+                onClick={() => {
+                  setResetOpen(false);
+                  setResetText('');
+                }}
+              >
+                {t.resetCancel}
+              </button>
+              <button
+                className="danger-solid"
+                disabled={resetText.trim() !== 'RESET' || resetBusy}
+                onClick={() => void resetOffice()}
+              >
+                {t.resetConfirmButton}
+              </button>
+            </div>
+          </div>
         )}
       </section>
 

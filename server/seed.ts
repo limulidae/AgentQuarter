@@ -476,6 +476,8 @@ export function hasExistingData(state: OfficeState): boolean {
       (a) =>
         a.action !== 'config.migrated' &&
         a.action !== 'setup.saved' &&
+        // A start-over leaves only its own audit entry on a fresh seed.
+        a.action !== 'config.reset' &&
         // Connecting services / choosing a default brain during the wizard
         // is not company data yet (#41).
         !a.action.startsWith('service.'),

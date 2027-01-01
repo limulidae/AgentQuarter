@@ -325,7 +325,18 @@ export const zh: Messages = {
         ? '復原 AI 重新設計之前'
         : label === 'template'
           ? '套用範本公司之前'
-          : '還原之前',
+          : label === 'reset'
+            ? '重新開始之前'
+            : '還原之前',
+  resetTitle: '重新開始',
+  resetHint:
+    '清掉這間公司，重新跑一次設定。部門、員工、巡邏、任務歷史和 AI 連接都會移除，配對的手機和辦公室鑰匙也會失效。清之前會先在這台電腦存一份安全備份，之後可以從上面的備份還原。',
+  resetButton: '重新開始…',
+  resetConfirmLabel: '輸入 RESET 確認',
+  resetConfirmButton: '全部清掉，重新開始',
+  resetCancel: '取消',
+  resetDone: (backup: string) => `完成。之前的公司已存成 backups/${backup}，現在重新開始設定。`,
+  resetPairedNote: '重新開始需要這台電腦上的主鑰匙，配對的手機不能做這件事。',
   auditShowing: (shown: number, total: number) =>
     total > shown
       ? `顯示最新 ${shown} 筆，共 ${total} 筆。更舊的紀錄封存在這台電腦上，仍可搜尋。`

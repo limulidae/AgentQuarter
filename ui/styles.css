@@ -1393,6 +1393,37 @@ button.danger-solid {
 button.danger-solid:hover:not(:disabled) {
   background: #8f1d17;
 }
+button.danger-solid:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Start over: danger zone, visually apart from everyday settings. */
+.reset-card {
+  border-color: #e5b4ae;
+  background: #fdf6f5;
+}
+.reset-card h3 {
+  color: #8f1d17;
+}
+.reset-confirm label {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.reset-confirm input {
+  display: block;
+  margin-top: 6px;
+  max-width: 240px;
+}
+html[data-theme='dark'] .reset-card {
+  background: #2a1714;
+  border-color: #6b322a;
+}
+html[data-theme='dark'] .reset-card h3 {
+  color: #f0a49c;
+}
 
 /* ---- GUI design system: boards, card grids, drawers (no scroll lists) ---- */
 .panel-head {

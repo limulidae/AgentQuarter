@@ -92,6 +92,7 @@ import {
   applyTemplate,
   buildConfigExport,
   deleteSetupKey,
+  resetOffice,
   saveSetup,
   setupStatus,
   testSetupConnection,
@@ -397,6 +398,8 @@ function isMasterOnlyRoute(method: string, pathname: string, deviceId: string): 
   if (method === 'GET' && pathname === '/api/setup/status') return false;
   if (pathname === '/api/setup' || pathname.startsWith('/api/setup/')) return true;
   if (pathname === '/api/config/export' || pathname === '/api/config/import') return true;
+  // Starting over clears the company and every connection: master only.
+  if (method === 'POST' && pathname === '/api/config/reset') return true;
   // Bulk downloads of the whole task history / audit log carry every
   // prompt, draft and result ever kept — more sensitive than the
   // company backup above. A paired phone may read tasks and search
@@ -2855,6 +2858,21 @@ app.get('/api/config/backups', async () => {
       }
     });
   return { backups, keep: 20 };
+});
+
+app.post('/api/config/reset', async (req, reply) => {
+  try {
+    const result = resetOffice(store, config, (req.body as { confirm?: unknown } | null) ?? {});
+    // Connections are cleared too: paired phones and office keys made
+    // for the old company no longer work.
+    for (const device of pairing.list()) pairing.revoke(device.id);
+    for (const key of officeKeys.list()) officeKeys.remove(key.id);
+    return result;
+  } catch (err) {
+    return reply
+      .code(400)
+      .send({ error: err instanceof Error ? err.message : 'Start over failed. Nothing was changed.' });
+  }
 });
 
 app.post('/api/config/backups/restore', async (req, reply) => {
