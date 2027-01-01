@@ -19,7 +19,15 @@ interface View {
   button?: { label: string; press: () => Promise<unknown> } | { label: string; href: string };
 }
 
-export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
+export function AnyOwlPanel({
+  t,
+  needed,
+  onStatus,
+}: {
+  t: Messages;
+  needed: boolean;
+  onStatus?: (owl: AnyOwlStatus) => void;
+}) {
   const locale = useLocaleName();
   const list = (names: string[]) =>
     locale === 'zh-TW' ? names.join('、') : new Intl.ListFormat(locale).format(names);
@@ -29,7 +37,10 @@ export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
 
   const look = useCallback(() => {
     fetchAnyOwl()
-      .then(setOwl)
+      .then((next) => {
+        setOwl(next);
+        onStatus?.(next);
+      })
       .catch(() => {
         /* The office itself does not answer: the page says so already. */
       });
@@ -51,6 +62,7 @@ export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
       window.removeEventListener('focus', look);
     };
   }, [look, quick]);
+  // onStatus is a plain reporter; a new identity must not re-poll.
 
   if (!owl || (!needed && (owl.state === 'missing' || owl.state === 'stopped' || owl.state === 'unlinked'))) {
     return null;
@@ -118,6 +130,17 @@ export function AnyOwlPanel({ t, needed }: { t: Messages; needed: boolean }) {
         <h3>{view.title}</h3>
         {view.words && <p>{view.words}</p>}
         {owl.asked && <p className="owl-code">{owl.asked.check}</p>}
+        {linked && owl.ai.length > 0 && (
+          <ul className="owl-ai">
+            {owl.ai.map((ai) => (
+              <li key={ai.id} className={ai.ready ? 'ready' : 'not-ready'}>
+                <span aria-hidden>{ai.ready ? '✓' : '○'}</span>
+                <strong>{ai.name}</strong>
+                <span>{ai.ready ? t.owlAiReady : t.owlAiNotReady}</span>
+              </li>
+            ))}
+          </ul>
+        )}
         {owl.state === 'ready' && owl.running > 0 && <p>{t.owlRunning(owl.running)}</p>}
         {linked && owl.left === 0 && <p>{t.owlNoLeft}</p>}
         {linked && owl.commands === 'no' && <p>{t.owlNoCommands}</p>}

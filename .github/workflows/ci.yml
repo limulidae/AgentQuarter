@@ -195,6 +195,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'build.ps1 failed on the first run' }
           $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:4614/api/health
           if ($r.StatusCode -ne 200) { throw 'build.ps1 did not serve /api/health on the first run' }
+          if ((Get-Content first.log -Raw) -notmatch 'aq-server\.log') { throw 'build.ps1 did not say where the log is' }
+          if ((Get-Content first.log -Raw) -notmatch 'To stop it: Stop-Process -Id \d+') { throw 'build.ps1 did not say how to stop the office' }
+          $visible = Get-Process node -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }
+          if ($visible) { throw 'build.ps1 left a visible console window' }
           $log = Get-Content first.log -Raw
           if ($log -notmatch 'It is built') { throw 'first run did not build' }
       - name: Second run says already the newest and builds nothing

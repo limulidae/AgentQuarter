@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { aiAvailable, runsOnAnyOwl, whyUnavailable } from '../shared/anyowl';
+import { ANYOWL_AI, aiAvailable, whyUnavailable, type AnyOwlStatus } from '../shared/anyowl';
 import { AnyOwlPanel } from './AnyOwlPanel';
 import {
   SERVICES,
@@ -194,6 +194,8 @@ export function SetupWizard({
   const [svcQuery, setSvcQuery] = useState('');
   const [svcCategory, setSvcCategory] = useState<ServiceCategory | 'all'>('all');
   const [showAllSvc, setShowAllSvc] = useState(false);
+  const [showOther, setShowOther] = useState(false);
+  const [owl, setOwl] = useState<AnyOwlStatus | null>(null);
   const [describeText, setDescribeText] = useState('');
   const [describePlan, setDescribePlan] = useState<{
     id: string;
@@ -263,7 +265,14 @@ export function SetupWizard({
   // Locked already-joined services count as selected even if a stale
   // saved selection omitted them, so Save/default-brain see reality.
   const joinedIds = SERVICES.map((def) => def.id).filter((id) => id !== 'demo' && isJoined(id));
-  const realSelected = [...new Set([...selected, ...joinedIds])].filter((id) => {
+  // Setup is: connect to AnyOwl, see its AIs. Every ready AI there
+  // joins by itself — no ticking. Other ways stay behind a link.
+  const owlIds = SERVICES.filter(
+    (def) =>
+      ANYOWL_AI[def.adapter] !== undefined &&
+      owl?.ai.some((ai) => ai.id === ANYOWL_AI[def.adapter] && ai.ready),
+  ).map((def) => def.id);
+  const realSelected = [...new Set([...selected, ...joinedIds, ...owlIds])].filter((id) => {
     // A saved selection may name an AI that cannot be used any more.
     const def = SERVICES.find((s) => s.id === id);
     return id !== 'demo' && def !== undefined && aiAvailable(def.adapter);
@@ -594,155 +603,162 @@ export function SetupWizard({
           <div className="wiz-body">
             <h2>{t.wizAddTitle}</h2>
             <p className="hint">{t.wizAddBody}</p>
-            <AnyOwlPanel
-              t={t}
-              needed={SERVICES.some(
-                (def) => runsOnAnyOwl(def.adapter) && (selected.includes(def.id) || isJoined(def.id)),
-              )}
-            />
-            <input
-              className="svc-search"
-              type="search"
-              value={svcQuery}
-              placeholder={t.svcSearchPlaceholder}
-              aria-label={t.svcSearchPlaceholder}
-              onChange={(e) => setSvcQuery(e.target.value)}
-            />
-            <div className="svc-chips">
-              {(['all', 'subscription', 'api', 'own', 'demo'] as (ServiceCategory | 'all')[]).map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={svcCategory === cat ? 'chip active' : 'chip'}
-                  onClick={() => setSvcCategory(cat)}
-                >
-                  {categoryLabel(t, cat)}
-                </button>
-              ))}
-            </div>
-            <div className="wiz-services">
-              {(() => {
-                const sorted = sortServicesByStatus(
-                  filterCatalog(SERVICES, svcQuery, svcCategory),
-                  (id) => infoFor(id as ServiceId)?.status,
-                );
-                const exploring = showAllSvc || svcQuery.trim() !== '' || svcCategory !== 'all';
-                const visible = exploring
-                  ? sorted
-                  : sorted.filter(
-                      (def) => aiAvailable(def.adapter) && infoFor(def.id)?.status !== 'not-installed',
+            <AnyOwlPanel t={t} needed onStatus={setOwl} />
+            <button type="button" className="link" onClick={() => setShowOther((v) => !v)}>
+              {t.wizOtherWays} {showOther ? '▴' : '▾'}
+            </button>
+            {showOther && <p className="hint">{t.wizOtherWaysHint}</p>}
+            {showOther && (
+              <>
+                <input
+                  className="svc-search"
+                  type="search"
+                  value={svcQuery}
+                  placeholder={t.svcSearchPlaceholder}
+                  aria-label={t.svcSearchPlaceholder}
+                  onChange={(e) => setSvcQuery(e.target.value)}
+                />
+                <div className="svc-chips">
+                  {(['all', 'subscription', 'api', 'own', 'demo'] as (ServiceCategory | 'all')[]).map(
+                    (cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        className={svcCategory === cat ? 'chip active' : 'chip'}
+                        onClick={() => setSvcCategory(cat)}
+                      >
+                        {categoryLabel(t, cat)}
+                      </button>
+                    ),
+                  )}
+                </div>
+                <div className="wiz-services">
+                  {(() => {
+                    const sorted = sortServicesByStatus(
+                      filterCatalog(SERVICES, svcQuery, svcCategory),
+                      (id) => infoFor(id as ServiceId)?.status,
                     );
-                return visible;
-              })().map((def) => {
-                const info = infoFor(def.id);
-                const joined = isJoined(def.id);
-                const unavailable = !aiAvailable(def.adapter);
-                const on = !unavailable && (selected.includes(def.id) || joined);
-                const f = field(def.id);
-                return (
-                  <div key={def.id} className={`wiz-service${on ? ' active' : ''}`}>
-                    <label className="check wiz-service-head">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        disabled={joined || unavailable}
-                        title={joined ? t.wizAlreadyAdded : undefined}
-                        onChange={() => toggle(def.id)}
-                      />
-                      <span className="wiz-provider-icon">
-                        <ServiceBadge def={def} />
-                      </span>
-                      <strong>{locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name}</strong>
-                      <span className="pill">{statusText(t, info, def)}</span>
-                    </label>
-                    <p className="hint">{locale === 'zh-TW' ? def.descZh : def.descEn}</p>
-                    {unavailable && <p className="hint">{whyUnavailable(def.adapter, locale === 'zh-TW')}</p>}
-                    {info?.status === 'not-installed' && (
-                      <p className="hint">
-                        <Icon name="alert" size={13} /> {locale === 'zh-TW' ? def.howZh : def.howEn}
-                      </p>
-                    )}
-                    {joined && <p className="hint">{t.wizAlreadyAdded}</p>}
-                    {on && (def.kind === 'api' || def.id === 'opencode') && (
-                      <div className="svc-form">
-                        {def.kind === 'api' && (
-                          <label>
-                            {def.id === 'custom' ? t.wizKeyOptional : t.svcKeyLabel}
-                            <input
-                              type="password"
-                              autoComplete="off"
-                              value={f.apiKey}
-                              onChange={(e) => setField(def.id, { apiKey: e.target.value })}
-                              placeholder={
-                                info?.keyMasked ? t.wizKeySaved(info.keyMasked) : t.wizKeyPlaceholder
-                              }
-                            />
-                          </label>
+                    const exploring = showAllSvc || svcQuery.trim() !== '' || svcCategory !== 'all';
+                    const visible = exploring
+                      ? sorted
+                      : sorted.filter(
+                          (def) => aiAvailable(def.adapter) && infoFor(def.id)?.status !== 'not-installed',
+                        );
+                    return visible;
+                  })().map((def) => {
+                    const info = infoFor(def.id);
+                    const joined = isJoined(def.id);
+                    const unavailable = !aiAvailable(def.adapter);
+                    const on = !unavailable && (selected.includes(def.id) || joined);
+                    const f = field(def.id);
+                    return (
+                      <div key={def.id} className={`wiz-service${on ? ' active' : ''}`}>
+                        <label className="check wiz-service-head">
+                          <input
+                            type="checkbox"
+                            checked={on}
+                            disabled={joined || unavailable}
+                            title={joined ? t.wizAlreadyAdded : undefined}
+                            onChange={() => toggle(def.id)}
+                          />
+                          <span className="wiz-provider-icon">
+                            <ServiceBadge def={def} />
+                          </span>
+                          <strong>{locale === 'zh-TW' && def.nameZh ? def.nameZh : def.name}</strong>
+                          <span className="pill">{statusText(t, info, def)}</span>
+                        </label>
+                        <p className="hint">{locale === 'zh-TW' ? def.descZh : def.descEn}</p>
+                        {unavailable && (
+                          <p className="hint">{whyUnavailable(def.adapter, locale === 'zh-TW')}</p>
                         )}
-                        {def.keyUrl && (
+                        {info?.status === 'not-installed' && (
                           <p className="hint">
-                            <a href={def.keyUrl} target="_blank" rel="noreferrer">
-                              {t.wizKeyWhere}
-                            </a>{' '}
-                            {t.wizKeyPrivacy}
+                            <Icon name="alert" size={13} /> {locale === 'zh-TW' ? def.howZh : def.howEn}
                           </p>
                         )}
-                        {def.id === 'custom' && (
-                          <label>
-                            {t.svcAddressLabel}
-                            <input
-                              value={f.baseUrl}
-                              onChange={(e) => setField(def.id, { baseUrl: e.target.value })}
-                              placeholder="http://localhost:11434/v1"
-                            />
-                          </label>
-                        )}
-                        <label>
-                          {def.id === 'opencode' ? t.svcCliModelLabel : t.svcModelLabel}
-                          <input
-                            value={f.model}
-                            onChange={(e) => setField(def.id, { model: e.target.value })}
-                            list={`wiz-models-${def.id}`}
-                          />
-                          <datalist id={`wiz-models-${def.id}`}>
-                            {(def.modelSuggestions ?? []).filter(Boolean).map((m) => (
-                              <option key={m} value={m} />
-                            ))}
-                          </datalist>
-                        </label>
-                        {def.id === 'opencode' && <p className="hint">{t.svcCliModelHint}</p>}
-                        {(def.id === 'custom' || def.id === 'opencode') && (
-                          <>
-                            <label className="check">
+                        {joined && <p className="hint">{t.wizAlreadyAdded}</p>}
+                        {on && (def.kind === 'api' || def.id === 'opencode') && (
+                          <div className="svc-form">
+                            {def.kind === 'api' && (
+                              <label>
+                                {def.id === 'custom' ? t.wizKeyOptional : t.svcKeyLabel}
+                                <input
+                                  type="password"
+                                  autoComplete="off"
+                                  value={f.apiKey}
+                                  onChange={(e) => setField(def.id, { apiKey: e.target.value })}
+                                  placeholder={
+                                    info?.keyMasked ? t.wizKeySaved(info.keyMasked) : t.wizKeyPlaceholder
+                                  }
+                                />
+                              </label>
+                            )}
+                            {def.keyUrl && (
+                              <p className="hint">
+                                <a href={def.keyUrl} target="_blank" rel="noreferrer">
+                                  {t.wizKeyWhere}
+                                </a>{' '}
+                                {t.wizKeyPrivacy}
+                              </p>
+                            )}
+                            {def.id === 'custom' && (
+                              <label>
+                                {t.svcAddressLabel}
+                                <input
+                                  value={f.baseUrl}
+                                  onChange={(e) => setField(def.id, { baseUrl: e.target.value })}
+                                  placeholder="http://localhost:11434/v1"
+                                />
+                              </label>
+                            )}
+                            <label>
+                              {def.id === 'opencode' ? t.svcCliModelLabel : t.svcModelLabel}
                               <input
-                                type="checkbox"
-                                checked={f.internal}
-                                onChange={(e) => setField(def.id, { internal: e.target.checked })}
-                              />{' '}
-                              {t.svcInternalOwn}
+                                value={f.model}
+                                onChange={(e) => setField(def.id, { model: e.target.value })}
+                                list={`wiz-models-${def.id}`}
+                              />
+                              <datalist id={`wiz-models-${def.id}`}>
+                                {(def.modelSuggestions ?? []).filter(Boolean).map((m) => (
+                                  <option key={m} value={m} />
+                                ))}
+                              </datalist>
                             </label>
-                            <p className="hint">{t.svcInternalOwnHint}</p>
-                          </>
+                            {def.id === 'opencode' && <p className="hint">{t.svcCliModelHint}</p>}
+                            {(def.id === 'custom' || def.id === 'opencode') && (
+                              <>
+                                <label className="check">
+                                  <input
+                                    type="checkbox"
+                                    checked={f.internal}
+                                    onChange={(e) => setField(def.id, { internal: e.target.checked })}
+                                  />{' '}
+                                  {t.svcInternalOwn}
+                                </label>
+                                <p className="hint">{t.svcInternalOwnHint}</p>
+                              </>
+                            )}
+                            <button type="button" disabled={busy} onClick={() => void testOne(def.id)}>
+                              {busy ? t.svcTesting : t.svcTest}
+                            </button>
+                          </div>
                         )}
-                        <button type="button" disabled={busy} onClick={() => void testOne(def.id)}>
-                          {busy ? t.svcTesting : t.svcTest}
-                        </button>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            {!svcQuery.trim() && svcCategory === 'all' && (
-              <button type="button" className="link" onClick={() => setShowAllSvc((v) => !v)}>
-                {showAllSvc
-                  ? t.svcShowInstalledOnly
-                  : t.svcShowAll(
-                      SERVICES.filter(
-                        (def) => !aiAvailable(def.adapter) || infoFor(def.id)?.status === 'not-installed',
-                      ).length,
-                    )}
-              </button>
+                    );
+                  })}
+                </div>
+                {!svcQuery.trim() && svcCategory === 'all' && (
+                  <button type="button" className="link" onClick={() => setShowAllSvc((v) => !v)}>
+                    {showAllSvc
+                      ? t.svcShowInstalledOnly
+                      : t.svcShowAll(
+                          SERVICES.filter(
+                            (def) => !aiAvailable(def.adapter) || infoFor(def.id)?.status === 'not-installed',
+                          ).length,
+                        )}
+                  </button>
+                )}
+              </>
             )}
             <div className="wiz-actions">
               {message && (

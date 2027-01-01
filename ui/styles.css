@@ -2541,6 +2541,27 @@ button.floor-card {
     monospace;
   letter-spacing: 0.18em;
 }
+.owl-ai {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.owl-ai li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.owl-ai li.ready > span:first-child {
+  color: #4f772d;
+  font-weight: 700;
+}
+.owl-ai li.not-ready {
+  color: var(--muted);
+}
 .owl-folders {
   margin: 4px 0 0;
   padding-left: 18px;

@@ -97,6 +97,12 @@ test('build.ps1 gets the newest code, builds it, and starts the office', () => {
   // Dependencies reinstall only when the lockfile changed.
   assert.match(script, /npm ci/);
   assert.match(script, /\.aq-code-deps-stamp/);
+  // The office runs hidden in the background: no black console window
+  // left on the desktop. Its log and the way to stop it are printed.
+  assert.match(script, /-WindowStyle Hidden/);
+  assert.ok(!script.includes('-WindowStyle Minimized'));
+  assert.match(script, /aq-server\.log/);
+  assert.match(script, /To stop it: Stop-Process -Id/);
   // Company data is never removed or moved by the build.
   assert.ok(!/Remove-Item[^\n]*data/.test(script));
   // The one-liner is in the install docs, both languages.

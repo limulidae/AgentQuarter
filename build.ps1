@@ -114,14 +114,16 @@
     } else {
       Say 'Starting your office...'
       $log = Join-Path $at 'aq-server.log'
-      $proc = Start-Process node -ArgumentList 'dist-server/server/index.js' -WorkingDirectory $at -WindowStyle Minimized -RedirectStandardOutput $log -RedirectStandardError (Join-Path $at 'aq-server.err.log') -PassThru
+      $proc = Start-Process node -ArgumentList 'dist-server/server/index.js' -WorkingDirectory $at -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError (Join-Path $at 'aq-server.err.log') -PassThru
       for ($i = 0; $i -lt 120 -and -not (Answers); $i++) {
         if ($proc.HasExited) { throw "The office did not start. What it said is in $log" }
         Start-Sleep -Milliseconds 500
       }
       if (-not (Answers)) { throw "The office did not answer at $url. What it said is in $log" }
+      [IO.File]::WriteAllText((Join-Path $at 'aq-server.pid'), "$($proc.Id)")
       Done "Your office runs at $url"
-      Say 'It runs in a small window of its own. Close that window to stop it.'
+      Say "It runs in the background, with no window. What it says goes to $log"
+      Say "To stop it: Stop-Process -Id $($proc.Id)"
     }
     if (-not $env:AQ_NO_OPEN) {
       # Sign the browser in once, the way start.bat does: with the key
