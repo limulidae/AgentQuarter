@@ -53,7 +53,9 @@
         try { $env:AQ_AGAIN = '1'; & $script; if ($LASTEXITCODE) { exit 1 }; return } finally { Remove-Item Env:AQ_AGAIN -ErrorAction SilentlyContinue }
       }
     }
-    $own = @(Run git -C $at status --porcelain --untracked-files=no | Where-Object { $_ }).Count -gt 0
+    # Line endings alone are no change of your own: start.bat is CRLF
+    # on Windows by design, and git may call that modified.
+    $own = @(Run git -C $at diff HEAD --name-only --ignore-cr-at-eol | Where-Object { $_ }).Count -gt 0
     $commit = "$(Run git -C $at log -1 --format=%h --abbrev=7)$(if ($own) { '+' })"
     $full = "$(Run git -C $at rev-parse HEAD)"
     Done "The newest code: $commit, $(Run git -C $at log -1 --format=%s)"

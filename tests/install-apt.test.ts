@@ -46,7 +46,7 @@ test('release workflow builds, apt-verifies, publishes and re-signs', () => {
   assert.match(release, /signed-by=/);
   assert.match(release, /secrets\.APT_GPG_PRIVATE_KEY/);
   assert.match(release, /ref: apt-repo/);
-  assert.match(release, /limulidae\.github\.io\/agent-quarter\/apt/);
+  assert.match(release, /limulidae\.github\.io\/AgentQuarter\/apt/);
   // Homepage deploys must keep /apt/ alive.
   const pages = read('.github/workflows/pages.yml');
   assert.match(pages, /ref: apt-repo/);
