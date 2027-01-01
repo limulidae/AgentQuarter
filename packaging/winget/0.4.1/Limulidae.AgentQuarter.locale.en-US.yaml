@@ -6,6 +6,7 @@ Publisher: Limulidae
 PublisherUrl: https://github.com/limulidae
 PublisherSupportUrl: https://github.com/limulidae/AgentQuarter/issues
 PackageName: Agent Quarter
+PrivacyUrl: https://limulidae.github.io/AgentQuarter/privacy.html
 PackageUrl: https://github.com/limulidae/AgentQuarter
 License: MIT
 LicenseUrl: https://github.com/limulidae/AgentQuarter/blob/main/LICENSE
