@@ -32,6 +32,16 @@ Docker，下載的包裹裡什麼都有了。
    irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex
    ```
 
+   Windows 也可以直接跑最新 code、在你的電腦上 build。同一行
+   指令每次都做同一件事：把最新 code 抓到你自己資料夾裡的
+   `AgentQuarter`，Git 或 Node.js 缺了或太舊就用 WinGet 裝，
+   build 好啟動辦公室。已經是最新 code 時它會明說、不重
+   build。公司資料和設定都不動：
+
+   ```powershell
+   irm https://raw.githubusercontent.com/limulidae/AgentQuarter/main/build.ps1 | iex
+   ```
+
    Mac 也可以用 Homebrew 從我們放在這個 repo 裡的 tap 安裝
    （Apple Silicon 與 Intel 都支援）——裝好後從「應用程式」
    打開 Agent Quarter，之後 `brew upgrade` 就會更新。公司資料

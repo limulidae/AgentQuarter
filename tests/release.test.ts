@@ -75,7 +75,7 @@ test('download step points at double-click packages, not source (EN + zh-TW)', (
     const text = read(f) + read(f === 'README.md' ? 'docs/install.md' : 'docs/install.zh-TW.md');
     assert.match(
       text,
-      /https:\/\/github\.com\/limulidae\/agent-quarter\/releases\/latest/,
+      /https:\/\/github\.com\/limulidae\/AgentQuarter\/releases\/latest/,
       `${f} must link the latest release`,
     );
     // Per-OS packages with the runtime bundled: no Node/npm install

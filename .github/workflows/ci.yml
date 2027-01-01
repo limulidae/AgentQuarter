@@ -161,6 +161,52 @@ jobs:
             Remove-Item .env -ErrorAction SilentlyContinue
           }
 
+  # build.ps1 is the one line that gets the newest code, builds it on
+  # the user's Windows computer, and starts the office. CI runs it for
+  # real in Windows PowerShell 5.1 (what the one-liner runs in): first
+  # run clones, installs, builds, and answers /api/health; the second
+  # run must say the code is already the newest and build nothing.
+  # AQ_REPO points at this checkout so the code under test is this
+  # commit, not whatever main has; AQ_NO_OPEN keeps CI browser-free.
+  build-windows:
+    name: Build from code (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PORT: '4614'
+      AQ_NO_OPEN: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: First run clones, builds, and serves /api/health
+        shell: powershell
+        run: |
+          $bytes = [IO.File]::ReadAllBytes('build.ps1')
+          if ($bytes | Where-Object { $_ -gt 127 }) { throw 'build.ps1 must be ASCII-only for PS 5.1' }
+          git switch -C main
+          $env:AQ_CODE = Join-Path $env:RUNNER_TEMP 'AgentQuarter'
+          $env:AQ_REPO = $env:GITHUB_WORKSPACE
+          & .\build.ps1 | Tee-Object first.log
+          if ($LASTEXITCODE) { throw 'build.ps1 failed on the first run' }
+          $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:4614/api/health
+          if ($r.StatusCode -ne 200) { throw 'build.ps1 did not serve /api/health on the first run' }
+          $log = Get-Content first.log -Raw
+          if ($log -notmatch 'It is built') { throw 'first run did not build' }
+      - name: Second run says already the newest and builds nothing
+        shell: powershell
+        run: |
+          $env:AQ_CODE = Join-Path $env:RUNNER_TEMP 'AgentQuarter'
+          $env:AQ_REPO = $env:GITHUB_WORKSPACE
+          & .\build.ps1 | Tee-Object second.log
+          if ($LASTEXITCODE) { throw 'build.ps1 failed on the second run' }
+          $log = Get-Content second.log -Raw
+          if ($log -notmatch 'Already the newest code') { throw 'second run did not say the code is already the newest' }
+          if ($log -match 'Building it') { throw 'second run rebuilt; the commit stamp is not working' }
+          $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 http://127.0.0.1:4614/api/health
+          if ($r.StatusCode -ne 200) { throw 'the office stopped answering after the second run' }
+
   start-macos:
     name: Start file (macOS)
     runs-on: macos-15

@@ -12,3 +12,5 @@ config.local.json
 .aq-deps-stamp
 release/
 .package-cache/
+.aq-code-build-stamp
+.aq-code-deps-stamp

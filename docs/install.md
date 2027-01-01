@@ -34,6 +34,18 @@ The download bundles everything it needs.
    irm https://limulidae.github.io/AgentQuarter/install.ps1 | iex
    ```
 
+   On Windows you can also run the newest code itself, built on
+   your computer. The same line does it every time: it gets the
+   newest code into the `AgentQuarter` folder of your own folder,
+   installs Git or Node.js with WinGet when they are missing or too
+   old, builds, and starts your office. When the code is already
+   the newest, it says so and builds nothing. Your company and
+   settings stay:
+
+   ```powershell
+   irm https://raw.githubusercontent.com/limulidae/AgentQuarter/main/build.ps1 | iex
+   ```
+
    Mac can install with Homebrew from our own tap in this
    repository (Apple Silicon and Intel) — then open Agent Quarter
    from your Applications, and `brew upgrade` keeps you current.

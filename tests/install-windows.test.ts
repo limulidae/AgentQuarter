@@ -75,3 +75,36 @@ test('homepage and READMEs show the PowerShell one-liner and the exe', () => {
   assert.match(read('docs/install.md'), /Windows: `Agent Quarter\.exe`/);
   assert.match(read('docs/install.zh-TW.md'), /Windows：`Agent Quarter\.exe`/);
 });
+
+test('build.ps1 gets the newest code, builds it, and starts the office', () => {
+  const script = read('build.ps1');
+  // ASCII-only, English-only output: PS 5.1 mangles UTF-8 without BOM.
+  assert.ok(
+    [...script].every((c) => c.charCodeAt(0) < 128),
+    'build.ps1 must be ASCII-only',
+  );
+  // Missing or old tools come from WinGet, by exact package id.
+  assert.match(script, /Git\.Git/);
+  assert.match(script, /OpenJS\.NodeJS\.LTS/);
+  // Code folder and source can be pointed elsewhere (CI uses both).
+  assert.match(script, /AQ_CODE/);
+  assert.match(script, /AQ_REPO/);
+  // Fast-forward only: the user's own changes are never overwritten.
+  assert.match(script, /merge -q --ff-only/);
+  // Same commit as last build: say so and build nothing.
+  assert.match(script, /Already the newest code/);
+  assert.match(script, /\.aq-code-build-stamp/);
+  // Dependencies reinstall only when the lockfile changed.
+  assert.match(script, /npm ci/);
+  assert.match(script, /\.aq-code-deps-stamp/);
+  // Company data is never removed or moved by the build.
+  assert.ok(!/Remove-Item[^\n]*data/.test(script));
+  // The one-liner is in the install docs, both languages.
+  const oneLiner = 'irm https://raw.githubusercontent.com/limulidae/AgentQuarter/main/build.ps1 | iex';
+  assert.ok(read('docs/install.md').includes(oneLiner));
+  assert.ok(read('docs/install.zh-TW.md').includes(oneLiner));
+  // CI runs it for real in Windows PowerShell 5.1, twice.
+  const ci = read('.github/workflows/ci.yml');
+  assert.match(ci, /build-windows:/);
+  assert.match(ci, /Already the newest code/);
+});
